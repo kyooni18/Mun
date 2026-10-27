@@ -108,7 +108,7 @@ function serializeTableChildren(children: readonly string[]): string {
   return result
 }
 
-type HtmlTemplateFactory = (renderSlot: (index: number) => string) => string
+type HtmlTemplateFactory = (renderSlot: (index: number) => string, renderer: MunRenderer<string>) => string
 const htmlTemplateFactories = new WeakMap<object, HtmlTemplateFactory>()
 
 function compileHtmlTemplate(value: CompiledTemplateValue): HtmlTemplateFactory {
@@ -119,20 +119,36 @@ function compileHtmlTemplate(value: CompiledTemplateValue): HtmlTemplateFactory 
     }
     if (value.kind === "fragment") {
       const children = value.children.map(compileHtmlTemplate)
-      return renderSlot => children.map(child => child(renderSlot)).join("")
+      return (renderSlot, renderer) => children.map(child => child(renderSlot, renderer)).join("")
     }
     if (value.kind === "element") {
       const type = value.type
       const props = value.props
       const children = value.children.map(compileHtmlTemplate)
-      return renderSlot => htmlRenderer.element(type, props, ...children.map(child => child(renderSlot)))
+      return (renderSlot, renderer) => {
+        const leave = renderer.enterElement?.(type, props)
+        try { return renderer.element(type, props, ...children.map(child => child(renderSlot, renderer))) }
+        finally { leave?.() }
+      }
     }
   }
   const staticValue = value === null || value === undefined || value === false || value === true ? "" : escape(value)
   return () => staticValue
 }
 
+function createHtmlRenderer(): MunRenderer<string> {
+let parentNamespace: "html" | "svg" = "html"
 const htmlRenderer: MunRenderer<string> = {
+  enterElement(type, props) {
+    const tag = typeof type === "string" ? type.toLowerCase() : "div"
+    const namespace = parentNamespace === "svg" || tag === "svg" ? "svg" : "html"
+    const foreign = isForeignComponent(type) ? type : undefined
+    const effectiveProps = foreign ? { ...foreign.props, ...(props ?? {}) } : props
+    if (namespace === "svg" && effectiveProps?.unsafeHTML != null) throw new TypeError("unsafeHTML is not supported in SVG namespace")
+    const previous = parentNamespace
+    parentNamespace = namespace === "svg" && tag !== "foreignobject" ? "svg" : "html"
+    return () => { parentNamespace = previous }
+  },
   element(type, props, ...children) {
     const foreign = isForeignComponent(type) ? type : undefined
     const tag = assertHtmlName(typeof type === "string" ? type : "div", "tag")
@@ -188,7 +204,7 @@ const htmlRenderer: MunRenderer<string> = {
       factory = compileHtmlTemplate(node.template.root)
       htmlTemplateFactories.set(node.template, factory)
     }
-    return factory(renderSlot)
+    return factory(renderSlot, htmlRenderer)
   },
   modifier(content, modifier, renderArgument) {
     if (modifier.name === "frame") {
@@ -280,6 +296,8 @@ const htmlRenderer: MunRenderer<string> = {
     return `<div data-mun="GeometryReader">${render(zeroGeometry)}</div>`
   },
 }
+return htmlRenderer
+}
 export function renderToHTML(value: ViewGraphValue): string {
-  return renderViewNode(value, htmlRenderer)
+  return renderViewNode(value, createHtmlRenderer())
 }

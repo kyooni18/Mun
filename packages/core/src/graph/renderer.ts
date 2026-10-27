@@ -57,7 +57,11 @@ function renderCompiledTemplateValue<Output>(
   if (value !== null && typeof value === "object") {
     if (value.kind === "slot") return renderSlot(value.index)
     if (value.kind === "fragment") return renderer.fragment(value.children.map(child => renderCompiledTemplateValue(child, renderer, renderSlot)))
-    if (value.kind === "element") return renderer.element(value.type, value.props, ...value.children.map(child => renderCompiledTemplateValue(child, renderer, renderSlot)))
+    if (value.kind === "element") {
+      const leave = renderer.enterElement?.(value.type, value.props)
+      try { return renderer.element(value.type, value.props, ...value.children.map(child => renderCompiledTemplateValue(child, renderer, renderSlot))) }
+      finally { leave?.() }
+    }
   }
   if (value === null || value === undefined || typeof value === "boolean") return renderer.value ? renderer.value(null) : null as Output
   return renderer.value ? renderer.value(value) : value as Output
@@ -94,16 +98,19 @@ function renderViewNodeStack<Output>(value: ViewGraphValue, renderer: MunRendere
   }
   switch (value.kind) {
     case "element": {
-      const foreign = isForeignComponent(value.type) ? value.type : undefined
-      const elementIdentity = foreign && foreign.key !== undefined ? [...keyedViewIdentity(identity, foreign.key)] : identity
-      const children = new Array<Output>(value.children.length)
-      const base = elementIdentity.length
-      for (let index = 0; index < value.children.length; index += 1) {
-        elementIdentity.push("element", index)
-        children[index] = renderViewNodeStack(value.children[index] as ViewGraphValue, renderer, elementIdentity)
-        elementIdentity.length = base
-      }
-      return renderer.element(value.type, value.props, ...children)
+      const leave = renderer.enterElement?.(value.type, value.props)
+      try {
+        const foreign = isForeignComponent(value.type) ? value.type : undefined
+        const elementIdentity = foreign && foreign.key !== undefined ? [...keyedViewIdentity(identity, foreign.key)] : identity
+        const children = new Array<Output>(value.children.length)
+        const base = elementIdentity.length
+        for (let index = 0; index < value.children.length; index += 1) {
+          elementIdentity.push("element", index)
+          children[index] = renderViewNodeStack(value.children[index] as ViewGraphValue, renderer, elementIdentity)
+          elementIdentity.length = base
+        }
+        return renderer.element(value.type, value.props, ...children)
+      } finally { leave?.() }
     }
     case "fragment": {
       const children = new Array<Output>(value.children.length)

@@ -3330,6 +3330,7 @@ function normalizeChildNamespace(child: Element, parent: Element, context: DomRe
   const tag = context.domTags.get(child) ?? child.localName
   const expectedParentNamespace = childNamespace(parent)
   const desiredNamespace = expectedParentNamespace === SVG_NS || tag.toLowerCase() === "svg" ? SVG_NS : HTML_NS
+  if (desiredNamespace === SVG_NS && context.domProps.get(child)?.unsafeHTML != null) throw new TypeError("unsafeHTML is not supported in SVG namespace")
   if (child.namespaceURI === desiredNamespace) return child
 
   const replacement = createTaggedElement(context, tag, desiredNamespace)
