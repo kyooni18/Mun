@@ -26,6 +26,19 @@ export default Root()
 test('state reads stored input on first render and survives later input changes', async () => {
   const diagnosticSource = `struct Child: View {\n let initial: Int\n @State var count = initial\n var body: some View { Text("ok") }\n}\nexport default Child(initial: 2)`
   assert.deepEqual(diagnoseMunSource(diagnosticSource, 'StateInput.mun'), [])
+  assert.deepEqual(diagnoseMunSource(source, 'StateInput.mun'), [])
+  assert.deepEqual(diagnoseMunSource(source.replace('@State var seed = 2', '@State var seed: Int = 2'), 'StateInput.mun'), [])
+  assert.deepEqual(diagnoseMunSource(source.replace('@State var seed = 2', '@State var seed = State(2)'), 'StateInput.mun'), [])
+  assert.match(diagnoseMunSource(source.replace('@State var seed = 2', '@State var seed = "wrong"'), 'StateInput.mun')[0].message, /No matching initializer/)
+  const shadowed = `struct Child: View {
+ let initial: Int
+ var body: some View { Text("ok") }
+}
+struct Root: View {
+ @State var seed = 2
+ var body: some View { ForEach(["x"]) { seed in Child(initial: seed) } }
+}`
+  assert.match(diagnoseMunSource(shadowed, 'StateInput.mun')[0].message, /No matching initializer/)
   const { code } = compileMunFile(source, 'StateInput.mun')
   const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
     .replaceAll('"@mun/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))

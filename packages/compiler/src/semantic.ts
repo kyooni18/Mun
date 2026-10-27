@@ -18,6 +18,7 @@ import {
   parseMunStructs,
   type MunBuilderNode,
   type MunBuilderProgram,
+  type MunClosureExpression,
   type MunStructDeclaration,
   type MunSourceRange,
 } from "./ast.js"
@@ -325,10 +326,10 @@ export function semanticViewLookupCandidates(name: string, scope?: string): read
   return candidates
 }
 
-function collectCalls(program: MunBuilderProgram, output: MunSemanticCall[], scope?: string): void {
+function collectCalls(program: MunBuilderProgram, output: MunSemanticCall[], bindings: WeakMap<MunSemanticCall, ReadonlySet<string>>, scope?: string, shadowed: ReadonlySet<string> = new Set()): void {
   const visit = (node: MunBuilderNode): void => {
     if (node.kind === "call") {
-      output.push({
+      const call: MunSemanticCall = {
         callee: node.callee,
         ...(scope ? { scope } : {}),
         arguments: node.arguments.map(argument => ({
@@ -340,11 +341,17 @@ function collectCalls(program: MunBuilderProgram, output: MunSemanticCall[], sco
         trailingClosure: node.trailing !== undefined,
         range: node.range,
         resolution: resolveSemanticCall(undefined, []),
-      })
-      for (const argument of node.arguments) {
-        if (argument.value.kind === "closure") collectCalls(argument.value.body, output, scope)
       }
-      if (node.trailing) collectCalls(node.trailing.body, output, scope)
+      output.push(call)
+      bindings.set(call, shadowed)
+      const visitClosure = (closure: MunClosureExpression): void => {
+        const nested = closure.parameter ? new Set([...shadowed, closure.parameter]) : shadowed
+        collectCalls(closure.body, output, bindings, scope, nested)
+      }
+      for (const argument of node.arguments) {
+        if (argument.value.kind === "closure") visitClosure(argument.value)
+      }
+      if (node.trailing) visitClosure(node.trailing)
       return
     }
     if (node.kind === "conditional") {
@@ -437,6 +444,7 @@ function compilerSemanticArgument(
   checker: ts.TypeChecker,
   sourceFile: ts.SourceFile,
   declaredTypes: ReadonlyMap<string, string> = new Map(),
+  stateTypes: ReadonlyMap<string, string> = new Map(),
 ): SemanticArgument {
   const value = source.trim()
   if (/^(?:\$[A-Za-z_$][A-Za-z0-9_$]*|Binding\s*\()/.test(value)) {
@@ -463,7 +471,7 @@ function compilerSemanticArgument(
   if (/^\{[\s\S]*\}$/.test(value)) return { label, type: "object" }
   if (/=>|^function\b/.test(value)) return { label, type: "function" }
   const declared = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(value) ? declaredTypes.get(value) : undefined
-  return { label, type: checkerTypeForExpression(value, checker, sourceFile) ?? declared ?? "unknown" }
+  return { label, type: stateTypes.get(value) ?? checkerTypeForExpression(value, checker, sourceFile) ?? declared ?? "unknown" }
 }
 
 function resolvedCalls(
@@ -471,6 +479,7 @@ function resolvedCalls(
   views: readonly MunSemanticView[],
   checker: ts.TypeChecker,
   sourceFile: ts.SourceFile,
+  bindings: WeakMap<MunSemanticCall, ReadonlySet<string>>,
 ): MunSemanticCall[] {
   const runtimeSymbols = runtimeViewSymbols()
   const canonicalSymbols = canonicalViewSymbols()
@@ -487,13 +496,30 @@ function resolvedCalls(
   return calls.map(call => {
     const scopedView = call.scope ? sourceViews.get(call.scope) : undefined
     const declaredTypes = new Map<string, string>()
-    for (const field of scopedView?.fields ?? []) if (field.type) declaredTypes.set(field.name, field.type)
+    const stateTypes = new Map<string, string>()
+    for (const field of scopedView?.fields ?? []) {
+      if (bindings.get(call)?.has(field.name)) continue
+      if (field.type) {
+        declaredTypes.set(field.name, field.type)
+        if (field.kind === "state") stateTypes.set(field.name, field.type)
+        continue
+      }
+      // State wrapper variables lower to StateRef values in the generated
+      // TypeScript. Infer only literal initial values here so a same-named
+      // expression elsewhere in the generated file cannot supply its type.
+      if (field.kind !== "state" || field.initializer === undefined) continue
+      const initial = field.initializer.trim()
+      const value = /^State\s*\(([\s\S]*)\)$/.exec(initial)?.[1]?.trim() ?? initial
+      if (/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) stateTypes.set(field.name, "number")
+      else if (/^(?:true|false)$/.test(value)) stateTypes.set(field.name, "boolean")
+      else if (/^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/.test(value)) stateTypes.set(field.name, "string")
+    }
 
     const arguments_: SemanticArgument[] = call.arguments.map((argument, argumentIndex) => argument.kind === "closure"
       ? { label: argument.label, type: "function" }
       : call.callee === "ForEach" && argumentIndex === 1 && /^\{\s*(?:id|key)\s*:/.test(argument.source) && /=>/.test(argument.source)
         ? { label: "key", type: "function" }
-        : compilerSemanticArgument(argument.source, argument.label, checker, sourceFile, declaredTypes))
+        : compilerSemanticArgument(argument.source, argument.label, checker, sourceFile, declaredTypes, stateTypes))
     if (call.trailingClosure) arguments_.push({ type: "function", trailing: true })
     const swiftStyleSource = call.trailingClosure || call.arguments.some(argument => argument.label !== undefined)
     const sourceView = sourceViewFor(call)
@@ -694,9 +720,10 @@ export function createSemanticModel(source: string, fileName: string, generatedS
   const scopedBuilderPrograms = builderProgramsFor(source, structs)
   const builderPrograms = scopedBuilderPrograms.map(({ program }) => program)
   const collectedCalls: MunSemanticCall[] = []
-  for (const { program, scope } of scopedBuilderPrograms) collectCalls(program, collectedCalls, scope)
+  const bindings = new WeakMap<MunSemanticCall, ReadonlySet<string>>()
+  for (const { program, scope } of scopedBuilderPrograms) collectCalls(program, collectedCalls, bindings, scope)
   const views = semanticViewsForStructs(structs)
-  const calls = resolvedCalls(collectedCalls, views, snapshot.checker, typescript)
+  const calls = resolvedCalls(collectedCalls, views, snapshot.checker, typescript, bindings)
   const sourceMap = createMunSourceMap(source, generatedSource, fileName)
   const graphSymbols = typescriptGraphSymbols(source, generatedSource, typescript, sourceMap)
   const symbolTable = new SemanticModel()
