@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import ts from 'typescript'
 import { JSDOM } from 'jsdom'
-import { compileMunFile } from '../packages/compiler/dist/index.js'
+import { compileMunFile, diagnoseMunSource } from '../packages/compiler/dist/index.js'
 import { mount, renderToHTML } from '../packages/web/dist/index.js'
 
 const source = `
@@ -24,6 +24,8 @@ export default Root()
 `
 
 test('state reads stored input on first render and survives later input changes', async () => {
+  const diagnosticSource = `struct Child: View {\n let initial: Int\n @State var count = initial\n var body: some View { Text("ok") }\n}\nexport default Child(initial: 2)`
+  assert.deepEqual(diagnoseMunSource(diagnosticSource, 'StateInput.mun'), [])
   const { code } = compileMunFile(source, 'StateInput.mun')
   const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
     .replaceAll('"@mun/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
