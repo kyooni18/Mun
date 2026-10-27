@@ -69,7 +69,7 @@ reintroducing a View creates fresh state. A different branch or key can change
 identity. `.id` and collection keys must be stable and unique.
 
 `@State var name = ""` belongs to a rendered View instance. Read/write `name` as a
-plain value inside the View; `$name` projects a writable binding. A child declares
+plain value inside the View; `$name` projects a writable binding. A State initializer may read stored View inputs; it runs when that rendered identity is created, so later input changes do not reset the State. A child declares
 `@Binding var name: String` and receives `NameField(name: $name)`. Bare `name` is a
 value and is invalid where a known binding parameter is required.
 `TextField("Display name", text: $name)` binds a native text input and provides its

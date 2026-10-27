@@ -1012,9 +1012,17 @@ function lowerStructDefinition(
   const plans = structInitializerPlans(declaration)
   const initializers = plans.map((plan, index) => delegatedStructInitializer(declaration.name, plan, fields, plans, index))
   const stateFields = fields.filter(field => field.kind === "state")
+  const inputNames = new Set(fields.filter(field => field.kind === "value").map(field => field.name))
+  const referencedInputs = new Set<string>()
+  for (const field of stateFields) {
+    if (field.defaultValue === undefined) continue
+    const expression = parsedCompilerExpression(field.defaultValue)
+    for (const name of expression ? referencedStateNames(expression, inputNames) : inputNames) referencedInputs.add(name)
+  }
+  const stateInputNames = [...referencedInputs]
   const state = stateFields.length === 0
     ? ""
-    : `, state: () => ({ ${stateFields.map(field => `${field.name}: ${field.defaultValue !== undefined && /^State\s*\(/.test(field.defaultValue) ? field.defaultValue : `State(${field.defaultValue ?? "undefined"})`}`).join(", ")} })`
+    : `, state: (${stateInputNames.length ? `{ ${stateInputNames.join(", ")} }: any` : ""}) => ({ ${stateFields.map(field => `${field.name}: ${field.defaultValue !== undefined && /^State\s*\(/.test(field.defaultValue) ? field.defaultValue : `State(${field.defaultValue ?? "undefined"})`}`).join(", ")} })`
   const bodySource = declaration.bodyExpressionSource.trim().replace(/^return\s+/, "").replace(/;\s*$/, "")
   // Struct bodies are lowered before the module-wide named-call pass. Keep
   // SwiftUI-style labels intact by lowering them here as well; otherwise a
