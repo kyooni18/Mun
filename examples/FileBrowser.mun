@@ -1,0 +1,164 @@
+struct DirectoryRow: View {
+  var entry: Entry
+  @Binding var path: String
+  @Binding var entries: [Entry]
+  @Binding var status: String
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Text("dir")
+        .padding(4)
+        .background(Color("#2B4C7E"))
+        .foregroundStyle(Color("#DCE8FF"))
+        .cornerRadius(4)
+      Text(entry.name)
+        .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
+      Button("Open") {
+        path = entry.path
+        entries = FileManager.list(entry.path)
+        status = "Opened " + entry.path
+      }
+      .frame(width: 70, height: 28)
+    }
+  }
+}
+
+struct FileRow: View {
+  var entry: Entry
+  @Binding var selected: String
+  @Binding var content: String
+  @Binding var status: String
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Text("file")
+        .padding(4)
+        .background(Color("#3F3A5A"))
+        .foregroundStyle(Color("#E8E0FF"))
+        .cornerRadius(4)
+      Text(entry.name)
+        .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
+      Text(String(entry.size) + " B")
+        .foregroundStyle(Color("#9AA0B4"))
+      Button("Read") {
+        selected = entry.path
+        content = FileManager.readText(entry.path)
+        status = "Read " + entry.path
+      }
+      .frame(width: 70, height: 28)
+      Button("Reveal") {
+        Workspace.reveal(entry.path)
+        status = "Revealed " + entry.path
+      }
+      .frame(width: 80, height: 28)
+    }
+  }
+}
+
+struct FileBrowser: View {
+  @State var path: String = "~"
+  @State var entries: [Entry] = []
+  @State var selected: String = ""
+  @State var content: String = ""
+  @State var draft: String = "Hello from Mün. Edit me and press Save."
+  @State var status: String = "Press Home to list your home directory."
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text("Mün file browser")
+        .padding(8)
+        .background(LinearGradient(colors: [Color("#294578"), Color("#592C68")], startPoint: .leading, endPoint: .trailing))
+        .foregroundStyle(Color("#FFFFFF"))
+        .cornerRadius(8)
+
+      HStack(spacing: 8) {
+        TextField("Directory path", text: $path)
+          .frame(height: 36)
+          .frame(minWidth: 240, maxWidth: .infinity)
+          .padding(6)
+          .background(Color("#202030"))
+          .foregroundStyle(Color("#F0F0FF"))
+          .cornerRadius(6)
+        Button("Go") {
+          entries = FileManager.list(path)
+          status = "Listed " + path
+        }
+        .frame(width: 60, height: 36)
+        Button("Up") {
+          path = FileManager.parent(path)
+          entries = FileManager.list(path)
+          status = "Listed " + path
+        }
+        .frame(width: 60, height: 36)
+        Button("Home") {
+          path = FileManager.homeDirectory()
+          entries = FileManager.list(path)
+          status = "Listed " + path
+        }
+        .frame(width: 70, height: 36)
+      }
+
+      Text(status)
+        .foregroundStyle(Color("#9AA0B4"))
+      Text(String(entries.count) + " entries")
+        .foregroundStyle(Color("#9AA0B4"))
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 4) {
+          ForEach(entries.filter(entry => entry.isDirectory == true), id: \.name) { entry in
+            DirectoryRow(entry: entry, path: $path, entries: $entries, status: $status)
+          }
+          ForEach(entries.filter(entry => entry.isDirectory == false), id: \.name) { entry in
+            FileRow(entry: entry, selected: $selected, content: $content, status: $status)
+          }
+        }
+      }
+      .frame(height: 240)
+      .frame(maxWidth: .infinity)
+      .padding(8)
+      .background(Color("#101018"))
+      .cornerRadius(8)
+
+      Text("Selected: " + selected)
+        .foregroundStyle(Color("#C8D0E0"))
+      ScrollView {
+        Text(content)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .frame(height: 120)
+      .frame(maxWidth: .infinity)
+      .padding(8)
+      .background(Color("#0C0D12"))
+      .foregroundStyle(Color("#DDE3F0"))
+      .cornerRadius(8)
+
+      HStack(spacing: 8) {
+        TextField("Text to save", text: $draft)
+          .frame(height: 36)
+          .frame(minWidth: 240, maxWidth: .infinity)
+          .padding(6)
+          .background(Color("#202030"))
+          .foregroundStyle(Color("#F0F0FF"))
+          .cornerRadius(6)
+        Button("Save mun-demo.txt") {
+          FileManager.writeText(path + "/mun-demo.txt", draft)
+          entries = FileManager.list(path)
+          status = "Saved " + path + "/mun-demo.txt"
+        }
+        .frame(width: 160, height: 36)
+        Button("Delete it") {
+          FileManager.remove(path + "/mun-demo.txt")
+          entries = FileManager.list(path)
+          content = ""
+          status = "Removed " + path + "/mun-demo.txt"
+        }
+        .frame(width: 90, height: 36)
+      }
+    }
+    .padding(16)
+    .frame(width: 720)
+    .background(Color("#08090A"))
+  }
+}
+
+export default FileBrowser()

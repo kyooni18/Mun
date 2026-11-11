@@ -902,6 +902,44 @@
             "actions"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "host"
+            },
+            "service": {
+              "enum": [
+                "files",
+                "workspace"
+              ]
+            },
+            "operation": {
+              "type": "string",
+              "minLength": 1
+            },
+            "arguments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            },
+            "state": {
+              "type": "string",
+              "minLength": 1
+            },
+            "transaction": {
+              "$ref": "#/$defs/transaction"
+            }
+          },
+          "required": [
+            "kind",
+            "service",
+            "operation",
+            "arguments"
+          ],
+          "additionalProperties": false
         }
       ]
     },

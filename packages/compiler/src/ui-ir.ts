@@ -759,6 +759,48 @@ function collectionAction(
   }
 }
 
+/** Operating-system service calls: owner → service, operation → arity, whether it yields a value. */
+const hostOperations: Readonly<Record<string, { readonly service: "files" | "workspace"; readonly operations: Readonly<Record<string, { readonly arity: number; readonly result: boolean }>> }>> = {
+  FileManager: {
+    service: "files",
+    operations: {
+      homeDirectory: { arity: 0, result: true },
+      list: { arity: 1, result: true },
+      exists: { arity: 1, result: true },
+      readText: { arity: 1, result: true },
+      writeText: { arity: 2, result: false },
+      createDirectory: { arity: 1, result: false },
+      remove: { arity: 1, result: false },
+      parent: { arity: 1, result: true },
+      join: { arity: 2, result: true },
+    },
+  },
+  Workspace: { service: "workspace", operations: { open: { arity: 1, result: false }, reveal: { arity: 1, result: false } } },
+}
+
+function hostAction(owner: string, operation: string, argumentSource: string, state: string | undefined, bindings: UiBindings): MunUiAction {
+  const contract = hostOperations[owner]?.operations[operation]
+  if (!contract) {
+    const known = Object.keys(hostOperations[owner]?.operations ?? {}).join(", ")
+    throw new SyntaxError(`Unknown host operation ${owner}.${operation}; available: ${known}`)
+  }
+  const args = collectionArguments(argumentSource)
+  if (args.some(argument => argument.label !== undefined)) {
+    throw new SyntaxError(`${owner}.${operation} takes positional arguments only: ${owner}.${operation}(${argumentSource})`)
+  }
+  if (args.length !== contract.arity) {
+    throw new SyntaxError(`${owner}.${operation} takes ${contract.arity} argument(s), got ${args.length}: ${owner}.${operation}(${argumentSource})`)
+  }
+  if (state && !contract.result) throw new SyntaxError(`${owner}.${operation} returns no value to assign`)
+  return {
+    kind: "host",
+    service: hostOperations[owner].service,
+    operation,
+    arguments: args.map(argument => lowerValueExpression(argument.source, bindings)),
+    ...(state ? { state } : {}),
+  }
+}
+
 function actionFromClosure(source: string, bindings: UiBindings = emptyBindings): MunUiAction {
   const body = source.trim().replace(/;$/, "").trim()
   const statements = splitStatements(body)
@@ -824,6 +866,15 @@ function actionFromClosure(source: string, bindings: UiBindings = emptyBindings)
       state: stateTarget(assignment[1], bindings),
       value: lowerValueExpression(assignment[2], bindings),
     }
+  }
+
+  const hostCall = /^(?:([A-Za-z_$][\w$]*)(?:\.value)?\s*=\s*)?(FileManager|Workspace)\.([A-Za-z]+)\s*\(([\s\S]*)\)$/.exec(body)
+  if (hostCall) {
+    const [, target, owner, operation, argumentSource] = hostCall
+    if (target && bindings.get(target)?.kind !== "state" && !/\.value\s*=/.test(body)) {
+      throw new SyntaxError(`${owner}.${operation} results can only be assigned to @State: ${body}`)
+    }
+    return hostAction(owner, operation, argumentSource, target ? stateTarget(target, bindings) : undefined, bindings)
   }
 
   const collectionCall = /^([A-Za-z_$][\w$]*)\.(insert|append|remove|move|update)\s*\(([\s\S]*)\)$/.exec(body)

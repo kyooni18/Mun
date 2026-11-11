@@ -597,6 +597,22 @@ impl Expander<'_, '_> {
                     .collect(),
                 transaction: transaction.clone(),
             },
+            UiAction::Host {
+                service,
+                operation,
+                arguments,
+                state,
+                transaction,
+            } => UiAction::Host {
+                service: service.clone(),
+                operation: operation.clone(),
+                arguments: arguments
+                    .iter()
+                    .map(|argument| self.expression(argument, scopes))
+                    .collect(),
+                state: state.as_ref().map(|state| self.rename_state(state, scopes)),
+                transaction: transaction.clone(),
+            },
         }
     }
 

@@ -280,6 +280,19 @@ export type MunUiAction =
     } & MunUiCollectionOperation)
   /** Several mutations applied as one transaction, evaluated in order. */
   | { readonly kind: "sequence"; readonly actions: readonly MunUiAction[]; readonly transaction?: MunUiTransaction }
+  /**
+   * A call into an operating-system service the host provides (`files`,
+   * `workspace`); with `state`, the call's result is stored into that state.
+   * Source: `FileManager.readText(path)`, `Workspace.open(url)`.
+   */
+  | {
+      readonly kind: "host"
+      readonly service: "files" | "workspace"
+      readonly operation: string
+      readonly arguments: readonly MunUiExpression[]
+      readonly state?: MunUiStateId
+      readonly transaction?: MunUiTransaction
+    }
 
 interface MunUiNodeBase {
   /**

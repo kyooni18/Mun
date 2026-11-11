@@ -35,7 +35,7 @@ completion and hover, and the diagnostics all read it:
   `Toggle`, `Switch`, `Slider`, `Stepper`, `Picker`, `RadioGroup`, `Menu`, `ProgressView`,
   `Sheet`, `Alert`, `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Path`.
 - **Value types**: `Color`, `LinearGradient`, `Animation`, `Transition`, `ContentTransition`,
-  `SymbolEffect`, `Transaction`, `VectorSymbol`.
+  `SymbolEffect`, `Transaction`, `VectorSymbol`, `FileManager`, `Workspace`.
 - **Functions**: `State`, `Binding`, `Observable`, `Element`, `withAnimation`,
   `withTransaction`, `environmentValue`.
 - **Types** (erased, editor-only): `View`, `String`, `Bool`, `Int`, `Double`, `Float`,

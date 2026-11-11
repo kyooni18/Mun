@@ -274,8 +274,16 @@ executable (there is no shell or `Run.cmd` launcher); `Resources/` sits next to 
 with project-relative resource paths preserved under `Resources/bundled/`. With no
 arguments the host loads `Resources/program.mun.ir.json` relative to its own
 executable — never the working directory — so it can be launched from anywhere.
-Arbitrary file access from Mün source is not yet a native language contract, and
-bundled fonts are rejected explicitly until the renderer supports them.
+Operating-system access from Mün source goes through the host-services contract:
+`FileManager.homeDirectory()`, `.list(path)`, `.exists(path)`, `.readText(path)`,
+`.writeText(path, text)`, `.createDirectory(path)`, `.remove(path)`, `.parent(path)`,
+`.join(base, name)` and `Workspace.open(target)` / `.reveal(path)`, callable only
+inside action closures (positional arguments; a value-returning call may be
+assigned to `@State`). The native host backs them with the real file system
+(`~` and relative paths resolve against the home directory); `@mun-ui/web` backs
+the same names with a per-origin sandboxed store so one source runs on both
+targets. `examples/FileBrowser.mun` is the reference program. Bundled fonts are
+still rejected explicitly until the renderer supports them.
 
 `mun package` uses `.mun/package/<os>-<arch>/`. On macOS this is a `.app` whose
 `CFBundleExecutable` is the native host, with `Contents/Resources` and a

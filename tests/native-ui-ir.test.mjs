@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import test from "node:test"
-import { compileMunUiProgram, createMunSemanticModel } from "../packages/compiler/dist/index.js"
+import { compileMunUiProgram, createMunSemanticModel, transformMunSource } from "../packages/compiler/dist/index.js"
 import { Animation } from "../packages/core/dist/index.js"
 import { compileMotionPlan, curves, spring, timing } from "../packages/animation/dist/src/core/index.js"
 
@@ -1108,4 +1108,58 @@ test("native transactions reject compatibility object options rather than discar
   }
   export default App()`
   assert.throws(() => compileMunUiProgram(source, "transaction-flags.mun"), /withTransaction requires Transaction\(animation: …\)/)
+})
+
+test("FileManager and Workspace calls lower to host actions on both targets", () => {
+  const source = `struct Files: View {
+  @State var path: String = "~"
+  @State var entries: [Entry] = []
+  @State var content: String = ""
+
+  var body: some View {
+    VStack {
+      Button("Load") {
+        FileManager.writeText(path + "/note.txt", content)
+        entries = FileManager.list(path)
+        Workspace.reveal(path)
+      }
+    }
+  }
+}
+export default Files()`
+  const program = compileMunUiProgram(source, "Files.mun")
+  const column = program.root.child
+  assert.equal(column.kind, "column")
+  if (column.kind !== "column") return
+  const action = column.children[0]
+  assert.equal(action?.kind, "action")
+  if (action?.kind !== "action") return
+  const [path, entries, content] = program.states.map(state => state.name)
+  assert.deepEqual(action.action, {
+    kind: "sequence",
+    actions: [
+      {
+        kind: "host",
+        service: "files",
+        operation: "writeText",
+        arguments: [
+          { kind: "binary", operator: "add", left: { kind: "state", state: path }, right: { kind: "literal", value: "/note.txt" } },
+          { kind: "state", state: content },
+        ],
+      },
+      { kind: "host", service: "files", operation: "list", arguments: [{ kind: "state", state: path }], state: entries },
+      { kind: "host", service: "workspace", operation: "reveal", arguments: [{ kind: "state", state: path }] },
+    ],
+  })
+  // The web target imports the same built-ins instead of failing on an unknown name.
+  assert.match(transformMunSource(source, "Files.mun"), /import \{[^}]*\bFileManager\b[^}]*\bWorkspace\b[^}]*\} from "@mun-ui\/core\/compat"/)
+
+  assert.throws(
+    () => compileMunUiProgram(source.replace("FileManager.list(path)", "FileManager.list(path, 1)"), "Files.mun"),
+    /FileManager\.list takes 1 argument\(s\)/,
+  )
+  assert.throws(
+    () => compileMunUiProgram(source.replace("Workspace.reveal(path)", "content = Workspace.reveal(path)"), "Files.mun"),
+    /returns no value/,
+  )
 })

@@ -485,6 +485,19 @@ pub enum UiAction {
         #[serde(default)]
         transaction: Option<UiTransaction>,
     },
+    /// Call an operating-system service exposed by the host (file system,
+    /// workspace). With `state`, the result value is stored into that state.
+    #[serde(rename = "host")]
+    Host {
+        service: String,
+        operation: String,
+        #[serde(default)]
+        arguments: Vec<UiExpression>,
+        #[serde(default)]
+        state: Option<String>,
+        #[serde(default)]
+        transaction: Option<UiTransaction>,
+    },
 }
 
 impl UiAction {
@@ -493,7 +506,8 @@ impl UiAction {
             Self::ToggleState { transaction, .. }
             | Self::SetState { transaction, .. }
             | Self::Collection { transaction, .. }
-            | Self::Sequence { transaction, .. } => transaction.as_ref(),
+            | Self::Sequence { transaction, .. }
+            | Self::Host { transaction, .. } => transaction.as_ref(),
         }
     }
 }
