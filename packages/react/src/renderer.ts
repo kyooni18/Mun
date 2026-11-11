@@ -1215,8 +1215,9 @@ const renderer: MunRenderer<ReactNode> = {
       return createElement("div", modifierProps(modifier), content)
     }
     if ((modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground") && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
-      const layer = renderArgument(0)
-      const layerNode = createElement("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: modifier.name === "overlay" ? undefined : "none" } }, layer)
+      // The layer rectangle never intercepts input; an overlay's own content does (matches @mun-ui/web layerStyles).
+      const layer = modifier.name === "overlay" ? createElement("div", { style: { display: "contents", pointerEvents: "auto" } }, renderArgument(0)) : renderArgument(0)
+      const layerNode = createElement("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: "none" } }, layer)
       const contentNode = createElement("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, content)
       return createElement("div", { style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? layerNode : contentNode, modifier.name !== "overlay" ? contentNode : layerNode)
     }

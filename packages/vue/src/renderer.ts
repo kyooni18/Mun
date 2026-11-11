@@ -1100,7 +1100,9 @@ const renderer: MunRenderer<VNodeChild> = {
       return h("div", modifierProps(modifier), [content])
     }
     if ((modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground") && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
-      const layer = h("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: modifier.name === "background" ? "none" : undefined } }, [renderArgument(0)])
+      // The layer rectangle never intercepts input; an overlay's own content does (matches @mun-ui/web layerStyles).
+      const layerContent = modifier.name === "overlay" ? h("div", { style: { display: "contents", pointerEvents: "auto" } }, [renderArgument(0)]) : renderArgument(0)
+      const layer = h("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: "none" } }, [layerContent])
       const body = h("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, [content])
       return h("div", { style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? [layer, body] : [body, layer])
     }
