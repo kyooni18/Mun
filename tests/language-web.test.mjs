@@ -169,3 +169,35 @@ test("compiled Mun SSR is request-isolated and hydration adopts early input with
     assert.equal(renderToHTML(Profile), html)
   } finally { dispose(); dom.window.close(); globalThis.fetch = originalFetch }
 })
+
+test('HTML builders preserve children around nested async actions and local declarations', async () => {
+  const source = `import { Element } from "@mun-ui/core"
+struct AsyncElement: View {
+  @State var status = "Ready"
+  var body: some View {
+    Element("main", null) {
+      Element("h1", null) { Text("Async content") }
+      Button("Load") {
+        const result = await Promise.resolve("Loaded")
+        status = result
+      }
+      Text(status)
+    }
+  }
+}
+export default AsyncElement()`
+  const { code } = compileMunFile(source, 'AsyncElement.mun')
+  const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+    .replaceAll('"@mun-ui/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
+    .replaceAll('"@mun-ui/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
+  const App = (await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)).default
+  const dom = new JSDOM('<div id="root"></div>')
+  const root = dom.window.document.querySelector('#root')
+  const dispose = mount(App, root)
+  try {
+    assert.equal(root.querySelector('h1').textContent, 'Async content')
+    button(root, 'Load').click()
+    await flush()
+    assert.match(root.textContent, /Loaded/)
+  } finally { dispose(); dom.window.close() }
+})

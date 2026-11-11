@@ -233,18 +233,22 @@ function closureRoleForKnownCall(
   return role(parameters[positional]?.kind)
 }
 
-function containsAwaitKeyword(source: string): boolean {
-  for (let cursor = 0; cursor < source.length; cursor += 1) {
-    const character = source[cursor]
-    if (character === "\"" || character === "'" || character === "`") { cursor = skipString(source, cursor) - 1; continue }
-    if (character === "/" && (source[cursor + 1] === "/" || source[cursor + 1] === "*")) { cursor = skipComment(source, cursor) - 1; continue }
-    if (character === "/" && regexCanStart(source, cursor)) { cursor = skipRegex(source, cursor) - 1; continue }
-    const identifier = identifierAt(source, cursor)
-    if (!identifier) continue
-    if (identifier.name === "await") return true
-    cursor = identifier.end - 1
+/** Classify this closure, not actions/helpers nested inside its View content. */
+function closureEffects(source: string): { asynchronous: boolean; statements: boolean } {
+  // The caller supplies lowered TypeScript, so nested Mun actions are ordinary
+  // function nodes and TypeScript owns the lexical function boundaries.
+  if (!/\b(?:await|const|let|var|return|throw)\b/.test(source)) return { asynchronous: false, statements: false }
+  const file = ts.createSourceFile("mun-closure.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  let asynchronous = false
+  let statements = false
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return
+    if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) asynchronous = true
+    if (ts.isVariableStatement(node) || ts.isReturnStatement(node) || ts.isThrowStatement(node)) statements = true
+    ts.forEachChild(node, visit)
   }
-  return false
+  visit(file)
+  return { asynchronous, statements }
 }
 
 function isViewBuilderExpression(expression: ts.Expression): boolean {
@@ -409,12 +413,13 @@ function lowerClosure(value: string, role?: "value" | "viewBuilder" | "action", 
   const body = parameterMatch?.[2] ?? inner
   if (role === "viewBuilder") return lowerViewBuilderClosure(body, parameter, registry)
   const lowered = lowerStatements(body, registry)
-  const asynchronous = containsAwaitKeyword(body)
-  if (role === "action") return `${asynchronous ? "async " : ""}(${parameter ?? ""}) => {${lowerRange(body, registry)}}`
+  const actionBody = lowerRange(body, registry)
+  const { asynchronous, statements } = closureEffects(actionBody)
+  if (role === "action") return `${asynchronous ? "async " : ""}(${parameter ?? ""}) => {${actionBody}}`
   if (parameter) return `(${parameter}) => [${lowered}]`
-  const action = asynchronous || /\b(const|let|var|return|throw)\b/.test(body)
+  const action = asynchronous || statements
   const builder = action ? "() => []" : `() => [${lowered}]`
-  return `overloadClosure(${builder}, ${asynchronous ? "async " : ""}() => {${lowerRange(body, registry)}})`
+  return `overloadClosure(${builder}, ${asynchronous ? "async " : ""}() => {${actionBody}})`
 }
 
 function lowerArguments(source: string, calleeName?: string, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): string {
@@ -506,12 +511,13 @@ function lowerAstClosure(body: string, parameter?: string, role?: "value" | "vie
     closure: (nestedBody, nestedParameter, nestedRole) => lowerAstClosure(nestedBody, nestedParameter, nestedRole, registry),
     closureRole: (nestedCall, context) => closureRoleForKnownCall(nestedCall, context, registry),
   }).join(", ")
-  const asynchronous = containsAwaitKeyword(body)
-  if (role === "action") return `${asynchronous ? "async " : ""}(${parameter ?? ""}) => {${lowerRange(body, registry)}}`
+  const actionBody = lowerRange(body, registry)
+  const { asynchronous, statements } = closureEffects(actionBody)
+  if (role === "action") return `${asynchronous ? "async " : ""}(${parameter ?? ""}) => {${actionBody}}`
   if (parameter) return `(${parameter}) => [${lowered}]`
-  const action = asynchronous || /\b(const|let|var|return|throw)\b/.test(body)
+  const action = asynchronous || statements
   const builder = action ? "() => []" : `() => [${lowered}]`
-  return `overloadClosure(${builder}, ${asynchronous ? "async " : ""}() => {${lowerRange(body, registry)}})`
+  return `overloadClosure(${builder}, ${asynchronous ? "async " : ""}() => {${actionBody}})`
 }
 
 function lowerBuilder(call: BuilderCall, source: string, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): string {
