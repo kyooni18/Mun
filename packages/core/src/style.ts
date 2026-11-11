@@ -1,3 +1,5 @@
+import { munNamedArguments } from "./graph/symbols.js"
+
 export type UnitPoint =
   | "center"
   | "leading"
@@ -9,35 +11,99 @@ export type UnitPoint =
   | "bottomLeading"
   | "bottomTrailing"
 
-export class Color {
+type LabeledArguments = Readonly<Record<string, unknown>>
+
+/** The compiler's labeled-argument carrier (`Color(red: 1, ...)` → `Color(namedArguments({ red: 1, ... }))`). */
+function labeledArguments(value: unknown): LabeledArguments | undefined {
+  if (!value || typeof value !== "object") return undefined
+  const marker = Object.getOwnPropertyDescriptor(value, munNamedArguments)
+  return marker && "value" in marker && marker.value === true ? value as LabeledArguments : undefined
+}
+
+function unitComponent(args: LabeledArguments, name: string, fallback?: number): number {
+  const value = args[name] ?? fallback
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError(`Color ${name} must be a finite number`)
+  return Math.min(1, Math.max(0, value))
+}
+
+function rgbCss(red: number, green: number, blue: number, opacity: number): string {
+  const channel = (value: number) => Math.round(value * 255)
+  const rgb = `${channel(red)} ${channel(green)} ${channel(blue)}`
+  return opacity >= 1 ? `rgb(${rgb})` : `rgb(${rgb} / ${opacity})`
+}
+
+/** SwiftUI's component initializers, all in extended sRGB like the native palette. */
+function colorFromComponents(args: LabeledArguments): string {
+  const opacity = unitComponent(args, "opacity", 1)
+  if ("white" in args) {
+    const white = unitComponent(args, "white")
+    return rgbCss(white, white, white, opacity)
+  }
+  if ("hue" in args) {
+    const hue = unitComponent(args, "hue")
+    const saturation = unitComponent(args, "saturation")
+    const brightness = unitComponent(args, "brightness")
+    const channel = (offset: number) => {
+      const k = (offset + hue * 6) % 6
+      return brightness - brightness * saturation * Math.max(0, Math.min(k, 4 - k, 1))
+    }
+    return rgbCss(channel(5), channel(3), channel(1), opacity)
+  }
+  return rgbCss(unitComponent(args, "red"), unitComponent(args, "green"), unitComponent(args, "blue"), opacity)
+}
+
+/**
+ * Lets a value type be called like a SwiftUI initializer (`Color("#fff")`)
+ * while staying a class: `new`, statics and `instanceof` keep working.
+ */
+function initializable<T extends new (...args: any[]) => object>(type: T): T & ((...args: ConstructorParameters<T>) => InstanceType<T>) {
+  return new Proxy(type, {
+    apply: (target, _receiver, args) => Reflect.construct(target, args),
+  }) as T & ((...args: ConstructorParameters<T>) => InstanceType<T>)
+}
+
+class ColorValue {
   // Fixed sRGB values, matching the native color palette.
-  static readonly black = new Color("#000000")
-  static readonly blue = new Color("#007AFF")
-  static readonly brown = new Color("#A2845E")
-  static readonly clear = new Color("#00000000")
-  static readonly cyan = new Color("#32ADE6")
-  static readonly gray = new Color("#8E8E93")
-  static readonly green = new Color("#34C759")
-  static readonly indigo = new Color("#5856D6")
-  static readonly mint = new Color("#00C7BE")
-  static readonly orange = new Color("#FF9500")
-  static readonly pink = new Color("#FF2D55")
-  static readonly primary = new Color("#F0F0F7")
-  static readonly purple = new Color("#AF52DE")
-  static readonly red = new Color("#FF3B30")
-  static readonly secondary = new Color("#F0F0F799")
-  static readonly teal = new Color("#30B0C7")
-  static readonly white = new Color("#FFFFFF")
-  static readonly yellow = new Color("#FFCC00")
+  static readonly black = new ColorValue("#000000")
+  static readonly blue = new ColorValue("#007AFF")
+  static readonly brown = new ColorValue("#A2845E")
+  static readonly clear = new ColorValue("#00000000")
+  static readonly cyan = new ColorValue("#32ADE6")
+  static readonly gray = new ColorValue("#8E8E93")
+  static readonly green = new ColorValue("#34C759")
+  static readonly indigo = new ColorValue("#5856D6")
+  static readonly mint = new ColorValue("#00C7BE")
+  static readonly orange = new ColorValue("#FF9500")
+  static readonly pink = new ColorValue("#FF2D55")
+  static readonly primary = new ColorValue("#F0F0F7")
+  static readonly purple = new ColorValue("#AF52DE")
+  static readonly red = new ColorValue("#FF3B30")
+  static readonly secondary = new ColorValue("#F0F0F799")
+  static readonly teal = new ColorValue("#30B0C7")
+  static readonly white = new ColorValue("#FFFFFF")
+  static readonly yellow = new ColorValue("#FFCC00")
   readonly kind = "solid" as const
   readonly value: string
 
-  constructor(value: string) {
-    if (typeof value !== "string" || value.length === 0) {
+  constructor(value: string | LabeledArguments, components?: LabeledArguments) {
+    // `Color(.sRGB, red:...)` passes the color space first; only sRGB exists.
+    const labeled = labeledArguments(components) ?? labeledArguments(value)
+    if (labeled && components !== undefined && value !== "sRGB") {
+      throw new TypeError("Color supports only the .sRGB color space")
+    }
+    const resolved = labeled ? colorFromComponents(labeled) : value
+    if (typeof resolved !== "string" || resolved.length === 0) {
       throw new TypeError("Color requires a non-empty color string")
     }
-    this.value = value
+    this.value = resolved
     Object.freeze(this)
+  }
+
+  /** `Color.opacity(_:)`: the same color with its alpha multiplied. */
+  opacity(opacity: number): Color {
+    if (typeof opacity !== "number" || !Number.isFinite(opacity)) throw new TypeError("Color opacity must be a finite number")
+    const percent = Math.min(1, Math.max(0, opacity)) * 100
+    return new ColorValue(`color-mix(in srgb, ${this.value} ${percent}%, transparent)`)
   }
 
   toString(): string {
@@ -45,7 +111,10 @@ export class Color {
   }
 }
 
-export class LinearGradient {
+export type Color = ColorValue
+export const Color = initializable(ColorValue)
+
+class LinearGradientValue {
   readonly kind = "linearGradient" as const
   readonly start: Color
   readonly end: Color
@@ -53,12 +122,22 @@ export class LinearGradient {
   readonly endPoint: UnitPoint
 
   constructor(
-    start: Color | string,
-    end: Color | string,
+    start: Color | string | LabeledArguments,
+    end?: Color | string,
     startPoint: UnitPoint = "leading",
     endPoint: UnitPoint = "trailing",
   ) {
-    this.start = start instanceof Color ? start : new Color(start)
+    // `LinearGradient(colors: [a, b], startPoint:, endPoint:)`.
+    const labeled = labeledArguments(start)
+    if (labeled) {
+      const colors = labeled.colors
+      if (!Array.isArray(colors) || colors.length !== 2) throw new TypeError("LinearGradient requires exactly two colors")
+      ;[start, end] = colors as [Color | string, Color | string]
+      startPoint = (labeled.startPoint ?? "leading") as UnitPoint
+      endPoint = (labeled.endPoint ?? "trailing") as UnitPoint
+    }
+    if (end === undefined) throw new TypeError("LinearGradient requires two colors")
+    this.start = start instanceof Color ? start : new Color(start as string)
     this.end = end instanceof Color ? end : new Color(end)
     this.startPoint = startPoint
     this.endPoint = endPoint
@@ -69,6 +148,9 @@ export class LinearGradient {
     return `linear-gradient(${gradientDirection(this.startPoint, this.endPoint)}, ${this.start}, ${this.end})`
   }
 }
+
+export type LinearGradient = LinearGradientValue
+export const LinearGradient = initializable(LinearGradientValue)
 
 export type ShapeStyle = string | Color | LinearGradient
 

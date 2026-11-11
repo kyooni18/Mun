@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import ts from 'typescript'
 import { transformMunSource, compileMunUiProgram } from '../packages/compiler/dist/index.js'
-import { Color, Font, Text } from '../packages/core/dist/index.js'
+import { Color, Font, LinearGradient, Text, namedArguments } from '../packages/core/dist/index.js'
 import { renderToHTML } from '../packages/web/dist/index.js'
 
 const source = expression => `struct Demo: View { var body: some View { Text("Hello")${expression} } }\nexport default Demo()`
@@ -36,4 +36,15 @@ test('invalid members and native typography retain diagnostics', () => {
   walk(program.root)
   assert.ok(texts.length > 0)
   assert.deepEqual(texts[0].font, { size: 28 })
+})
+
+test('web Color and LinearGradient accept the initializer calls the compiler emits', () => {
+  // The compiler lowers `Color("#hex")` and labeled inits to plain calls.
+  const hex = Color('#112233')
+  assert.ok(hex instanceof Color)
+  assert.equal(String(hex), '#112233')
+  assert.equal(String(Color(namedArguments({ red: 1, green: 0.5, blue: 0 }))), 'rgb(255 128 0)')
+  assert.equal(String(Color.red.opacity(0.5)), 'color-mix(in srgb, #FF3B30 50%, transparent)')
+  const gradient = LinearGradient(namedArguments({ colors: [Color.red, Color('#000000')], startPoint: 'top', endPoint: 'bottom' }))
+  assert.equal(String(gradient), 'linear-gradient(to bottom, #FF3B30, #000000)')
 })
