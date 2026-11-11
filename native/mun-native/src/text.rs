@@ -9,8 +9,8 @@ use std::{
     collections::HashMap,
 };
 
-use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Wrap};
-use mun_runtime::{IntrinsicMeasurer, IntrinsicSize, TextLineLayout};
+use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style, Weight, Wrap};
+use mun_runtime::{IntrinsicMeasurer, IntrinsicSize, TextLineLayout, TextStyle, ir::UiFontDesign};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Line height factor shared with the renderer's glyphon buffers.
@@ -20,8 +20,33 @@ const CONTROL_FONT_SIZE: f32 = 16.0;
 /// Hard cap on lines shaped within one frame generation (memory safety net).
 const LINE_CACHE_LIMIT: usize = 65_536;
 
-pub fn text_attrs() -> Attrs<'static> {
-    Attrs::new().family(Family::SansSerif)
+/// cosmic-text attributes for a Mün text style (family, weight, slant).
+pub fn styled_attrs(style: TextStyle) -> Attrs<'static> {
+    let family = match style.design {
+        UiFontDesign::Default | UiFontDesign::Rounded => Family::SansSerif,
+        UiFontDesign::Monospaced => Family::Monospace,
+        UiFontDesign::Serif => Family::Serif,
+    };
+    Attrs::new()
+        .family(family)
+        .weight(Weight(style.weight.clamp(1, 1000)))
+        .style(if style.italic {
+            Style::Italic
+        } else {
+            Style::Normal
+        })
+}
+
+/// Cache key of a text style: size bits, weight, slant and family.
+type StyleKey = (u32, u16, bool, u8);
+
+fn style_key(style: TextStyle) -> StyleKey {
+    (
+        style.size.to_bits(),
+        style.weight,
+        style.italic,
+        style.design as u8,
+    )
 }
 
 /// Shaped lines are memoized in two frame generations: a line used during
@@ -40,22 +65,22 @@ pub struct TextShaping {
 /// `&str` without allocating.
 #[derive(Default)]
 struct LineCache {
-    sizes: HashMap<u32, HashMap<String, TextLineLayout>>,
+    sizes: HashMap<StyleKey, HashMap<String, TextLineLayout>>,
     len: usize,
 }
 
 impl LineCache {
-    fn get(&self, text: &str, size: u32) -> Option<&TextLineLayout> {
+    fn get(&self, text: &str, size: StyleKey) -> Option<&TextLineLayout> {
         self.sizes.get(&size)?.get(text)
     }
 
-    fn remove(&mut self, text: &str, size: u32) -> Option<TextLineLayout> {
+    fn remove(&mut self, text: &str, size: StyleKey) -> Option<TextLineLayout> {
         let line = self.sizes.get_mut(&size)?.remove(text)?;
         self.len -= 1;
         Some(line)
     }
 
-    fn insert(&mut self, text: &str, size: u32, line: TextLineLayout) {
+    fn insert(&mut self, text: &str, size: StyleKey, line: TextLineLayout) {
         if self
             .sizes
             .entry(size)
@@ -103,17 +128,17 @@ impl TextShaping {
     }
 
     fn shape_line(&self, text: &str, font_size: f32) -> TextLineLayout {
-        self.with_line(text, font_size, TextLineLayout::clone)
+        self.with_line(text, TextStyle::body(font_size), TextLineLayout::clone)
     }
 
     /// Borrow the (cached) shaped line without copying its caret stops.
     fn with_line<R>(
         &self,
         text: &str,
-        font_size: f32,
+        style: TextStyle,
         read: impl FnOnce(&TextLineLayout) -> R,
     ) -> R {
-        let size = font_size.to_bits();
+        let size = style_key(style);
         if let Some(line) = self.lines.borrow().get(text, size) {
             return read(line);
         }
@@ -121,7 +146,7 @@ impl TextShaping {
             Some(line) => line,
             None => {
                 self.shaped_lines.set(self.shaped_lines.get() + 1);
-                shape_line(&mut self.font_system.borrow_mut(), text, font_size)
+                shape_styled_line(&mut self.font_system.borrow_mut(), text, style)
             }
         };
         let result = read(&line);
@@ -141,12 +166,22 @@ impl TextShaping {
 /// start maps to the cluster's leading edge (left for LTR, right for RTL);
 /// boundaries inside a multi-grapheme cluster (ligatures) are interpolated across
 /// the cluster's graphemes; the end of text maps to the last cluster's trailing edge.
+#[cfg(test)]
 pub fn shape_line(font_system: &mut FontSystem, text: &str, font_size: f32) -> TextLineLayout {
+    shape_styled_line(font_system, text, TextStyle::body(font_size))
+}
+
+pub fn shape_styled_line(
+    font_system: &mut FontSystem,
+    text: &str,
+    style: TextStyle,
+) -> TextLineLayout {
+    let font_size = style.size;
     let line_height = font_size * LINE_HEIGHT_FACTOR;
     let mut buffer = Buffer::new(font_system, Metrics::new(font_size, line_height));
     buffer.set_wrap(Wrap::None);
     buffer.set_size(None, None);
-    buffer.set_text(text, &text_attrs(), Shaping::Advanced, None);
+    buffer.set_text(text, &styled_attrs(style), Shaping::Advanced, None);
     buffer.shape_until_scroll(font_system, false);
 
     // Merge glyphs that share a cluster range (e.g. base + combining mark glyphs).
@@ -217,14 +252,24 @@ pub fn shape_line(font_system: &mut FontSystem, text: &str, font_size: f32) -> T
 
 impl IntrinsicMeasurer for TextShaping {
     fn measure_text(&self, text: &str) -> IntrinsicSize {
-        // 3pt top inset used by the retained scene plus the shaped line box.
-        self.with_line(text, TEXT_FONT_SIZE, |line| {
-            IntrinsicSize::new(line.width.ceil(), (line.line_height + 2.0).ceil())
-        })
+        self.measure_styled_text(text, TextStyle::body(TEXT_FONT_SIZE), None, None)
     }
 
     fn measure_text_for_width(&self, text: &str, available_width: Option<f32>) -> IntrinsicSize {
-        let natural = self.measure_text(text);
+        self.measure_styled_text(text, TextStyle::body(TEXT_FONT_SIZE), available_width, None)
+    }
+
+    fn measure_styled_text(
+        &self,
+        text: &str,
+        style: TextStyle,
+        available_width: Option<f32>,
+        line_limit: Option<usize>,
+    ) -> IntrinsicSize {
+        // 3pt top inset used by the retained scene plus the shaped line box.
+        let natural = self.with_line(text, style, |line| {
+            IntrinsicSize::new(line.width.ceil(), (line.line_height + 2.0).ceil())
+        });
         let Some(width) = available_width.filter(|width| width.is_finite() && *width > 0.0) else {
             return natural;
         };
@@ -233,28 +278,30 @@ impl IntrinsicMeasurer for TextShaping {
         }
         // Use the same cosmic-text word/glyph breaks and line metrics as the
         // drawing buffer. A one-line intrinsic height cannot size a narrow View.
+        let line_height = style.size * LINE_HEIGHT_FACTOR;
         let mut fonts = self.font_system.borrow_mut();
-        let mut buffer = Buffer::new(
-            &mut fonts,
-            Metrics::new(TEXT_FONT_SIZE, TEXT_FONT_SIZE * LINE_HEIGHT_FACTOR),
-        );
+        let mut buffer = Buffer::new(&mut fonts, Metrics::new(style.size, line_height));
         buffer.set_wrap(Wrap::WordOrGlyph);
         buffer.set_size(Some(width), None);
-        buffer.set_text(text, &text_attrs(), Shaping::Advanced, None);
+        buffer.set_text(text, &styled_attrs(style), Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut fonts, false);
         let (line_width, line_count) = buffer
             .layout_runs()
             .fold((0.0_f32, 0usize), |(longest, count), line| {
                 (longest.max(line.line_w), count + 1)
             });
+        let lines = match line_limit {
+            Some(limit) => line_count.clamp(1, limit.max(1)),
+            None => line_count.max(1),
+        };
         IntrinsicSize::new(
             line_width.min(width).ceil(),
-            (line_count.max(1) as f32 * TEXT_FONT_SIZE * LINE_HEIGHT_FACTOR + 2.0).ceil(),
+            (lines as f32 * line_height + 2.0).ceil(),
         )
     }
 
     fn measure_action(&self, label: &str) -> IntrinsicSize {
-        self.with_line(label, CONTROL_FONT_SIZE, |line| {
+        self.with_line(label, TextStyle::body(CONTROL_FONT_SIZE), |line| {
             IntrinsicSize::new((line.width + 34.0).ceil().max(92.0), 38.0)
         })
     }

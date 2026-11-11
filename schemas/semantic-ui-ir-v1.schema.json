@@ -412,6 +412,43 @@
       "required": [],
       "additionalProperties": false
     },
+    "typography": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "italic": {
+          "type": "boolean"
+        },
+        "design": {
+          "enum": [
+            "default",
+            "monospaced",
+            "rounded",
+            "serif"
+          ]
+        },
+        "lineLimit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "alignment": {
+          "enum": [
+            "leading",
+            "center",
+            "trailing"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "visual": {
       "type": "object",
       "properties": {
@@ -1186,6 +1223,9 @@
         },
         "value": {
           "$ref": "#/$defs/expression"
+        },
+        "font": {
+          "$ref": "#/$defs/typography"
         },
         "identityKey": {
           "$ref": "#/$defs/expression"

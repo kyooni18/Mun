@@ -1,6 +1,8 @@
 import {
   Animation,
+  type MunUiFontDesign,
   type MunUiOverlayAlignment,
+  type MunUiTypography,
   type MunUiPaint,
   type MunUiTransition,
   type TransitionEffect,
@@ -411,8 +413,66 @@ export function lowerTransitionValue(source: string): LoweredTransition {
 }
 
 /** Value members native lowering implements, as `Type.signature` (implementation metadata). */
+/** SwiftUI semantic text styles with the fixed metrics shared with `@mun-ui/core` `Font`. */
+const semanticFonts: Readonly<Record<string, { readonly size: number; readonly weight?: number }>> = {
+  largeTitle: { size: 34 },
+  title: { size: 28 },
+  title2: { size: 22 },
+  title3: { size: 20 },
+  headline: { size: 17, weight: 600 },
+  subheadline: { size: 15 },
+  body: { size: 17 },
+  callout: { size: 16 },
+  footnote: { size: 13 },
+  caption: { size: 12 },
+  caption2: { size: 11 },
+}
+
+const fontWeights: Readonly<Record<string, number>> = {
+  ultraLight: 100, thin: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800, black: 900,
+}
+
+const fontDesigns: readonly MunUiFontDesign[] = ["default", "monospaced", "rounded", "serif"]
+
+/** A static `Font.Weight` (`.semibold`, `Font.Weight.bold`). */
+export function lowerFontWeight(source: string): number {
+  const name = source.trim().replace(/^(?:Font\.)?(?:Weight)?\./, "")
+  const weight = fontWeights[name]
+  if (weight === undefined) throw new SyntaxError(`Font.Weight must be one of ${Object.keys(fontWeights).map(item => `.${item}`).join(", ")}: ${source}`)
+  return weight
+}
+
+/** A static SwiftUI Font (`.title`, `Font.headline`, `.system(size: 13, weight: .bold, design: .monospaced)`). */
+export function lowerFontValue(source: string): MunUiTypography {
+  const chain = parseMemberChain(source)
+  if (!chain || (chain.owner !== undefined && chain.owner !== "Font") || chain.ownerCall || chain.members.length !== 1) {
+    throw new SyntaxError(`Font must be a semantic style such as .title or .system(size:weight:design:): ${source}`)
+  }
+  const member = chain.members[0]
+  if (!member.arguments) {
+    const semantic = semanticFonts[member.name]
+    if (!semantic || !nativeStaticMember("Font", member.name)) throw new SyntaxError(`Font.${member.name} is not a SwiftUI Font member that Mün implements`)
+    return { size: semantic.size, ...(semantic.weight !== undefined ? { weight: semantic.weight } : {}) }
+  }
+  const { args } = resolveSignature("Font", member)
+  const size = staticNumber(args.get("size")?.source, "Font.system size")
+  if (!(size > 0)) throw new SyntaxError(`Font.system size must be positive: ${source}`)
+  const weight = args.get("weight")?.source
+  const design = args.get("design")?.source?.trim().replace(/^(?:Font\.)?(?:Design)?\./, "")
+  if (design !== undefined && !(fontDesigns as readonly string[]).includes(design)) {
+    throw new SyntaxError(`Font.Design must be .default, .monospaced, .rounded or .serif: ${source}`)
+  }
+  return {
+    size,
+    ...(weight !== undefined ? { weight: lowerFontWeight(weight) } : {}),
+    ...(design !== undefined && design !== "default" ? { design: design as MunUiFontDesign } : {}),
+  }
+}
+
 export function nativeValueImplementations(): readonly string[] {
   return [
+    ...Object.keys(semanticFonts).map(name => `Font.${name}`),
+    "Font.system(size:weight:design:)",
     ...Object.keys(namedColors).map(name => `Color.${name}`),
     "Color.init(_:red:green:blue:opacity:)",
     "Color.init(_:white:opacity:)",

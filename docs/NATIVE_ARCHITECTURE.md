@@ -146,6 +146,12 @@ Build and run it with:
 
 This vertical slice is deliberately small. It proves the backend boundary; it is not a replacement for the remaining compatibility feature surface.
 
+## Typography
+
+Text carries renderer-neutral typography in Semantic UI IR (`font`: size, weight, italic, design, line limit, alignment). `.font(_:)` accepts the eleven semantic SwiftUI styles with the fixed metrics `@mun-ui/core` `Font` uses on the web (largeTitle 34pt … caption2 11pt; headline is semibold) and `.system(size:weight:design:)`; `.fontWeight(_:)`, `.bold()`, `.italic()`, `.lineLimit(_:)` and `.multilineTextAlignment(_:)` set the remaining fields. Like SwiftUI, typography set on a container is inherited by every descendant Text that does not set the same field itself. Text without a `.font` keeps the 24pt default body size.
+
+The runtime measures styled text through `IntrinsicMeasurer::measure_styled_text` (`TextStyle` plus width proposal and line limit) and emits `SceneTextStyle` on `SceneText`; the native host maps design to the system sans-serif, monospace or serif family, shapes with the requested weight and slant through cosmic-text, aligns wrapped lines inside the Text's width and clips at the line limit through the buffer height. The same one source compiles for `@mun-ui/web`, where `Font.system(size:weight:design:)` lowers to a CSS font shorthand.
+
 ## Presentation-space motion
 
 Native presentation now distinguishes layout geometry from scene-space transforms. Semantic UI IR carries `opacity`, `translationX`, and `translationY` expressions in addition to layout sizing. Dynamic values receive the same renderer-neutral motion bindings and inherited spring/timing execution as width and height.

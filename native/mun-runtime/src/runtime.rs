@@ -35,6 +35,20 @@ use crate::{
 pub const SEMANTIC_UI_IR_VERSION: u32 = 1;
 
 const TEXT_FIELD_FONT_SIZE: f32 = 16.0;
+/// Body size of ordinary Text without a `.font` modifier.
+const TEXT_FONT_SIZE: f32 = 24.0;
+
+fn text_style(font: Option<&crate::ir::UiTypography>) -> crate::layout::TextStyle {
+    font.map_or(crate::layout::TextStyle::body(TEXT_FONT_SIZE), |font| {
+        font.style(TEXT_FONT_SIZE)
+    })
+}
+
+fn text_line_limit(font: Option<&crate::ir::UiTypography>) -> Option<usize> {
+    font.and_then(|font| font.line_limit)
+        .filter(|limit| *limit > 0)
+        .map(|limit| limit as usize)
+}
 const TEXT_FIELD_INSET_X: f32 = 12.0;
 const TEXT_FIELD_INSET_Y: f32 = 7.0;
 const TEXT_CARET_WIDTH: f32 = 1.5;
@@ -2745,7 +2759,12 @@ impl Runtime {
                         |_, _| 0.0,
                         |known_dimensions, available_space| {
                             let intrinsic = match context {
-                                Some(LeafMeasure::Text { content, natural }) => {
+                                Some(LeafMeasure::Text {
+                                    content,
+                                    natural,
+                                    style,
+                                    line_limit,
+                                }) => {
                                     let proposed_width = known_dimensions.width.or_else(|| {
                                         match available_space.width {
                                             AvailableSpace::Definite(width)
@@ -2759,7 +2778,12 @@ impl Runtime {
                                     // Keep unbounded proposals cheap; shaping a wrapped
                                     // run is only necessary if it might actually wrap.
                                     if proposed_width.is_some_and(|width| width < natural.width) {
-                                        measurer.measure_text_for_width(content, proposed_width)
+                                        measurer.measure_styled_text(
+                                            content,
+                                            *style,
+                                            proposed_width,
+                                            *line_limit,
+                                        )
                                     } else {
                                         *natural
                                     }
@@ -3546,11 +3570,20 @@ impl Runtime {
         }
 
         let intrinsic = match node {
-            UiNode::Text { value, .. } => {
+            UiNode::Text { value, font, .. } => {
                 let content = self.eval_text(value);
+                let style = text_style(font.as_ref());
+                let line_limit = text_line_limit(font.as_ref());
+                let natural = if font.is_some() {
+                    measurer.measure_styled_text(&content, style, None, line_limit)
+                } else {
+                    measurer.measure_text(&content)
+                };
                 Some(LeafMeasure::Text {
-                    natural: measurer.measure_text(&content),
+                    natural,
                     content,
+                    style,
+                    line_limit,
                 })
             }
             UiNode::Action { label, .. } => {
@@ -3997,13 +4030,14 @@ impl Runtime {
         }
 
         match node {
-            UiNode::Text { base, value } => {
+            UiNode::Text { base, value, font } => {
+                let style = text_style(font.as_ref());
                 scene.texts.push(SceneText {
                     id: base.id.clone(),
                     text: self.eval_text(value),
                     x,
                     y: y + 3.0,
-                    font_size: 24.0,
+                    font_size: style.size,
                     wrap_width: Some(rect.width.max(0.0)),
                     color: base
                         .visual
@@ -4012,6 +4046,16 @@ impl Runtime {
                         .and_then(paint_start_color)
                         .unwrap_or(Color::TEXT)
                         .with_opacity(opacity),
+                    style: crate::scene::SceneTextStyle {
+                        weight: style.weight,
+                        italic: style.italic,
+                        design: style.design,
+                        line_limit: text_line_limit(font.as_ref()),
+                        alignment: font
+                            .as_ref()
+                            .and_then(|font| font.alignment)
+                            .unwrap_or(crate::ir::UiTextAlignment::Leading),
+                    },
                 });
             }
             UiNode::Action { base, label, .. } => {
@@ -4052,6 +4096,7 @@ impl Runtime {
                         .and_then(paint_start_color)
                         .unwrap_or(Color::TEXT)
                         .with_opacity(opacity),
+                    style: crate::scene::SceneTextStyle::default(),
                 });
                 scene.actions.push(ActionHit {
                     id: base.id.clone(),
@@ -4213,6 +4258,7 @@ impl Runtime {
                     font_size: TEXT_FIELD_FONT_SIZE,
                     wrap_width: None,
                     color: foreground.with_opacity(opacity * text_opacity),
+                    style: crate::scene::SceneTextStyle::default(),
                 });
                 scene.actions.push(ActionHit {
                     id: base.id.clone(),
@@ -4285,6 +4331,7 @@ impl Runtime {
                         } else {
                             opacity
                         }),
+                        style: crate::scene::SceneTextStyle::default(),
                     });
                     if !option.disabled {
                         scene.actions.push(ActionHit {
@@ -4348,6 +4395,7 @@ impl Runtime {
                     font_size: CONTROL_LABEL_FONT_SIZE,
                     wrap_width: None,
                     color: foreground.with_opacity(opacity),
+                    style: crate::scene::SceneTextStyle::default(),
                 });
                 scene.actions.push(ActionHit {
                     id: base.id.clone(),
@@ -4375,6 +4423,7 @@ impl Runtime {
                             .and_then(paint_start_color)
                             .unwrap_or(Color::TEXT)
                             .with_opacity(opacity),
+                        style: crate::scene::SceneTextStyle::default(),
                     });
                     track_y += line.line_height + 4.0;
                 }

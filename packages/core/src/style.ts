@@ -105,4 +105,22 @@ export class Font {
   static readonly footnote = new Font("400 13px/18px system-ui")
   static readonly caption = new Font("400 12px/16px system-ui")
   static readonly caption2 = new Font("400 11px/13px system-ui")
+
+  /**
+   * `Font.system(size:weight:design:)`: a fixed-size system font. Weight is a
+   * `Font.Weight` name or CSS number; design selects the family. The line
+   * height is 1.25× the size, matching the native renderer.
+   */
+  static system(size: number, weight?: string | number, design?: string): Font {
+    const weights: Record<string, number> = { ultraLight: 100, thin: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800, black: 900 }
+    const resolvedWeight = typeof weight === "number" ? weight : weight ? weights[weight.replace(/^\./, "")] ?? 400 : 400
+    const families: Record<string, string> = {
+      monospaced: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      rounded: "ui-rounded, system-ui, sans-serif",
+      serif: "ui-serif, Georgia, serif",
+    }
+    const family = families[(design ?? "default").replace(/^\./, "")] ?? "system-ui"
+    const px = Number.isFinite(size) && size > 0 ? size : 17
+    return new Font(`${resolvedWeight} ${px}px/${Math.round(px * 1.25 * 100) / 100}px ${family}`)
+  }
 }

@@ -365,6 +365,41 @@ pub struct SceneText {
     /// Width proposal for ordinary Text; control labels remain single-line.
     pub wrap_width: Option<f32>,
     pub color: Color,
+    pub style: SceneTextStyle,
+}
+
+/// Typography beyond size: weight/slant/family, line limit and alignment
+/// inside `wrap_width`. `Default` is the regular body style.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneTextStyle {
+    pub weight: u16,
+    pub italic: bool,
+    pub design: crate::ir::UiFontDesign,
+    pub line_limit: Option<usize>,
+    pub alignment: crate::ir::UiTextAlignment,
+}
+
+impl Default for SceneTextStyle {
+    fn default() -> Self {
+        Self {
+            weight: 400,
+            italic: false,
+            design: crate::ir::UiFontDesign::Default,
+            line_limit: None,
+            alignment: crate::ir::UiTextAlignment::Leading,
+        }
+    }
+}
+
+impl SceneTextStyle {
+    pub fn text_style(&self, size: f32) -> crate::layout::TextStyle {
+        crate::layout::TextStyle {
+            size,
+            weight: self.weight,
+            italic: self.italic,
+            design: self.design,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

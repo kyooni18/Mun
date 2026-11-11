@@ -33,7 +33,9 @@ pub use input::{
     ButtonState, InputEvent, InputOutcome, InputPoint, KeyState, LogicalKey, Modifiers,
     PhysicalKey, PointerButton, PointerId, ScrollDelta, ScrollPhase,
 };
-pub use layout::{FallbackIntrinsicMeasurer, IntrinsicMeasurer, IntrinsicSize, TextLineLayout};
+pub use layout::{
+    FallbackIntrinsicMeasurer, IntrinsicMeasurer, IntrinsicSize, TextLineLayout, TextStyle,
+};
 pub use retained::{
     RetainedIdentityKey, RetainedNode, RetainedNodeKind, RetainedNumberKey, RetainedReconciliation,
     RetainedTree, RetainedTreeError,
@@ -43,7 +45,7 @@ pub use runtime::{
     RuntimeDiagnostic, RuntimeFrame, RuntimeLoadError, SEMANTIC_UI_IR_VERSION, StateMutation,
     Transaction,
 };
-pub use scene::{Color, Rect, Scene};
+pub use scene::{Color, Rect, Scene, SceneTextStyle};
 pub use scroll::{
     NestedScrollRouteResult, ScrollAxis, ScrollContainerState, ScrollMetrics, ScrollRange,
     ScrollRouteResult, ScrollState, ScrollTracker, route_nested_content_delta,

@@ -20,9 +20,9 @@ use mun_runtime::{
     ButtonState as MunButtonState, Color, ImeRequest, InputEvent, InputPoint,
     KeyState as MunKeyState, LogicalKey, Modifiers, PhysicalKey as MunPhysicalKey,
     PlatformConventions, PointerButton as MunPointerButton, PointerId, Runtime, RuntimeLoadError,
-    Scene, ScrollDelta, ScrollPhase,
+    Scene, SceneTextStyle, ScrollDelta, ScrollPhase,
 };
-use text::{LINE_HEIGHT_FACTOR, TextShaping, text_attrs};
+use text::{LINE_HEIGHT_FACTOR, TextShaping};
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
@@ -144,6 +144,7 @@ struct CachedTextBuffer {
     text: String,
     font_size: f32,
     wrap_width: Option<f32>,
+    style: SceneTextStyle,
     /// Shaped content bounds in logical points (may span multiple lines).
     width: f32,
     height: f32,
@@ -160,17 +161,31 @@ fn shaped_height(buffer: &Buffer, font_size: f32) -> f32 {
     buffer.layout_runs().count().max(1) as f32 * font_size * LINE_HEIGHT_FACTOR
 }
 
+/// Visible height of a buffer limited to `line_limit` lines; cosmic-text stops
+/// laying out runs below the buffer height, which is how `.lineLimit` clips.
+fn limited_height(style: SceneTextStyle, font_size: f32) -> Option<f32> {
+    style
+        .line_limit
+        .map(|limit| limit.max(1) as f32 * font_size * LINE_HEIGHT_FACTOR + 1.0)
+}
+
+fn line_align(style: SceneTextStyle) -> Option<glyphon::cosmic_text::Align> {
+    use glyphon::cosmic_text::Align;
+    match style.alignment {
+        mun_runtime::ir::UiTextAlignment::Leading => None,
+        mun_runtime::ir::UiTextAlignment::Center => Some(Align::Center),
+        mun_runtime::ir::UiTextAlignment::Trailing => Some(Align::Right),
+    }
+}
+
 impl CachedTextBuffer {
-    fn new(
-        font_system: &mut FontSystem,
+    fn configure(
+        buffer: &mut Buffer,
         text: &str,
         font_size: f32,
         wrap_width: Option<f32>,
-    ) -> Self {
-        let mut buffer = Buffer::new(
-            font_system,
-            Metrics::new(font_size, font_size * LINE_HEIGHT_FACTOR),
-        );
+        style: SceneTextStyle,
+    ) {
         // Ordinary Text uses the same proposal used during intrinsic layout.
         // Editing and control labels intentionally keep unbounded single lines.
         buffer.set_wrap(if wrap_width.is_some() {
@@ -178,8 +193,31 @@ impl CachedTextBuffer {
         } else {
             Wrap::None
         });
-        buffer.set_size(wrap_width, None);
-        buffer.set_text(text, &text_attrs(), Shaping::Advanced, None);
+        buffer.set_size(wrap_width, limited_height(style, font_size));
+        buffer.set_text(
+            text,
+            &text::styled_attrs(style.text_style(font_size)),
+            Shaping::Advanced,
+            None,
+        );
+        let align = line_align(style);
+        for line in &mut buffer.lines {
+            line.set_align(align);
+        }
+    }
+
+    fn new(
+        font_system: &mut FontSystem,
+        text: &str,
+        font_size: f32,
+        wrap_width: Option<f32>,
+        style: SceneTextStyle,
+    ) -> Self {
+        let mut buffer = Buffer::new(
+            font_system,
+            Metrics::new(font_size, font_size * LINE_HEIGHT_FACTOR),
+        );
+        Self::configure(&mut buffer, text, font_size, wrap_width, style);
         buffer.shape_until_scroll(font_system, false);
         Self {
             width: shaped_width(&buffer),
@@ -188,6 +226,7 @@ impl CachedTextBuffer {
             text: text.to_owned(),
             font_size,
             wrap_width,
+            style,
         }
     }
 
@@ -197,37 +236,29 @@ impl CachedTextBuffer {
         text: &str,
         font_size: f32,
         wrap_width: Option<f32>,
+        style: SceneTextStyle,
     ) -> bool {
-        let mut dirty = false;
+        if self.font_size.to_bits() == font_size.to_bits()
+            && self.text == text
+            && self.wrap_width == wrap_width
+            && self.style == style
+        {
+            return false;
+        }
         if self.font_size.to_bits() != font_size.to_bits() {
             self.buffer
                 .set_metrics(Metrics::new(font_size, font_size * LINE_HEIGHT_FACTOR));
             self.font_size = font_size;
-            dirty = true;
         }
-        if self.text != text {
-            self.buffer
-                .set_text(text, &text_attrs(), Shaping::Advanced, None);
-            self.text.clear();
-            self.text.push_str(text);
-            dirty = true;
-        }
-        if self.wrap_width != wrap_width {
-            self.buffer.set_wrap(if wrap_width.is_some() {
-                Wrap::WordOrGlyph
-            } else {
-                Wrap::None
-            });
-            self.buffer.set_size(wrap_width, None);
-            self.wrap_width = wrap_width;
-            dirty = true;
-        }
-        if dirty {
-            self.buffer.shape_until_scroll(font_system, false);
-            self.width = shaped_width(&self.buffer);
-            self.height = shaped_height(&self.buffer, font_size);
-        }
-        dirty
+        Self::configure(&mut self.buffer, text, font_size, wrap_width, style);
+        self.text.clear();
+        self.text.push_str(text);
+        self.wrap_width = wrap_width;
+        self.style = style;
+        self.buffer.shape_until_scroll(font_system, false);
+        self.width = shaped_width(&self.buffer);
+        self.height = shaped_height(&self.buffer, font_size);
+        true
     }
 }
 
@@ -661,6 +692,7 @@ impl GpuRenderer {
                     cached.text == text.text
                         && cached.font_size.to_bits() == text.font_size.to_bits()
                         && cached.wrap_width == text.wrap_width
+                        && cached.style == text.style
                 });
                 let width = cached.map(|cached| cached.width);
                 // A not-yet-shaped wrapped text may reach below its first
@@ -702,6 +734,7 @@ impl GpuRenderer {
                         &text.text,
                         text.font_size,
                         text.wrap_width,
+                        text.style,
                     ) {
                         self.stats.text_reshapes += 1;
                     }
@@ -715,6 +748,7 @@ impl GpuRenderer {
                             &text.text,
                             text.font_size,
                             text.wrap_width,
+                            text.style,
                         ),
                     );
                 }
@@ -1503,12 +1537,42 @@ mod tests {
     fn retained_text_buffer_reshapes_only_when_text_or_size_change() {
         // The window size is deliberately not an input: resizing never reshapes.
         let mut font_system = FontSystem::new();
-        let mut cached = CachedTextBuffer::new(&mut font_system, "Hello", 16.0, None);
+        let mut cached = CachedTextBuffer::new(
+            &mut font_system,
+            "Hello",
+            16.0,
+            None,
+            SceneTextStyle::default(),
+        );
 
-        assert!(!cached.update(&mut font_system, "Hello", 16.0, None));
-        assert!(cached.update(&mut font_system, "World", 16.0, None));
-        assert!(!cached.update(&mut font_system, "World", 16.0, None));
-        assert!(cached.update(&mut font_system, "World", 18.0, None));
+        assert!(!cached.update(
+            &mut font_system,
+            "Hello",
+            16.0,
+            None,
+            SceneTextStyle::default()
+        ));
+        assert!(cached.update(
+            &mut font_system,
+            "World",
+            16.0,
+            None,
+            SceneTextStyle::default()
+        ));
+        assert!(!cached.update(
+            &mut font_system,
+            "World",
+            16.0,
+            None,
+            SceneTextStyle::default()
+        ));
+        assert!(cached.update(
+            &mut font_system,
+            "World",
+            18.0,
+            None,
+            SceneTextStyle::default()
+        ));
     }
 
     #[test]

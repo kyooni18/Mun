@@ -1163,3 +1163,33 @@ export default Files()`
     /returns no value/,
   )
 })
+
+test("typography modifiers lower to text font metadata and inherit through containers", () => {
+  const source = `struct Type: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text("Large").font(.largeTitle).bold()
+      Text("Mono").font(.system(size: 13, weight: .medium, design: .monospaced)).italic()
+      Text("Wrapped").lineLimit(2).multilineTextAlignment(.center)
+      Text("Inherited").fontWeight(.light)
+    }
+    .font(.caption)
+  }
+}
+export default Type()`
+  const program = compileMunUiProgram(source, "Type.mun")
+  const column = program.root.child
+  assert.equal(column.kind, "column")
+  if (column.kind !== "column") return
+  const fonts = column.children.map(node => node.kind === "text" ? node.font : node)
+  assert.deepEqual(fonts, [
+    { size: 34, weight: 700 },
+    { size: 13, weight: 500, design: "monospaced", italic: true },
+    { size: 12, lineLimit: 2, alignment: "center" },
+    { size: 12, weight: 300 },
+  ])
+  // The web target keeps the same spellings.
+  assert.match(transformMunSource(source, "Type.mun"), /Font\.system\(13, "medium", "monospaced"\)/)
+  assert.throws(() => compileMunUiProgram(source.replace(".font(.caption)", ".font(.bogus)"), "Type.mun"), /Font\.bogus is not a SwiftUI Font member/)
+  assert.throws(() => compileMunUiProgram(source.replace(".lineLimit(2)", ".lineLimit(0)"), "Type.mun"), /positive Int/)
+})

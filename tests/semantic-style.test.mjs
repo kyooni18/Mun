@@ -25,5 +25,15 @@ test('semantic styles lower to imported values and render through SSR', async ()
 test('invalid members and native typography retain diagnostics', () => {
   assert.throws(() => transformMunSource(source('.font(.bogus)'), 'Demo.mun'), /Unknown Font member/)
   assert.throws(() => transformMunSource(source('.foregroundStyle(.bogus)'), 'Demo.mun'), /Unknown Color member/)
-  assert.throws(() => compileMunUiProgram(source('.font(.title)')), /native Semantic UI IR does not support/)
+  assert.throws(() => compileMunUiProgram(source('.font(.bogus)')), /Font\.bogus is not a SwiftUI Font member/)
+  const program = compileMunUiProgram(source('.font(.title)'))
+  const texts = []
+  const walk = node => {
+    if (node.kind === 'text') texts.push(node)
+    for (const child of node.children ?? []) walk(child)
+    if (node.child) walk(node.child)
+  }
+  walk(program.root)
+  assert.ok(texts.length > 0)
+  assert.deepEqual(texts[0].font, { size: 28 })
 })

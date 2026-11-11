@@ -12,6 +12,8 @@ struct DirectoryRow: View {
         .foregroundStyle(Color("#DCE8FF"))
         .cornerRadius(4)
       Text(entry.name)
+        .font(.headline)
+        .lineLimit(1)
         .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
       Button("Open") {
         path = entry.path
@@ -37,8 +39,11 @@ struct FileRow: View {
         .foregroundStyle(Color("#E8E0FF"))
         .cornerRadius(4)
       Text(entry.name)
+        .font(.body)
+        .lineLimit(1)
         .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
       Text(String(entry.size) + " B")
+        .font(.caption2)
         .foregroundStyle(Color("#9AA0B4"))
       Button("Read") {
         selected = entry.path
@@ -66,6 +71,8 @@ struct FileBrowser: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text("Mün file browser")
+        .font(.title2)
+        .bold()
         .padding(8)
         .background(LinearGradient(colors: [Color("#294578"), Color("#592C68")], startPoint: .leading, endPoint: .trailing))
         .foregroundStyle(Color("#FFFFFF"))
@@ -99,8 +106,12 @@ struct FileBrowser: View {
       }
 
       Text(status)
+        .font(.footnote)
+        .lineLimit(1)
         .foregroundStyle(Color("#9AA0B4"))
       Text(String(entries.count) + " entries")
+        .font(.caption)
+        .italic()
         .foregroundStyle(Color("#9AA0B4"))
 
       ScrollView {
@@ -120,9 +131,14 @@ struct FileBrowser: View {
       .cornerRadius(8)
 
       Text("Selected: " + selected)
+        .font(.subheadline)
+        .fontWeight(.semibold)
+        .multilineTextAlignment(.trailing)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .foregroundStyle(Color("#C8D0E0"))
       ScrollView {
         Text(content)
+          .font(.system(size: 13, design: .monospaced))
           .frame(maxWidth: .infinity, alignment: .leading)
       }
       .frame(height: 120)

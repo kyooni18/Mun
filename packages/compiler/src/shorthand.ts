@@ -132,8 +132,27 @@ export function lowerImplicitMemberShorthand(source: string, expectedType?: "Sha
       const type = owner === "Font" ? Font : Color
       const members = Object.keys(type)
       if (!member || !Object.hasOwn(type, member)) throw new SyntaxError(`Unknown ${owner} member '.${member ?? ""}'. Expected one of: ${members.join(", ")}`)
-      if (implicit) return `${owner}${source.trim()}`
-      return source
+      const qualified = implicit ? `${owner}${source.trim()}` : source.trim()
+      // `Font.system(size:weight:design:)` is the one Font member with Swift
+      // labels; lower it to the positional JavaScript signature.
+      if (owner === "Font" && member === "system") {
+        const open = qualified.indexOf("(")
+        if (open < 0 || !qualified.endsWith(")")) throw new SyntaxError("Font.system requires (size:weight:design:) arguments")
+        const parts = splitTopLevel(qualified.slice(open + 1, -1))
+        // Already positional (a second pass over lowered output): leave it.
+        if (!parts.some(part => topLevelColon(part) >= 0)) return qualified
+        const slots: Record<string, string> = {}
+        for (const part of parts) {
+          const colon = topLevelColon(part)
+          const label = colon < 0 ? undefined : part.slice(0, colon).trim()
+          if (!label || !["size", "weight", "design"].includes(label)) throw new SyntaxError(`Font.system(size:weight:design:) takes labeled arguments size:, weight: and design: — got ${part.trim()}`)
+          slots[label] = part.slice(colon + 1).trim()
+        }
+        if (!slots.size) throw new SyntaxError("Font.system(size:weight:design:) requires size:")
+        const literal = (value: string | undefined) => value === undefined ? "undefined" : JSON.stringify(value.replace(/^(?:Font\.)?(?:Weight|Design)?\./, ""))
+        return `Font.system(${slots.size}, ${literal(slots.weight)}, ${literal(slots.design)})`
+      }
+      return qualified
     }
   }
 

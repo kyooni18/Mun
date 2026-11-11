@@ -181,20 +181,20 @@ export function munHostServices(): MunHostServices {
 }
 
 /** File-system service; every method forwards to the active host. */
-export const FileManager: MunHostServices["files"] = {
-  homeDirectory: () => active.files.homeDirectory(),
-  list: path => active.files.list(path),
-  exists: path => active.files.exists(path),
-  readText: path => active.files.readText(path),
-  writeText: (path, text) => active.files.writeText(path, text),
-  createDirectory: path => active.files.createDirectory(path),
-  remove: path => active.files.remove(path),
-  parent: path => active.files.parent(path),
-  join: (base, component) => active.files.join(base, component),
+export class FileManager {
+  static homeDirectory(): string { return active.files.homeDirectory() }
+  static list(path: string): readonly MunFileEntry[] { return active.files.list(path) }
+  static exists(path: string): boolean { return active.files.exists(path) }
+  static readText(path: string): string { return active.files.readText(path) }
+  static writeText(path: string, text: string): void { active.files.writeText(path, text) }
+  static createDirectory(path: string): void { active.files.createDirectory(path) }
+  static remove(path: string): void { active.files.remove(path) }
+  static parent(path: string): string { return active.files.parent(path) }
+  static join(base: string, component: string): string { return active.files.join(base, component) }
 }
 
 /** Hands paths and URLs to the operating system (or the browser). */
-export const Workspace: MunHostServices["workspace"] = {
-  open: target => active.workspace.open(target),
-  reveal: path => active.workspace.reveal(path),
+export class Workspace {
+  static open(target: string): void { active.workspace.open(target) }
+  static reveal(path: string): void { active.workspace.reveal(path) }
 }

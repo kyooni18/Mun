@@ -12,10 +12,10 @@ Snapshot: 5785 reference symbols of 107536 public symbols (sha256 761859433b7a�
 | Surface | Native semantic parity | Deliberate divergence | Compatibility-only | Unsupported (listed) |
 | --- | --- | --- | --- | --- |
 | View initializers | 19 | 7 | 4 | 28 Views |
-| Modifier overloads | 20 | 2 | 101 | 20 modifiers |
-| Value members | 36 | 19 | 0 | — |
+| Modifier overloads | 26 | 2 | 95 | 20 modifiers |
+| Value members | 48 | 19 | 0 | — |
 
-Native lowering implements 26 View overloads, 22 modifier overloads and 55 value members; `pnpm check:swiftui-manifest` proves these sets equal the native claims above.
+Native lowering implements 26 View overloads, 28 modifier overloads and 67 value members; `pnpm check:swiftui-manifest` proves these sets equal the native claims above.
 
 ## Views
 
@@ -77,9 +77,16 @@ Native lowering implements 26 View overloads, 22 modifier overloads and 55 value
 | View | `.accessibilityLabel(_:)` | source-contract subset | native semantic parity | web approximation | A static String. |
 | View | `.onAppear(perform:)` | source-contract subset | native semantic parity | web approximation | The action body is a native state action. |
 | View | `.onDisappear(perform:)` | source-contract subset | native semantic parity | web approximation | The action body is a native state action. |
+| View | `.font(_:)` | source-contract subset | native semantic parity | web parity | Font values listed under values.Font; nil is not accepted. Inherited by descendant Text (see global divergence `typography`). |
+| View | `.bold(_:)` | source-contract parity | native semantic parity | web approximation |  |
 | View | `.layoutPriority(_:)` | source-contract subset | native semantic parity | web approximation | Higher priorities resist stack compression before lower priorities. |
+| View | `.fontWeight(_:)` | source-contract subset | native semantic parity | web parity | The nine named Font.Weight values; nil resets to the Font's weight. |
+| View | `.italic(_:)` | source-contract parity | native semantic parity | web approximation |  |
+| View | `.lineLimit(_:)` | source-contract subset | native semantic parity | web approximation | A static positive Int or nil; ranges are not accepted. |
+| View | `.lineLimit(_:reservesSpace:)` | source-contract subset | compatibility-only | web approximation | Compatibility Web graph only, with web-oriented value families. |
+| View | `.multilineTextAlignment(_:)` | source-contract parity | native semantic parity | web approximation |  |
 
-Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; rejected by canonical `.mun`): `.font`, `.bold`, `.scaleEffect`, `.rotationEffect`, `.contentTransition`, `.mask`, `.aspectRatio`, `.scaledToFit`, `.scaledToFill`, `.fixedSize`, `.position`, `.zIndex`, `.clipShape`, `.clipped`, `.resizable`, `.border`, `.shadow`, `.blur`, `.brightness`, `.contrast`, `.saturation`, `.grayscale`, `.hueRotation`, `.colorInvert`, `.colorMultiply`, `.blendMode`, `.compositingGroup`, `.drawingGroup`, `.luminanceToAlpha`, `.tint`, `.fontWeight`, `.fontDesign`, `.fontWidth`, `.italic`, `.underline`, `.strikethrough`, `.monospaced`, `.monospacedDigit`, `.kerning`, `.tracking`, `.baselineOffset`, `.lineSpacing`, `.lineLimit`, `.minimumScaleFactor`, `.multilineTextAlignment`, `.truncationMode`, `.textCase`, `.allowsTightening`, `.hidden`, `.allowsHitTesting`, `.onTapGesture`, `.onLongPressGesture`, `.onHover`, `.preferredColorScheme`, `.controlSize`, `.scrollDisabled`, `.scrollIndicators`, `.scrollBounceBehavior`, `.scrollClipDisabled`, `.scrollDismissesKeyboard`, `.accessibilityHint`, `.accessibilityValue`, `.accessibilityHidden`, `.accessibilityIdentifier`, `.accessibilityHeading`, `.accessibilitySortPriority`, `.ignoresSafeArea`, `.safeAreaPadding`, `.gridCellColumns`, `.gridCellUnsizedAxes`, `.gridCellAnchor`, `.gridColumnAlignment`, `.transformEffect`, `.projectionEffect`, `.rotation3DEffect`, `.backgroundStyle`, `.dynamicTypeSize`, `.focusable`, `.buttonStyle`, `.toggleStyle`, `.textFieldStyle`, `.textEditorStyle`, `.listStyle`, `.labelStyle`, `.progressViewStyle`, `.listRowInsets`, `.listRowBackground`, `.listRowSeparator`, `.listSectionSeparator`, `.symbolRenderingMode`, `.symbolVariant`, `.draggable`, `.dropDestination`, `.accessibilityElement`, `.accessibilityAction`, `.margin`, `.gap`, `.fontSize`, `.foreground`, `.style`, `.className`, `.withProps`, `.keyed`, `.elementRef`, `.modifier`, `.continuousCorners`.
+Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; rejected by canonical `.mun`): `.scaleEffect`, `.rotationEffect`, `.contentTransition`, `.mask`, `.aspectRatio`, `.scaledToFit`, `.scaledToFill`, `.fixedSize`, `.position`, `.zIndex`, `.clipShape`, `.clipped`, `.resizable`, `.border`, `.shadow`, `.blur`, `.brightness`, `.contrast`, `.saturation`, `.grayscale`, `.hueRotation`, `.colorInvert`, `.colorMultiply`, `.blendMode`, `.compositingGroup`, `.drawingGroup`, `.luminanceToAlpha`, `.tint`, `.fontDesign`, `.fontWidth`, `.underline`, `.strikethrough`, `.monospaced`, `.monospacedDigit`, `.kerning`, `.tracking`, `.baselineOffset`, `.lineSpacing`, `.minimumScaleFactor`, `.truncationMode`, `.textCase`, `.allowsTightening`, `.hidden`, `.allowsHitTesting`, `.onTapGesture`, `.onLongPressGesture`, `.onHover`, `.preferredColorScheme`, `.controlSize`, `.scrollDisabled`, `.scrollIndicators`, `.scrollBounceBehavior`, `.scrollClipDisabled`, `.scrollDismissesKeyboard`, `.accessibilityHint`, `.accessibilityValue`, `.accessibilityHidden`, `.accessibilityIdentifier`, `.accessibilityHeading`, `.accessibilitySortPriority`, `.ignoresSafeArea`, `.safeAreaPadding`, `.gridCellColumns`, `.gridCellUnsizedAxes`, `.gridCellAnchor`, `.gridColumnAlignment`, `.transformEffect`, `.projectionEffect`, `.rotation3DEffect`, `.backgroundStyle`, `.dynamicTypeSize`, `.focusable`, `.buttonStyle`, `.toggleStyle`, `.textFieldStyle`, `.textEditorStyle`, `.listStyle`, `.labelStyle`, `.progressViewStyle`, `.listRowInsets`, `.listRowBackground`, `.listRowSeparator`, `.listSectionSeparator`, `.symbolRenderingMode`, `.symbolVariant`, `.draggable`, `.dropDestination`, `.accessibilityElement`, `.accessibilityAction`, `.margin`, `.gap`, `.fontSize`, `.foreground`, `.style`, `.className`, `.withProps`, `.keyed`, `.elementRef`, `.modifier`, `.continuousCorners`.
 
 ## Values
 
@@ -108,6 +115,18 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 | Color | `white` | source-contract parity | deliberate divergence | web parity | Fixed sRGB value (see global divergence `appearance`). |
 | Color | `yellow` | source-contract parity | deliberate divergence | web parity | Fixed sRGB value (see global divergence `appearance`). |
 | LinearGradient | `init(colors:startPoint:endPoint:)` | source-contract subset | native semantic parity | web parity | Exactly two static colors; unit points are the nine named points. |
+| Font | `largeTitle` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `title` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `title2` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `title3` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `headline` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `subheadline` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `body` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `callout` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `footnote` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `caption` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `caption2` | source-contract subset | native semantic parity | web parity | Fixed metrics (see global divergence `typography`). |
+| Font | `system(size:weight:design:)` | source-contract subset | native semantic parity | web parity | Static size; the nine named weights; default, monospaced, rounded or serif design. |
 | Animation | `default` | source-contract parity | native semantic parity | web approximation |  |
 | Animation | `linear` | source-contract parity | native semantic parity | web approximation |  |
 | Animation | `easeIn` | source-contract parity | native semantic parity | web approximation |  |
@@ -228,4 +247,4 @@ Unsupported overloads of supported APIs (each is diagnosed by name):
 - **localization**: Mün has no localization tables. LocalizedStringKey arguments are plain String values and display verbatim — what SwiftUI shows when no table matches.
 - **appearance**: The native host draws a fixed dark appearance. Named system colors resolve to fixed sRGB values and do not adapt to the system appearance.
 - **defaultMetrics**: System-default metrics are fixed values: stack spacing 8pt, padding 16pt, Spacer minimum length 8pt.
-- **typography**: Native text uses one system font size. Font, weight and design modifiers are not part of native Semantic UI IR yet.
+- **typography**: Native text renders the semantic Font styles with fixed metrics (largeTitle 34pt … caption2 11pt, body 17pt) and system font families; the unmodified default Text size is 24pt. Dynamic Type and text-baseline alignments are not available.

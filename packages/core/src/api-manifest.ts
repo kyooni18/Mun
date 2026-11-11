@@ -173,7 +173,7 @@ export const swiftUIGlobalDivergences = Object.freeze({
   localization: "Mün has no localization tables. LocalizedStringKey arguments are plain String values and display verbatim — what SwiftUI shows when no table matches.",
   appearance: "The native host draws a fixed dark appearance. Named system colors resolve to fixed sRGB values and do not adapt to the system appearance.",
   defaultMetrics: "System-default metrics are fixed values: stack spacing 8pt, padding 16pt, Spacer minimum length 8pt.",
-  typography: "Native text uses one system font size. Font, weight and design modifiers are not part of native Semantic UI IR yet.",
+  typography: "Native text renders the semantic Font styles with fixed metrics (largeTitle 34pt … caption2 11pt, body 17pt) and system font families; the unmodified default Text size is 24pt. Dynamic Type and text-baseline alignments are not available.",
 } as const)
 
 const localization = "LocalizedStringKey and StringProtocol title overloads are one String parameter (see global divergence `localization`)."
@@ -378,6 +378,16 @@ const values = Object.freeze([
     name: "LinearGradient",
     members: [
       { signature: "init(colors:startPoint:endPoint:)", parameters: [labeled("colors", "array"), labeled("startPoint", unitPoint), labeled("endPoint", unitPoint)], contract: "subset", subset: "Exactly two static colors; unit points are the nine named points.", native: "parity", web: "parity" },
+    ],
+  },
+  {
+    kind: "value",
+    name: "Font",
+    members: [
+      ...["largeTitle", "title", "title2", "title3", "headline", "subheadline", "body", "callout", "footnote", "caption", "caption2"].map(name => ({
+        signature: name, contract: "subset" as const, subset: "Fixed metrics (see global divergence `typography`).", native: "parity" as const, web: "parity" as const,
+      })),
+      { signature: "system(size:weight:design:)", parameters: [labeled("size", "number"), labeled("weight", "string", false), labeled("design", "string", false)], contract: "subset", subset: "Static size; the nine named weights; default, monospaced, rounded or serif design.", native: "parity", web: "parity" },
     ],
   },
   {
@@ -589,8 +599,18 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   // Compatibility-graph-only modifiers. Their SDK signatures are verified;
   // native Semantic UI IR does not implement them, and canonical `.mun`
   // reports them as unsupported.
-  compatModifier("font", ["font(_:)"], "parity"),
-  compatModifier("bold", ["bold(_:)"], "approximation"),
+  {
+    kind: "modifier",
+    name: "font",
+    signatures: [{ signature: "font(_:)", parameters: [positional("font")], contract: "subset", subset: "Font values listed under values.Font; nil is not accepted. Inherited by descendant Text (see global divergence `typography`).", native: "parity", web: "parity" }],
+    compat: { signatures: ["font(_:)"] },
+  },
+  {
+    kind: "modifier",
+    name: "bold",
+    signatures: [{ signature: "bold(_:)", parameters: [positional("isActive", "boolean", false)], contract: "exact", native: "parity", web: "approximation" }],
+    compat: { signatures: ["bold(_:)"] },
+  },
   compatModifier("scaleEffect", ["scaleEffect(_:anchor:)", "scaleEffect(x:y:anchor:)"], "approximation", { animatable: true, lowering: { kind: "hybrid", objectLabels: ["x", "y"], orderedLabels: ["anchor"] } }),
   compatModifier("rotationEffect", ["rotationEffect(_:anchor:)"], "approximation", { animatable: true, lowering: { kind: "ordered", labels: ["anchor"] } }),
   compatModifier("contentTransition", ["contentTransition(_:)"], "parity", { lowering: { kind: "ordered", labels: [] } }),
@@ -625,10 +645,20 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("drawingGroup", ["drawingGroup(opaque:colorMode:)"], "approximation", { lowering: { kind: "slots", labels: ["opaque", "colorMode"] } }),
   compatModifier("luminanceToAlpha", ["luminanceToAlpha()"], "approximation"),
   compatModifier("tint", ["tint(_:)"], "parity"),
-  compatModifier("fontWeight", ["fontWeight(_:)"], "parity"),
+  {
+    kind: "modifier",
+    name: "fontWeight",
+    signatures: [{ signature: "fontWeight(_:)", parameters: [positional("weight", "string")], contract: "subset", subset: "The nine named Font.Weight values; nil resets to the Font's weight.", native: "parity", web: "parity" }],
+    compat: { signatures: ["fontWeight(_:)"] },
+  },
   compatModifier("fontDesign", ["fontDesign(_:)"], "parity"),
   compatModifier("fontWidth", ["fontWidth(_:)"], "parity"),
-  compatModifier("italic", ["italic(_:)"], "approximation"),
+  {
+    kind: "modifier",
+    name: "italic",
+    signatures: [{ signature: "italic(_:)", parameters: [positional("isActive", "boolean", false)], contract: "exact", native: "parity", web: "approximation" }],
+    compat: { signatures: ["italic(_:)"] },
+  },
   compatModifier("underline", ["underline(_:pattern:color:)"], "approximation", { lowering: { kind: "slots", labels: [null, "pattern", "color"] } }),
   compatModifier("strikethrough", ["strikethrough(_:pattern:color:)"], "approximation", { lowering: { kind: "slots", labels: [null, "pattern", "color"] } }),
   compatModifier("monospaced", ["monospaced(_:)"], "approximation"),
@@ -637,9 +667,22 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("tracking", ["tracking(_:)"], "approximation", { animatable: true }),
   compatModifier("baselineOffset", ["baselineOffset(_:)"], "approximation", { animatable: true }),
   compatModifier("lineSpacing", ["lineSpacing(_:)"], "approximation", { animatable: true }),
-  compatModifier("lineLimit", ["lineLimit(_:)", "lineLimit(_:reservesSpace:)"], "approximation", { lowering: { kind: "slots", labels: [null, "reservesSpace"] } }),
+  {
+    kind: "modifier",
+    name: "lineLimit",
+    signatures: [
+      { signature: "lineLimit(_:)", parameters: [positional("number", "number")], contract: "subset", subset: "A static positive Int or nil; ranges are not accepted.", native: "parity", web: "approximation" },
+      { signature: "lineLimit(_:reservesSpace:)", contract: "subset", subset: "Compatibility Web graph only, with web-oriented value families.", web: "approximation" },
+    ],
+    compat: { signatures: ["lineLimit(_:)", "lineLimit(_:reservesSpace:)"], lowering: { kind: "slots", labels: [null, "reservesSpace"] } },
+  },
   compatModifier("minimumScaleFactor", ["minimumScaleFactor(_:)"], "approximation"),
-  compatModifier("multilineTextAlignment", ["multilineTextAlignment(_:)"], "approximation"),
+  {
+    kind: "modifier",
+    name: "multilineTextAlignment",
+    signatures: [{ signature: "multilineTextAlignment(_:)", parameters: [positional("alignment", "string")], contract: "exact", native: "parity", web: "approximation" }],
+    compat: { signatures: ["multilineTextAlignment(_:)"] },
+  },
   compatModifier("truncationMode", ["truncationMode(_:)"], "approximation"),
   compatModifier("textCase", ["textCase(_:)"], "approximation"),
   compatModifier("allowsTightening", ["allowsTightening(_:)"], "approximation"),

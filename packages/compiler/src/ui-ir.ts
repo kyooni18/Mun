@@ -26,6 +26,7 @@ import {
   type MunUiWindowNode,
   type SemanticArgument,
   type SemanticInitializerSymbol,
+  type MunUiTypography,
 } from "@mun-ui/core"
 import {
   munExtension,
@@ -50,7 +51,7 @@ import {
 import { assertCanonicalMunSource } from "./analysis.js"
 import { describeValueType, displayMunType, parseMunType, runtimeTypeName, validateCanonicalDeclarations, valueMatchesType, type MunType } from "./value-types.js"
 import { resolveContractCall, swiftTypeName } from "./native-contract.js"
-import { lowerAnimationValue, lowerColor, lowerPaint, lowerTransitionValue, nativeValueImplementations, parseMemberChain } from "./native-values.js"
+import { lowerAnimationValue, lowerColor, lowerPaint, lowerTransitionValue, nativeValueImplementations, parseMemberChain, lowerFontValue, lowerFontWeight } from "./native-values.js"
 import {
   semanticViewLookupCandidates,
   semanticViewsForStructs,
@@ -1503,6 +1504,17 @@ function withChildren(node: MunUiNode, map: (child: MunUiNode) => MunUiNode): Mu
 }
 
 /** Lexical environment values written by modifiers and inherited by descendants. */
+/** Typography set by an outer modifier reaches every Text below that has not set the same field itself. */
+function inheritTypography(node: MunUiNode, font: MunUiTypography): MunUiNode {
+  let current = node
+  if (current.kind === "text") {
+    const merged: Record<string, unknown> = { ...font }
+    for (const [key, value] of Object.entries(current.font ?? {})) if (value !== undefined) merged[key] = value
+    current = { ...current, font: merged as MunUiTypography }
+  }
+  return withChildren(current, child => inheritTypography(child, font))
+}
+
 function inheritEnvironment(node: MunUiNode, environment: { readonly disabled?: MunUiExpression; readonly foreground?: MunUiPaint }): MunUiNode {
   let current = node
   if (environment.disabled && controlKinds.has(current.kind)) {
@@ -1769,6 +1781,38 @@ const nativeModifiers: Readonly<Record<string, (context: NativeModifierContext) 
   },
   "background(alignment:content:)": context => layered(context, "background"),
   "overlay(alignment:content:)": context => layered(context, "overlay"),
+  "font(_:)": context => {
+    const source = argumentSource(context, "font")
+    if (!source || source === "nil") throw new SyntaxError(".font(_:) needs a Font value such as .title or .system(size: 13)")
+    context.composer.transform(node => inheritTypography(node, lowerFontValue(source)))
+  },
+  "fontWeight(_:)": context => {
+    const source = argumentSource(context, "weight")
+    if (source === undefined || source === "nil") throw new SyntaxError(".fontWeight(_:) needs a Font.Weight such as .semibold")
+    context.composer.transform(node => inheritTypography(node, { weight: lowerFontWeight(source) }))
+  },
+  "bold(_:)": context => {
+    const active = argumentSource(context, "isActive")
+    if (active !== undefined && active !== "true" && active !== "false") throw new SyntaxError(".bold(_:) takes a static Bool")
+    context.composer.transform(node => inheritTypography(node, { weight: active === "false" ? 400 : 700 }))
+  },
+  "italic(_:)": context => {
+    const active = argumentSource(context, "isActive")
+    if (active !== undefined && active !== "true" && active !== "false") throw new SyntaxError(".italic(_:) takes a static Bool")
+    context.composer.transform(node => inheritTypography(node, { italic: active !== "false" }))
+  },
+  "lineLimit(_:)": context => {
+    const source = argumentSource(context, "number")
+    if (source === undefined || source === "nil") throw new SyntaxError(".lineLimit(_:) needs a static positive Int")
+    const limit = numberValue(source, undefined, context.bindings)
+    if (limit === undefined || !Number.isInteger(limit) || limit < 1) throw new SyntaxError(`.lineLimit(_:) needs a static positive Int: ${source}`)
+    context.composer.transform(node => inheritTypography(node, { lineLimit: limit }))
+  },
+  "multilineTextAlignment(_:)": context => {
+    const value = argumentSource(context, "alignment")?.replace(/^(?:TextAlignment)?\./, "")
+    if (value !== "leading" && value !== "center" && value !== "trailing") throw new SyntaxError(`.multilineTextAlignment(_:) must be .leading, .center or .trailing: ${argumentSource(context, "alignment")}`)
+    context.composer.transform(node => inheritTypography(node, { alignment: value }))
+  },
   "foregroundStyle(_:)": context => {
     const foreground = lowerPaint(argumentSource(context, "style")!)
     context.composer.transform(node => inheritEnvironment(node, { foreground }))

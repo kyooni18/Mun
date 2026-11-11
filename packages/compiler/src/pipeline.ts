@@ -1816,6 +1816,9 @@ function lowerNamedModifierCalls(source: string): string {
       // A positional implicit member is not valid TypeScript: resolve it
       // before the TypeScript parser sees .font(.title) or .foregroundStyle(.blue).
       const implicitMember = argumentsList.some(argument => /^\s*\.[A-Za-z_$][A-Za-z0-9_$]*\s*$/.test(argument))
+        // `.font(.system(size: 13, weight: .bold))` / `.font(Font.system(size:))`
+        // carry Swift labels inside the member call.
+        || (identifier.name === "font" && /^\s*(?:Font)?\.system\s*\([^)]*\bsize\s*:/.test(argumentsSource))
       if ((!swiftUIModifierLowering(identifier.name) && !swiftClosure && !implicitMember)
         || (!swiftClosure && !contentTransitionShorthand && !implicitMember && !argumentsList.some(argument => topLevelColon(argument) >= 0))) {
         cursor = close
@@ -1855,7 +1858,10 @@ function lowerNamedModifierCalls(source: string): string {
       if (candidate.name === "onLongPressGesture" && label === "perform") return lowerCallback(value, false)
       if (candidate.name === "onLongPressGesture" && label === "onPressingChanged") return lowerCallback(value, true)
       if (candidate.name === "onHover" && label === "perform") return lowerCallback(value, true)
-      return lowerImplicitMemberShorthand(lowerShorthand(value), candidate.name === "font" ? "Font" : ["foregroundStyle", "foreground", "background", "fill", "stroke"].includes(candidate.name) ? "ShapeStyle" : undefined)
+      // Font values keep their Swift labels (`.system(size:weight:design:)`)
+      // until the Font-specific lowering reads them.
+      if (candidate.name === "font") return lowerImplicitMemberShorthand(value, "Font")
+      return lowerImplicitMemberShorthand(lowerShorthand(value), ["foregroundStyle", "foreground", "background", "fill", "stroke"].includes(candidate.name) ? "ShapeStyle" : undefined)
     }
     const positional = entries.filter(entry => !entry.label).map(entry => lowerModifierValue(entry.value))
     const named = new Map<string, string>()

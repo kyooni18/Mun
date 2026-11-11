@@ -824,9 +824,10 @@ impl Expander<'_, '_> {
                 then_nodes: self.nodes(then_nodes, scopes)?,
                 otherwise: self.nodes(otherwise, scopes)?,
             },
-            UiNode::Text { base, value } => UiNode::Text {
+            UiNode::Text { base, value, font } => UiNode::Text {
                 base: self.base(base, scopes),
                 value: self.expression(value, scopes),
+                font: *font,
             },
             UiNode::Panel { base, shape } => UiNode::Panel {
                 base: self.base(base, scopes),

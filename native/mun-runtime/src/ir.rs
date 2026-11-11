@@ -195,6 +195,54 @@ impl<'de> Deserialize<'de> for UiPaint {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum UiFontDesign {
+    #[default]
+    Default,
+    Monospaced,
+    Rounded,
+    Serif,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum UiTextAlignment {
+    Leading,
+    Center,
+    Trailing,
+}
+
+/// Static typography of a Text: semantic/system font metrics plus wrapping
+/// limits. Absent fields use the renderer's body defaults.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiTypography {
+    #[serde(default)]
+    pub size: Option<f32>,
+    #[serde(default)]
+    pub weight: Option<u16>,
+    #[serde(default)]
+    pub italic: Option<bool>,
+    #[serde(default)]
+    pub design: Option<UiFontDesign>,
+    #[serde(default)]
+    pub line_limit: Option<u32>,
+    #[serde(default)]
+    pub alignment: Option<UiTextAlignment>,
+}
+
+impl UiTypography {
+    pub fn style(&self, default_size: f32) -> crate::layout::TextStyle {
+        crate::layout::TextStyle {
+            size: self.size.unwrap_or(default_size),
+            weight: self.weight.unwrap_or(400),
+            italic: self.italic.unwrap_or(false),
+            design: self.design.unwrap_or_default(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum UiShapeKind {
@@ -606,6 +654,8 @@ pub enum UiNode {
         #[serde(flatten)]
         base: NodeBase,
         value: UiExpression,
+        #[serde(default)]
+        font: Option<UiTypography>,
     },
     #[serde(rename = "panel")]
     Panel {

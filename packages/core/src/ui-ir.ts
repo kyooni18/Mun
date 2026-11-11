@@ -372,9 +372,28 @@ export interface MunUiForEachNode extends MunUiNodeBase {
   readonly children: readonly MunUiNode[]
 }
 
+export type MunUiFontDesign = "default" | "monospaced" | "rounded" | "serif"
+export type MunUiTextAlignment = "leading" | "center" | "trailing"
+
+/**
+ * Static typography of a Text. Sizes and weights are renderer-neutral metrics
+ * (points, CSS/OpenType weight); absent fields use the body defaults.
+ */
+export interface MunUiTypography {
+  readonly size?: number
+  readonly weight?: number
+  readonly italic?: boolean
+  readonly design?: MunUiFontDesign
+  /** Maximum number of wrapped lines; further lines are not shown. */
+  readonly lineLimit?: number
+  /** Alignment of wrapped lines inside the Text's width. */
+  readonly alignment?: MunUiTextAlignment
+}
+
 export interface MunUiTextNode extends MunUiNodeBase {
   readonly kind: "text"
   readonly value: MunUiExpression
+  readonly font?: MunUiTypography
 }
 
 export type MunUiShapeKind = "rectangle" | "roundedRectangle" | "circle" | "capsule"

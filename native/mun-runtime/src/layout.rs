@@ -25,6 +25,8 @@ pub(crate) enum LeafMeasure {
     Text {
         content: String,
         natural: IntrinsicSize,
+        style: TextStyle,
+        line_limit: Option<usize>,
     },
 }
 
@@ -82,8 +84,53 @@ impl TextLineLayout {
 /// Measurements are intentionally unconstrained content sizes. Explicit Mün
 /// width/height constraints and container alignment remain authoritative in
 /// the Taffy adapter.
+/// Font request for shaping one Text: renderer-neutral metrics only.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextStyle {
+    pub size: f32,
+    /// CSS/OpenType weight 100..=900.
+    pub weight: u16,
+    pub italic: bool,
+    pub design: crate::ir::UiFontDesign,
+}
+
+impl TextStyle {
+    pub const fn body(size: f32) -> Self {
+        Self {
+            size,
+            weight: 400,
+            italic: false,
+            design: crate::ir::UiFontDesign::Default,
+        }
+    }
+
+    pub fn line_height(&self) -> f32 {
+        self.size * 1.25
+    }
+}
+
 pub trait IntrinsicMeasurer {
     fn measure_text(&self, text: &str) -> IntrinsicSize;
+
+    /// Measure a styled Text at an optional width proposal and line limit.
+    /// The default scales the unstyled single-size model so headless tooling
+    /// keeps working; native renderers shape with the real font.
+    fn measure_styled_text(
+        &self,
+        text: &str,
+        style: TextStyle,
+        available_width: Option<f32>,
+        line_limit: Option<usize>,
+    ) -> IntrinsicSize {
+        let base =
+            self.measure_text_for_width(text, available_width.map(|w| w * 24.0 / style.size));
+        let scale = style.size / 24.0;
+        let mut height = base.height * scale;
+        if let Some(limit) = line_limit {
+            height = height.min((limit.max(1) as f32 * style.line_height() + 2.0).ceil());
+        }
+        IntrinsicSize::new((base.width * scale).ceil(), height.ceil())
+    }
     /// Return the text's proposed size when laid out at the available width.
     /// `None` means an unspecified width (its ideal, unwrapped measurement).
     /// Default measurers preserve existing single-line headless behavior.
