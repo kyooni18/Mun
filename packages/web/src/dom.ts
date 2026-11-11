@@ -39,11 +39,11 @@ import {
 import { compositorMotionPropertyMask, layoutMotionPropertyMask, motionPropertyBit, paintMotionPropertyMask } from "@mun-ui/core/internal/motion-abi"
 import { renderToHTML } from "./ssr.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
-import { applyDomProps, clearDomEvents, commitStagedDomProps, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
+import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
 import { disposeContinuousCorners } from "./continuous-corners.js"
 import { animateDomLayout, cancelDomAnimations, type DomLayoutBox } from "./motion.js"
 import { recordMunBoundaryDisposed, recordMunBoundaryRender, recordMunRuntimeEvent, munDevtoolsEnabled } from "./devtools.js"
-import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, nativeElementProps, normalizedRawTextValue, propsOf, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
+import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, nativeElementProps, normalizedRawTextValue, layerStyles, propsOf, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
 import { disposeFocusScope } from "./focus.js"
 import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
 import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
@@ -3664,18 +3664,9 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     if ((modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground")
       && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
       const layer = renderArgument(0)
-      const alignment = modifier.arguments[1]
-      const wrapper = renderElement("div", { style: { display: "grid", position: "relative" } }, []) as Element
-      const place = alignment === "leading" ? "center start"
-        : alignment === "trailing" ? "center end"
-          : alignment === "top" ? "start center"
-            : alignment === "bottom" ? "end center"
-              : alignment === "topLeading" ? "start start"
-                : alignment === "topTrailing" ? "start end"
-                  : alignment === "bottomLeading" ? "end start"
-                    : alignment === "bottomTrailing" ? "end end"
-                      : "center"
-      const layerWrapper = renderElement("div", { style: { gridArea: "1 / 1", placeSelf: place, pointerEvents: modifier.name === "overlay" ? undefined : "none" } }, [layer])
+      const styles = layerStyles(modifier)
+      const wrapper = renderElement("div", { style: styles.wrapper }, []) as Element
+      const layerWrapper = renderElement("div", { style: styles.layer }, [layer])
       const contentWrapper = renderElement("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, [content])
       if (modifier.name !== "overlay") {
         appendDomChild(wrapper, layerWrapper, context)
@@ -3702,7 +3693,8 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       const element = node as Element
       const style = baseStyle ? { ...baseStyle } as Record<string, unknown> : undefined
       if (style) stackComposableStyles(style, context.domProps.get(element)?.style, element)
-      const props = { ...extraProps, ...(style ? { style } : {}) }
+      const props: Record<string, unknown> = { ...extraProps, ...(style ? { style } : {}) }
+      if (modifier.name === "elementRef") props.ref = combineDomRefs(context.domProps.get(element)?.ref, props.ref)
       const appliedProps = element.localName.includes("-") ? props : nativeElementProps(props)
       if (Object.keys(appliedProps).length > 0) applyDomProps(element, appliedProps, context)
     })

@@ -1,0 +1,20 @@
+import { Element } from '@mun-ui/core'
+import { TextEditor } from '@mun-ui/core/web-primitives'
+struct ParityApp: View {
+  @State var count = 0
+  @State var text = 'Hello 한글 🌏\nSecond line'
+  @State var rows = [1, 2, 3]
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Button("Count: \(count)") { count += 1 }.accessibilityIdentifier('increment')
+      Text('Tap to increment').onTapGesture(() => { count += 1 }).accessibilityIdentifier('tap')
+      TextEditor(text: $text).accessibilityLabel('Parity editor')
+      Text("Length: \(text.length)").accessibilityIdentifier('length')
+      Button('Reverse') { rows = rows.slice().reverse() }.accessibilityIdentifier('reverse')
+      ForEach(rows, key: row => row) { row in
+        Text("Row \(row)").accessibilityIdentifier("row-\(row)")
+      }
+    }.padding(12)
+  }
+}
+export default ParityApp()

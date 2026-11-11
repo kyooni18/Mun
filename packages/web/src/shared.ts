@@ -145,6 +145,15 @@ export function escape(value: unknown): string {
     .replaceAll('"', "&quot;")
 }
 
+/** Layers share the base View's size; decorative content must not size its grid. */
+export function layerStyles(modifier: ViewModifierNode): { wrapper: Record<string, string>; layer: Record<string, string> } {
+  const proposal = modifier.arguments[2] as { width?: boolean; height?: boolean } | undefined
+  return {
+    wrapper: { display: "inline-grid", position: "relative", ...(proposal?.width ? { width: "100%" } : {}), ...(proposal?.height ? { height: "100%" } : {}) },
+    layer: { position: "absolute", inset: "0", display: "grid", "place-items": alignmentCSSPlace(modifier.arguments[1]), ...(modifier.name === "overlay" ? {} : { "pointer-events": "none" }) },
+  }
+}
+
 export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = true): Record<string, string> {
   const value = modifier.arguments[0]
   let style: Record<string, string>
@@ -348,6 +357,7 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
   const [value] = modifier.arguments
   switch (modifier.name) {
     case "className": return { class: classNameOf(value) }
+    case "elementRef": return { ref: value }
     case "withProps": {
       const props = value && typeof value === "object" ? value as Record<string, unknown> : {}
       if (Object.prototype.hasOwnProperty.call(props, "unsafeHTML")) throw new TypeError("unsafeHTML must be supplied to Element, not withProps")

@@ -1,7 +1,7 @@
 import { isSafeUrlAttribute } from "./url-policy.js"
 import { isForeignComponent, renderViewNode, zeroGeometry, type CompiledTemplateValue, type MunRenderer, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
 import type { GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
-import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, nativeElementProps, normalizedRawTextValue, normalizedTextAreaValue, propsOf, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
+import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, nativeElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
 
 
 
@@ -198,20 +198,11 @@ const htmlRenderer: MunRenderer<string> = {
     if ((modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground")
       && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
       const layer = renderArgument(0)
-      const alignment = modifier.arguments[1]
-      const place = alignment === "leading" ? "center start"
-        : alignment === "trailing" ? "center end"
-          : alignment === "top" ? "start center"
-            : alignment === "bottom" ? "end center"
-              : alignment === "topLeading" ? "start start"
-                : alignment === "topTrailing" ? "start end"
-                  : alignment === "bottomLeading" ? "end start"
-                    : alignment === "bottomTrailing" ? "end end"
-                      : "center"
-      const layerStyle = `grid-area:1 / 1;place-self:${place}${modifier.name === "overlay" ? "" : ";pointer-events:none"}`
+      const styles = layerStyles(modifier)
+      const layerStyle = styleText(styles.layer)
       const contentLayer = `<div style="grid-area:1 / 1;min-width:0;min-height:0">${content}</div>`
       const modifierLayer = `<div style="${escapeAttribute(layerStyle)}">${layer}</div>`
-      return `<div style="display:grid;position:relative">${modifier.name !== "overlay" ? `${modifierLayer}${contentLayer}` : `${contentLayer}${modifierLayer}`}</div>`
+      return `<div style="${escapeAttribute(styleText(styles.wrapper))}">${modifier.name !== "overlay" ? `${modifierLayer}${contentLayer}` : `${contentLayer}${modifierLayer}`}</div>`
     }
     const extraStyle = styleText(styleOf(modifier))
     const modifierProps = propsOf(modifier)

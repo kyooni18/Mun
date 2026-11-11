@@ -156,7 +156,8 @@
     "snapshot:swiftui": "node scripts/snapshot-swiftui-api.mjs",
     "report:swiftui-parity": "node scripts/swiftui-parity-report.mjs",
     "test:desktop": "node --test tests/desktop.test.mjs && cargo test --manifest-path packages/desktop/host/Cargo.toml",
-    "test:desktop:host": "node scripts/test-desktop.mjs"
+    "test:desktop:host": "node scripts/test-desktop.mjs",
+    "test:desktop:parity": "node scripts/test-desktop-parity.mjs"
   },
   "dependencies": {
     "@mun-ui/animation": "workspace:*",

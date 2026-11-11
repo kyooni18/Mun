@@ -227,15 +227,15 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   foreground(this: ViewNode, value: ShapeStyle) { return applyModifier(this, "foreground", [shapeStyleCss(value)]) },
   foregroundStyle(this: ViewNode, primary: ShapeStyle, secondary?: ShapeStyle, tertiary?: ShapeStyle) { return applyModifier(this, "foregroundStyle", [shapeStyleCss(primary), secondary === undefined ? undefined : shapeStyleCss(secondary), tertiary === undefined ? undefined : shapeStyleCss(tertiary)]) },
   background(this: ViewNode, valueOrAlignment: unknown, contentOrAlignment: unknown = "center") {
-    if (typeof contentOrAlignment === "function") return applyModifier(this, "background", [(contentOrAlignment as () => unknown)(), valueOrAlignment])
+    if (typeof contentOrAlignment === "function") return applyModifier(this, "background", [(contentOrAlignment as () => unknown)(), valueOrAlignment, frameProposal(this, {})])
     const value = valueOrAlignment instanceof Color || valueOrAlignment instanceof LinearGradient
       ? shapeStyleCss(valueOrAlignment)
       : valueOrAlignment
-    return applyModifier(this, "background", [value, contentOrAlignment])
+    return applyModifier(this, "background", [value, contentOrAlignment, frameProposal(this, {})])
   },
 
   overlay(this: ViewNode, value: unknown, alignment = "center") {
-    return applyModifier(this, "overlay", [typeof value === "function" ? (value as () => unknown)() : value, alignment])
+    return applyModifier(this, "overlay", [typeof value === "function" ? (value as () => unknown)() : value, alignment, frameProposal(this, {})])
   },
   opacity(this: ViewNode, value: number) { return applyModifier(this, "opacity", [value]) },
   aspectRatio(this: ViewNode, ratio: unknown, contentMode: unknown) { return applyModifier(this, "aspectRatio", [ratio, contentMode]) },
@@ -310,7 +310,7 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   scrollClipDisabled(this: ViewNode, value = true) { return applyModifier(this, "scrollClipDisabled", [value]) },
   scrollDismissesKeyboard(this: ViewNode, value: string) { return applyModifier(this, "scrollDismissesKeyboard", [value]) },
   listRowInsets(this: ViewNode, valueOrEdges: unknown, length?: Length) { return applyModifier(this, "listRowInsets", arguments.length >= 2 ? [valueOrEdges, length] : [valueOrEdges]) },
-  listRowBackground(this: ViewNode, value: unknown) { return applyModifier(this, "listRowBackground", [typeof value === "function" ? (value as () => unknown)() : value]) },
+  listRowBackground(this: ViewNode, value: unknown) { return applyModifier(this, "listRowBackground", [typeof value === "function" ? (value as () => unknown)() : value, "center", frameProposal(this, {})]) },
   listRowSeparator(this: ViewNode, value: unknown, edges = "all") { return applyModifier(this, "listRowSeparator", [value, edges]) },
   listSectionSeparator(this: ViewNode, value: unknown, edges = "all") { return applyModifier(this, "listSectionSeparator", [value, edges]) },
   symbolRenderingMode(this: ViewNode, value: unknown) { return applyModifier(this, "symbolRenderingMode", [value]) },

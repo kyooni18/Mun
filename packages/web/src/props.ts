@@ -38,7 +38,20 @@ function domStyle(element: Element, value: unknown): void {
   }
 }
 
+const refPairs = new WeakMap<object, readonly [unknown, unknown]>()
 export function setDomRef(reference: unknown, element: Element): () => void {
+  const pair = reference && typeof reference === "object" ? refPairs.get(reference) : undefined
+  if (pair) {
+    const cleanups = pair.map(item => setDomRef(item, element))
+    return () => {
+      const errors: unknown[] = []
+      for (const cleanup of cleanups) {
+        try { cleanup() } catch (error) { errors.push(error) }
+      }
+      if (errors.length === 1) throw errors[0]
+      if (errors.length > 1) throw new AggregateError(errors, "DOM ref cleanup failed")
+    }
+  }
   if (typeof reference === "function") {
     reference(element)
     return () => reference(null)
@@ -58,6 +71,25 @@ export function setDomRef(reference: unknown, element: Element): () => void {
       if (descriptor && "value" in descriptor && descriptor.writable === true && descriptor.value === element) target.current = null
     } catch { /* detached hostile refs are already inert */ }
   }
+}
+
+// An elementRef modifier must not replace a View's internal lifecycle ref.
+// Keep the combined reference stable across renders to avoid false unmounts.
+// Cleanup belongs to each mounted element, even when callers share ref pairs.
+const combinedRefs = new WeakMap<object, WeakMap<object, object>>()
+export function combineDomRefs(previous: unknown, incoming: unknown): unknown {
+  const isReference = (value: unknown): value is object => value !== null && (typeof value === "object" || typeof value === "function")
+  if (!isReference(previous)) return incoming
+  if (!isReference(incoming) || previous === incoming) return previous
+  let byIncoming = combinedRefs.get(previous)
+  if (!byIncoming) combinedRefs.set(previous, byIncoming = new WeakMap())
+  let combined = byIncoming.get(incoming)
+  if (!combined) {
+    combined = Object.freeze({})
+    refPairs.set(combined, [previous, incoming])
+    byIncoming.set(incoming, combined)
+  }
+  return combined
 }
 
 function domEvent(key: string): { readonly name: string; readonly capture: boolean; readonly storageKey: string } {

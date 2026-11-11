@@ -2243,20 +2243,23 @@ test("@mun-ui/web commits refs only after live DOM reconciliation and keeps stab
   const value = State("one")
   const calls = []
   const reference = node => calls.push(node ? { node, connected: node.isConnected } : null)
+  const addedRef = { current: null }
   const App = defineView("CommittedRef", {
     initializers: [initializer("CommittedRef()", args => args.length === 0)],
-    body: () => Element("button", { ref: reference }, value.value),
+    body: () => Element("button", { ref: reference }, value.value).elementRef(addedRef),
   })
   const unmount = mount(App(), container)
   const button = container.querySelector("button")
   assert.ok(button)
   assert.deepEqual(calls, [{ node: button, connected: true }])
+  assert.equal(addedRef.current, button)
   value.value = "two"
   await Promise.resolve()
   assert.equal(container.querySelector("button"), button)
   assert.deepEqual(calls, [{ node: button, connected: true }])
   unmount()
   assert.deepEqual(calls, [{ node: button, connected: true }, null])
+  assert.equal(addedRef.current, null)
   dom.window.close()
 })
 
@@ -2265,14 +2268,17 @@ test("@mun-ui/web unmount finishes cleanup when one ref callback throws", () => 
   const container = dom.window.document.querySelector("#app")
   assert.ok(container)
   let secondCleaned = false
+  let composedCleaned = false
   const value = Element("div", null,
-    Element("button", { ref: node => { if (node === null) throw new Error("ref cleanup failed") } }, "first"),
+    Element("button", { ref: node => { if (node === null) throw new Error("ref cleanup failed") } }, "first")
+      .elementRef(node => { if (node === null) composedCleaned = true }),
     Element("button", { ref: node => { if (node === null) secondCleaned = true } }, "second"),
   )
   const unmount = mount(value, container)
 
   assert.throws(() => unmount(), /ref cleanup failed/)
   assert.equal(secondCleaned, true)
+  assert.equal(composedCleaned, true)
   assert.equal(container.childNodes.length, 0)
   assert.doesNotThrow(() => unmount())
   dom.window.close()

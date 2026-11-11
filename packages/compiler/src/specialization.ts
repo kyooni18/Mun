@@ -278,11 +278,29 @@ function staticModifierChain(node: ts.CallExpression): { readonly base: ts.Expre
   let current: ts.Expression = node
   while (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression)) {
     const name = current.expression.name.text
-    if (!staticModifierNames.has(name) || current.expression.questionDotToken) break
+    // These methods perform runtime overload/content normalization. Raw tuples
+    // cannot replace them (e.g. onTapGesture(action) becomes [1, action], and a
+    // background closure must run before it reaches the renderer).
+    if (!staticModifierNames.has(name) || requiresRuntimeModifier(name, current)
+      || current.expression.questionDotToken || current.arguments.some(ts.isSpreadElement)) break
     calls.unshift({ name, node: current })
     current = current.expression.expression
   }
   return calls.length > 0 ? { base: current, calls } : undefined
+}
+
+const runtimeNormalizedModifiers = new Set(["onTapGesture", "background", "overlay", "listRowBackground", "shadow"])
+
+function requiresRuntimeModifier(name: string, call: ts.CallExpression): boolean {
+  if (!runtimeNormalizedModifiers.has(name)) return false
+  // Plain CSS strings already have canonical graph arguments. Retain their
+  // common fast path without treating Color objects or builders as strings.
+  if (call.arguments[0] && ts.isStringLiteralLike(call.arguments[0])) {
+    if (name === "shadow" || name === "listRowBackground") return false
+    if (name === "background" && (call.arguments.length === 1
+      || call.arguments.length === 2 && ts.isStringLiteralLike(call.arguments[1]))) return false
+  }
+  return true
 }
 
 export function lowerStaticModifierChains(source: string, fileName: string): string {
