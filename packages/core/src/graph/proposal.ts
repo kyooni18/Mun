@@ -6,6 +6,8 @@ export type ProposalAxis = "horizontal" | "vertical" | "overlay"
 /** Views that always size to their content, on both axes. */
 const hugging = ["Text", "Button", "Toggle", "Image", "Divider", "ProgressView", "Circle", "Capsule", "Rectangle", "RoundedRectangle"]
 
+const blockElements = new Set(["main", "div", "section", "article", "header", "footer", "nav", "aside", "form", "ul", "ol", "table", "p", "h1", "h2", "h3", "h4", "h5", "h6", "fieldset", "details"])
+
 function frameOption(options: unknown, key: string): unknown {
   if (!options || typeof options !== "object") return undefined
   const descriptor = Object.getOwnPropertyDescriptor(options, key)
@@ -36,7 +38,9 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
   if (value.kind === "element") {
     name = value.props?.["data-mun"]
     content = value.children
-    if (typeof name !== "string") return false
+    // A raw block-level HTML element fills its container's width by CSS, so a
+    // layer wrapper must not shrink-wrap it to its (possibly absolute) content.
+    if (typeof name !== "string") return dimension === "width" && typeof value.type === "string" && blockElements.has(value.type)
   } else if (value.kind === "view") {
     name = value.name
     content = value.props.content

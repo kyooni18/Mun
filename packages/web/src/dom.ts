@@ -3674,7 +3674,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       const layer = renderArgument(0)
       const styles = layerStyles(modifier)
       const wrapper = renderElement("div", { style: styles.wrapper }, []) as Element
-      const layerWrapper = renderElement("div", { style: styles.layer }, [layer])
+      const layerWrapper = renderElement("div", { style: styles.layer }, [styles.content ? renderElement("div", { style: { display: "contents", ...styles.content } }, [layer]) : layer])
       const contentWrapper = renderElement("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, [content])
       if (modifier.name !== "overlay") {
         appendDomChild(wrapper, layerWrapper, context)

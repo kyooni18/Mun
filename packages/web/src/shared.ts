@@ -150,11 +150,14 @@ export function escape(value: unknown): string {
 }
 
 /** Layers share the base View's size; decorative content must not size its grid. */
-export function layerStyles(modifier: ViewModifierNode): { wrapper: Record<string, string>; layer: Record<string, string> } {
+export function layerStyles(modifier: ViewModifierNode): { wrapper: Record<string, string>; layer: Record<string, string>; content?: Record<string, string> } {
   const proposal = modifier.arguments[2] as { width?: boolean; height?: boolean } | undefined
   return {
     wrapper: { display: "inline-grid", position: "relative", ...(proposal?.width ? { width: "100%" } : {}), ...(proposal?.height ? { height: "100%" } : {}) },
-    layer: { position: "absolute", inset: "0", display: "grid", "place-items": alignmentCSSPlace(modifier.arguments[1]), ...(modifier.name === "overlay" ? {} : { "pointer-events": "none" }) },
+    // The layer rectangle never intercepts input; an overlay's own content does
+    // (like SwiftUI hit testing), so a full-size decorative overlay cannot block the base.
+    layer: { position: "absolute", inset: "0", display: "grid", "place-items": alignmentCSSPlace(modifier.arguments[1]), "pointer-events": "none" },
+    ...(modifier.name === "overlay" ? { content: { "pointer-events": "auto" } } : {}),
   }
 }
 

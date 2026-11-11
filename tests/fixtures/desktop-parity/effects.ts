@@ -83,4 +83,19 @@ export async function runEffects({ test, show, settle, check, eq, near, root, re
     check(document.activeElement !== ownInput, 'scrolling pane dismisses its own editor focus')
     return { weightedShrink: true, sizeAwareOverscroll: true, scopedDismissal: true }
   })
+
+  await test('layout.overlay-hit-testing', ['modifier:overlay'], 'A full-size overlay never blocks the base, interactive overlay content still receives input, and a raw block element keeps its width under a layer.', async () => {
+    const stage = await show(C.Element('main', { style: { position: 'relative', minHeight: '40px' } }, C.Element('button', { id: 'base', style: { position: 'absolute', left: '10px', top: '10px', width: '80px', height: '20px' } }, 'base'))
+      .overlay(C.Element('div', { 'aria-hidden': 'true', style: { position: 'absolute', inset: '0px', pointerEvents: 'none' } })))
+    const wrapper = stage.closest('[style*="position: relative"]') as HTMLElement
+    check(wrapper.getBoundingClientRect().width > 700, `raw block base keeps container width, got ${wrapper.getBoundingClientRect().width}`)
+    const base = stage.querySelector('#base') as HTMLElement
+    const point = base.getBoundingClientRect()
+    eq(document.elementFromPoint(point.left + 5, point.top + 5), base, 'base receives hits under a full-size overlay')
+    const withButton = await show(C.Rectangle().frame({ width: 100, height: 60 }).overlay(C.Element('button', { id: 'badge' }, 'ok'), 'topLeading'))
+    const badge = withButton.querySelector('#badge') as HTMLElement
+    const box = badge.getBoundingClientRect()
+    eq(document.elementFromPoint(box.left + 2, box.top + 2), badge, 'overlay content is still hit-testable')
+    return { hitThrough: true, overlayContent: true, rawBlockWidth: true }
+  })
 }
