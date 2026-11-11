@@ -1,0 +1,33 @@
+{
+  "name": "mun-desktop-notes",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "mun": {
+    "target": "desktop"
+  },
+  "scripts": {
+    "dev": "mun dev",
+    "run": "mun run",
+    "build": "mun build",
+    "package": "mun package",
+    "doctor": "mun doctor"
+  },
+  "dependencies": {
+    "@mun-ui/core": "^0.2.0",
+    "@mun-ui/web": "link:../../packages/web",
+    "@mun-ui/desktop": "link:../../packages/desktop"
+  },
+  "devDependencies": {
+    "@mun-ui/ui": "link:../../",
+    "@mun-ui/vite": "link:../../packages/vite",
+    "@tauri-apps/cli": "^2.12.0",
+    "typescript": "^5.8.0",
+    "vite": "^8.0.0",
+    "@mun-ui/animation": "link:../../packages/animation",
+    "@mun-ui/core": "link:../../packages/core",
+    "@mun-ui/compiler": "link:../../packages/compiler",
+    "@mun-ui/execution": "link:../../packages/execution",
+    "@mun-ui/web": "link:../../packages/web"
+  }
+}

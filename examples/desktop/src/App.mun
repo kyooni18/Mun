@@ -1,0 +1,124 @@
+import { Element } from '@mun-ui/core'
+import { TextEditor } from '@mun-ui/core/web-primitives'
+import { isDesktop, openFolder, listDirectory, readText, writeText, revokeLocation, onCloseRequested } from '@mun-ui/desktop'
+
+struct DesktopNotes: View {
+  @State var folder = null
+  @State var files = []
+  @State var selected = ''
+  @State var text = ''
+  @State var saved = ''
+  @State var status = 'Open a folder to work on local text documents.'
+  @State var pending = false
+  @State var count = 0
+
+  func mayLeave() {
+    if (text !== saved) {
+      status = 'Save or revert your changes before leaving this document.'
+      return false
+    }
+    return !pending
+  }
+
+  func chooseFolder() async {
+    if (!mayLeave()) { return }
+    pending = true
+    let next = null
+    try {
+      next = await openFolder()
+      if (next) {
+        let entries = await listDirectory(next)
+        let previous = folder
+        folder = next
+        files = entries.filter(entry => entry.kind === 'file' && /\.(md|txt|markdown)$/i.test(entry.name))
+        selected = ''; text = ''; saved = ''
+        status = files.length ? 'Choose a document from the sidebar.' : 'No .md or .txt documents in this folder.'
+        if (previous) { await revokeLocation(previous) }
+      } else { status = 'Folder selection cancelled.' }
+    } catch (error) {
+      if (next && next !== folder) { await revokeLocation(next) }
+      status = error.message
+    } finally { pending = false }
+  }
+
+  func openDocument(name) async {
+    if (!mayLeave()) { return }
+    pending = true
+    try {
+      let content = await readText(folder, name)
+      text = content; saved = content; selected = name
+      status = 'Opened ' + name
+    } catch (error) { status = error.message }
+    finally { pending = false }
+  }
+
+  func saveDocument() async {
+    if (pending || !selected) { return }
+    pending = true
+    let draft = text
+    try {
+      await writeText(folder, selected, draft, saved)
+      saved = draft
+      status = 'Saved ' + selected
+    } catch (error) { status = error.message }
+    finally { pending = false }
+  }
+
+  var body: some View {
+    Element('div', { className: 'workspace' }) {
+      Element('aside', { className: 'sidebar', 'aria-label': 'Documents' }) {
+        Element('header', { className: 'sidebar-header' }) {
+          Element('div', { className: 'wordmark' }) { Text('MÜN / NOTES') }
+          Element('h1') { Text(folder ? folder.name : 'Your workspace') }
+          Element('button', { type: 'button', disabled: pending, onClick: () => chooseFolder() }) { Text('Open Folder…') }
+        }
+        Element('nav', { className: 'file-list', 'aria-label': 'Text documents' }) {
+          ForEach(files, id: entry => entry.name) { entry in
+            Element('button', { type: 'button', className: 'file', 'aria-current': selected === entry.name ? 'page' : undefined, disabled: pending, onClick: () => openDocument(entry.name) }) { Text(entry.name) }
+          }
+        }
+        Element('footer', { className: 'sidebar-footer' }) {
+          Text("\(files.length) documents")
+          Text(isDesktop() ? 'On this Mac · local files' : 'Browser preview · native services unavailable')
+        }
+      }
+      Element('main', { className: 'document' }) {
+        Element('header', { className: 'toolbar' }) {
+          Element('div') {
+            Element('h2') { Text(selected || 'A place to think') }
+            Element('span', { className: 'save-state' }) { Text(text !== saved ? 'Unsaved changes' : selected ? 'All changes saved' : 'Mün desktop example') }
+          }
+          Element('div', { className: 'actions' }) {
+            Element('button', { type: 'button', disabled: pending || text === saved, onClick: () => { text = saved; status = 'Changes reverted.' } }) { Text('Revert') }
+            Element('button', { type: 'button', className: 'primary', disabled: pending || !selected || text === saved, onClick: () => saveDocument() }) { Text(pending ? 'Working…' : 'Save') }
+          }
+        }
+        if (selected) {
+          TextEditor(text: $text, placeholder: 'Write something…')
+            .accessibilityLabel('Document text')
+            .className('editor')
+        } else {
+          Element('section', { className: 'empty-state' }) {
+            Element('div', { className: 'eyebrow' }) { Text('LOCAL BY DESIGN') }
+            Element('h2') { Text('Your words, in your folder.') }
+            Element('p') { Text('Open a folder, choose a text document, and start writing. Changes stay in the editor until you save.') }
+            Element('p', { className: 'muted' }) { Text('Markdown is edited as plain text. Your documents are never executed as HTML.') }
+          }
+        }
+        Element('footer', { className: 'statusbar' }) {
+          Element('span', { role: 'status', 'aria-live': 'polite' }) { Text(status) }
+          Element('button', { type: 'button', onClick: () => { count += 1 } }) { Text("Updates: \(count)") }
+        }
+      }
+    }
+    .task { signal in
+      if (isDesktop()) {
+        let unlisten = await onCloseRequested(() => mayLeave())
+        if (signal.aborted) { unlisten() }
+        else { signal.addEventListener('abort', unlisten, { once: true }) }
+      }
+    }
+  }
+}
+
+export default DesktopNotes()

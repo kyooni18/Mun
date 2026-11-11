@@ -1,0 +1,8 @@
+overrides:
+  "@mun-ui/animation": "link:../../packages/animation"
+  "@mun-ui/compiler": "link:../../packages/compiler"
+  "@mun-ui/core": "link:../../packages/core"
+  "@mun-ui/desktop": "link:../../packages/desktop"
+  "@mun-ui/execution": "link:../../packages/execution"
+  "@mun-ui/vite": "link:../../packages/vite"
+  "@mun-ui/web": "link:../../packages/web"

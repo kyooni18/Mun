@@ -1,0 +1,12 @@
+{
+  "name": "@mun-ui/desktop",
+  "version": "0.2.0",
+  "description": "Optional Tauri 2 system WebView host and scoped native services for Mün.",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist", "host/Cargo.toml", "host/build.rs", "host/src", "host/permissions"],
+  "exports": {".": {"types": "./dist/index.d.ts", "import": "./dist/index.js"}, "./package.json": "./package.json"},
+  "scripts": {"build": "tsc -p tsconfig.json", "check": "tsc -p tsconfig.json --noEmit"},
+  "dependencies": {"@tauri-apps/api": "^2.9.0"},
+  "publishConfig": {"access": "public"}
+}

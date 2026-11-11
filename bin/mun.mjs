@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { updatePnpmWorkspaceOverrides } from './pnpm-workspace.mjs'
 import { installEditors } from '../editors/install.mjs'
 import { runNativeSource } from './native.mjs'
 import { projectCommand } from './workflow.mjs'
+import { detectProjectTarget, frontendCommand } from './desktop.mjs'
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const packageManifest = JSON.parse(readFileSync(resolve(packageRoot, 'package.json'), 'utf8'))
@@ -110,6 +111,7 @@ const localPackagePaths = {
   '@mun-ui/astro': 'packages/astro',
   '@mun-ui/animation': 'packages/animation',
   '@mun-ui/core': 'packages/core',
+  '@mun-ui/desktop': 'packages/desktop',
   '@mun-ui/compiler': 'packages/compiler',
   '@mun-ui/execution': 'packages/execution',
   '@mun-ui/legacy-react': 'packages/legacy-react',
@@ -272,6 +274,7 @@ function configureLocalDependencies(projectRoot, localRoot, renderer = 'react', 
   // project resolve it from the registry.
   const linkRootPackage = includeRootPackage || manifest.dependencies['@mun-ui/ui'] !== undefined
   if (linkRootPackage) manifest.dependencies['@mun-ui/ui'] = linkSpecifier(localRoot)
+  if (manifest.devDependencies['@mun-ui/ui']) manifest.devDependencies['@mun-ui/ui'] = linkSpecifier(localRoot)
   manifest.dependencies[`@mun-ui/${renderer}`] = linkSpecifier(resolve(localRoot, `packages/${renderer}`))
   manifest.devDependencies['@mun-ui/vite'] = linkSpecifier(resolve(localRoot, 'packages/vite'))
 
@@ -292,6 +295,7 @@ function configureLocalDependencies(projectRoot, localRoot, renderer = 'react', 
     delete manifest.pnpm.overrides
     if (Object.keys(manifest.pnpm).length === 0) delete manifest.pnpm
   }
+  if (manifest.dependencies['@mun-ui/desktop']) manifest.dependencies['@mun-ui/desktop'] = linkSpecifier(resolve(localRoot, 'packages/desktop'))
   const selectedOverrideNames = [
     '@mun-ui/animation',
     '@mun-ui/core',
@@ -301,6 +305,7 @@ function configureLocalDependencies(projectRoot, localRoot, renderer = 'react', 
     '@mun-ui/vite',
     `@mun-ui/${renderer}`,
   ]
+  if (manifest.dependencies['@mun-ui/desktop']) selectedOverrideNames.push('@mun-ui/desktop')
   if (linkRootPackage) selectedOverrideNames.push('@mun-ui/progressive-blur')
   const overridePaths = includeRootPackage
     ? localPackagePaths
@@ -322,12 +327,12 @@ function printHelp() {
   console.log(`Mün UI CLI
 
 Usage:
-  mun new <directory> [--target native|web]
-  mun create <directory> [--target native|web]
-  mun init [--target native|web]
-  mun dev [--verbose]                         # experimental native project
+  mun new <directory> [--target native|web|desktop]
+  mun create <directory> [--target native|web|desktop]
+  mun init [--target native|web|desktop]
+  mun dev [--verbose]                         # detected project target
   mun inspect [--values] [--json]
-  mun run [input.mun]                          # experimental native host
+  mun run [input.mun]                          # project target (source file: legacy native)
   mun check
   mun fmt [--check]
   mun build
@@ -375,7 +380,7 @@ function compileCommand() {
 
 function runCommand() {
   if (positionals.length > 1) throw new Error('Usage: mun run [input.mun]')
-  return positionals.length ? runNativeSource(positionals[0]) : projectCommand('run', options)
+  return positionals.length ? runNativeSource(positionals[0]) : dispatchProjectCommand('run')
 }
 
 function editorCommand() {
@@ -407,7 +412,7 @@ function scaffold(projectRoot, commandName) {
   }
 
   const target = options.target ?? (options.renderer === 'native' ? 'native' : 'web')
-  if (!['native', 'web'].includes(target)) throw new Error(`Unsupported project target: ${target}. Use native or web.`)
+  if (!['native', 'web', 'desktop'].includes(target)) throw new Error(`Unsupported project target: ${target}. Use native, web, or desktop.`)
   if (target === 'native') {
     if (options.renderer && options.renderer !== 'native') throw new Error('Native scaffolds do not use a Web renderer.')
     if (options.packageManager) packageManagerFor(projectRoot)
@@ -432,6 +437,12 @@ function scaffold(projectRoot, commandName) {
 
   mkdirSync(projectRoot, { recursive: true })
   writeTemplates(projectRoot, projectFiles)
+  if (target === 'desktop') {
+    const files = ['package.json', 'vite.config.ts', 'gitignore', 'src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/src/main.rs', 'src-tauri/tauri.conf.json', 'src-tauri/capabilities/main.json']
+    mkdirSync(resolve(projectRoot, 'src-tauri/icons'), { recursive: true })
+    cpSync(resolve(packageRoot, 'templates/desktop/src-tauri/icons/icon.png'), resolve(projectRoot, 'src-tauri/icons/icon.png'))
+    writeTemplates(projectRoot, files.map(file => [`templates/desktop/${file}`, file === 'gitignore' ? '.gitignore' : file]))
+  }
   if (localRoot) configureLocalDependencies(projectRoot, localRoot, 'web', { includeRootPackage: false })
   console.log(`Created Mün app in ${projectRoot}`)
   if (!options.noInstall) {
@@ -463,6 +474,11 @@ function linkProject(target) {
   return 0
 }
 
+function dispatchProjectCommand(command) {
+  const project = detectProjectTarget(options.projectRoot ?? process.cwd())
+  return project && project.target !== 'native' ? frontendCommand(command, project, options) : projectCommand(command, options)
+}
+
 function main() {
   if (command === '--version' || command === '-v') { console.log(packageManifest.version); return 0 }
   if (command === '--help' || command === '-h') { printHelp(); return 0 }
@@ -470,7 +486,7 @@ function main() {
   if (options.version) { console.log(packageManifest.version); return 0 }
   if (['check', 'fmt', 'build', 'package', 'doctor', 'dev', 'inspect'].includes(command)) {
     if (positionals.length) throw new Error(`Usage: mun ${command} [--project <directory>]`)
-    return projectCommand(command, options)
+    return dispatchProjectCommand(command)
   }
   if (options.help || !command) {
     printHelp()
