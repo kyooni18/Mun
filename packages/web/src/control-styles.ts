@@ -1,0 +1,154 @@
+/** Named browser themes. These preserve native HTML controls and their input semantics. */
+const supportedStyles = {
+  controlSize: ["mini", "small", "regular", "large", "extraLarge"],
+  buttonStyle: ["automatic", "plain", "borderless", "bordered", "borderedProminent", "link"],
+  toggleStyle: ["automatic", "checkbox", "switch"],
+  pickerStyle: ["automatic", "menu"],
+  textFieldStyle: ["automatic", "plain", "roundedBorder"],
+  textEditorStyle: ["automatic", "plain"],
+  listStyle: ["automatic", "plain", "inset", "grouped", "insetGrouped", "sidebar"],
+  labelStyle: ["automatic", "titleAndIcon", "titleOnly", "iconOnly"],
+  progressViewStyle: ["automatic", "linear", "circular"],
+} as const
+
+type StyleName = keyof typeof supportedStyles
+const attribute = (name: string): string => `data-mun-${name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`
+
+/** Unknown names remain inert metadata, preserving old compatibility-only modifiers. */
+export function controlStyleProps(name: string, value: unknown): Record<string, unknown> {
+  return Object.hasOwn(supportedStyles, name) ? { [attribute(name)]: String(value) } : {}
+}
+
+function theme(name: StyleName, value: string, declarations: Record<string, string>): string {
+  return `[${attribute(name)}="${value}"]{${Object.entries(declarations).map(([key, item]) => `--mun-${key}:${item}`).join(";")}}`
+}
+
+function scope(name: StyleName, target: string, declarations: string): string {
+  const selector = `:where(${supportedStyles[name].map(value => `[${attribute(name)}="${value}"]`).join(",")})`
+  // The marker belongs to the control root, before child/pseudo-element suffixes.
+  let depth = 0
+  let end = 0
+  for (; end < target.length; end++) {
+    if (target[end] === '(') depth++
+    if (target[end] === ')' && --depth === 0) break
+  }
+  const direct = `${target.slice(0, end + 1)}${selector}${target.slice(end + 1)}`
+  return `${selector} ${target},${direct}{${declarations}}`
+}
+
+const button = ':where(button:not([role="switch"]))'
+const field = ':where(input[data-mun="TextField"],input[data-mun="SecureField"])'
+const editor = ':where(textarea[data-mun="TextEditor"],textarea[data-mun="TextArea"])'
+const picker = ':where(select[data-mun="Picker"])'
+const list = ':where([data-mun="List"])'
+const label = ':where([data-mun="Label"])'
+const progress = ':where([data-mun="ProgressView"])>progress'
+const toggle = ':where([data-mun="Toggle"]) input[type="checkbox"]'
+const accent = 'var(--mun-tint, #1769e0)'
+const line = 'color-mix(in srgb, currentColor 25%, transparent)'
+
+const buttonBase = {
+  'button-appearance': 'none', 'button-background': 'transparent', 'button-color': 'currentColor',
+  'button-border': '1px solid transparent', 'button-radius': '6px',
+  'button-padding-y': 'initial', 'button-padding-x': 'initial',
+  'button-decoration': 'none',
+}
+const fieldBase = {
+  'field-appearance': 'auto', 'field-background': 'Field', 'field-color': 'FieldText',
+  'field-border': 'initial', 'field-radius': '0px', 'field-padding-y': 'initial', 'field-padding-x': 'initial', 'field-default-y': '2px', 'field-default-x': '3px',
+}
+const toggleBase = {
+  'toggle-appearance': 'auto', 'toggle-width': 'auto', 'toggle-height': 'auto',
+  'toggle-background': 'transparent', 'toggle-checked-background': 'transparent',
+  'toggle-radius': '0px', 'toggle-border': 'initial', 'toggle-thumb': 'none',
+}
+const listBase = {
+  'list-background': 'transparent', 'list-radius': '0px', 'list-row-padding': '0px',
+  'list-row-margin': '0px', 'list-row-border': '0px solid transparent',
+}
+const labelBase = {
+  'label-icon-display': 'inline-flex', 'label-title-position': 'static', 'label-title-width': 'auto',
+  'label-title-height': 'auto', 'label-title-clip': 'none', 'label-title-overflow': 'visible',
+}
+const progressBase = {
+  'progress-appearance': 'auto', 'progress-width': '10em', 'progress-height': '1em',
+  'progress-radius': '0px', 'progress-mask': 'none', 'progress-background-size': '0px 0px',
+  'progress-native-track': 'initial', 'progress-native-value': 'initial',
+  'progress-animation': 'none',
+}
+
+/** Include this once in the HTML shell when server-rendering named control styles. */
+export const controlStylesCSS = [
+  ...Object.entries({ mini: ['11px', '20px', '1px', '5px'], small: ['12px', '24px', '2px', '7px'], regular: ['14px', '30px', '4px', '10px'], large: ['16px', '36px', '6px', '12px'], extraLarge: ['18px', '44px', '8px', '16px'] }).map(([value, [font, height, vertical, horizontal]]) => theme('controlSize', value, {
+    'control-font-size': font!, 'control-min-height': height!, 'control-padding-y': vertical!, 'control-padding-x': horizontal!,
+  })),
+  scope('controlSize', ':where(button,input,select,textarea)', 'font-size:var(--mun-control-font-size);box-sizing:border-box'),
+  scope('controlSize', ':where(button:not([role="switch"]),input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea)', 'min-height:var(--mun-control-min-height);padding:var(--mun-control-padding-y) var(--mun-control-padding-x)'),
+
+  theme('buttonStyle', 'automatic', { ...buttonBase, 'button-appearance': 'auto', 'button-background': 'ButtonFace', 'button-color': 'ButtonText', 'button-border': 'initial', 'button-radius': 'initial' }),
+  theme('buttonStyle', 'plain', { ...buttonBase, 'button-padding-y': '0px', 'button-padding-x': '0px', 'button-border': '0px solid transparent' }),
+  theme('buttonStyle', 'borderless', { ...buttonBase, 'button-color': 'initial' }),
+  theme('buttonStyle', 'bordered', { ...buttonBase, 'button-border': `1px solid ${line}`, 'button-background': 'color-mix(in srgb, currentColor 7%, transparent)' }),
+  theme('buttonStyle', 'borderedProminent', { ...buttonBase, 'button-background': 'initial', 'button-color': 'white' }),
+  theme('buttonStyle', 'link', { ...buttonBase, 'button-color': 'initial', 'button-decoration': 'underline', 'button-padding-y': '0px', 'button-padding-x': '0px', 'button-border': '0px solid transparent' }),
+  scope('buttonStyle', button, 'appearance:var(--mun-button-appearance);background:var(--mun-button-background,var(--mun-tint,#1769e0));color:var(--mun-button-color,var(--mun-tint,#1769e0));border:var(--mun-button-border,revert);border-radius:var(--mun-button-radius,revert);padding:var(--mun-button-padding-y,var(--mun-control-padding-y,4px)) var(--mun-button-padding-x,var(--mun-control-padding-x,10px));text-decoration:var(--mun-button-decoration);font-family:inherit;cursor:pointer'),
+  scope('buttonStyle', `${button}:disabled`, 'cursor:default;opacity:0.5'),
+
+  ...['automatic', 'checkbox'].map(value => theme('toggleStyle', value, toggleBase)),
+  theme('toggleStyle', 'switch', { ...toggleBase, 'toggle-appearance': 'none', 'toggle-width': '2.25em', 'toggle-height': '1.25em', 'toggle-background': 'GrayText', 'toggle-checked-background': 'initial', 'toggle-radius': '999px', 'toggle-border': '1px solid transparent', 'toggle-thumb': '""' }),
+  scope('toggleStyle', toggle, 'appearance:var(--mun-toggle-appearance);position:relative;vertical-align:middle;box-sizing:border-box;width:var(--mun-toggle-width);height:var(--mun-toggle-height);background:var(--mun-toggle-background);border:var(--mun-toggle-border,revert);border-radius:var(--mun-toggle-radius);accent-color:var(--mun-tint,auto)'),
+  scope('toggleStyle', `${toggle}:checked`, 'background:var(--mun-toggle-checked-background,var(--mun-tint,#1769e0))'),
+  scope('toggleStyle', `${toggle}::before`, 'content:var(--mun-toggle-thumb);position:absolute;inset-block-start:0.1em;inset-inline-start:0.1em;width:0.9em;height:0.9em;border-radius:50%;background:white;pointer-events:none;transform:translateX(0)'),
+  scope('toggleStyle', `${toggle}:checked::before`, 'transform:translateX(1em)'),
+  scope('toggleStyle', `${toggle}:dir(rtl):checked::before`, 'transform:translateX(-1em)'),
+
+  ...['automatic', 'menu'].map(value => theme('pickerStyle', value, { 'picker-appearance': 'auto' })),
+  scope('pickerStyle', picker, 'appearance:var(--mun-picker-appearance);font-family:inherit;max-width:100%;box-sizing:border-box;accent-color:var(--mun-tint,auto)'),
+
+  theme('textFieldStyle', 'automatic', fieldBase),
+  theme('textFieldStyle', 'plain', { ...fieldBase, 'field-appearance': 'none', 'field-background': 'transparent', 'field-color': 'currentColor', 'field-border': '0px solid transparent', 'field-padding-y': '0px', 'field-padding-x': '0px' }),
+  theme('textFieldStyle', 'roundedBorder', { ...fieldBase, 'field-appearance': 'none', 'field-border': `1px solid ${line}`, 'field-radius': '6px', 'field-default-y': '5px', 'field-default-x': '8px' }),
+  scope('textFieldStyle', field, 'appearance:var(--mun-field-appearance);background:var(--mun-field-background);color:var(--mun-field-color);border:var(--mun-field-border,revert);border-radius:var(--mun-field-radius);padding:var(--mun-field-padding-y,var(--mun-control-padding-y,var(--mun-field-default-y))) var(--mun-field-padding-x,var(--mun-control-padding-x,var(--mun-field-default-x)));font-family:inherit'),
+
+  theme('textEditorStyle', 'automatic', { 'editor-appearance': 'auto', 'editor-background': 'Field', 'editor-color': 'FieldText', 'editor-border': 'initial', 'editor-padding': '2px' }),
+  theme('textEditorStyle', 'plain', { 'editor-appearance': 'none', 'editor-background': 'transparent', 'editor-color': 'currentColor', 'editor-border': '0px solid transparent', 'editor-padding': '0px' }),
+  scope('textEditorStyle', editor, 'appearance:var(--mun-editor-appearance);background:var(--mun-editor-background);color:var(--mun-editor-color);border:var(--mun-editor-border,revert);padding:var(--mun-editor-padding);font-family:inherit;box-sizing:border-box'),
+
+  ...['automatic', 'plain'].map(value => theme('listStyle', value, listBase)),
+  theme('listStyle', 'inset', { ...listBase, 'list-row-margin': '0px 12px', 'list-row-padding': '8px' }),
+  theme('listStyle', 'grouped', { ...listBase, 'list-background': 'color-mix(in srgb, CanvasText 5%, Canvas)', 'list-row-padding': '10px', 'list-row-border': `1px solid ${line}` }),
+  theme('listStyle', 'insetGrouped', { ...listBase, 'list-background': 'color-mix(in srgb, CanvasText 5%, Canvas)', 'list-radius': '10px', 'list-row-padding': '10px', 'list-row-margin': '0px 12px', 'list-row-border': `1px solid ${line}` }),
+  theme('listStyle', 'sidebar', { ...listBase, 'list-background': 'color-mix(in srgb, CanvasText 5%, Canvas)', 'list-radius': '6px', 'list-row-padding': '6px 10px', 'list-row-margin': '2px 6px' }),
+  scope('listStyle', list, 'background:var(--mun-list-background);border-radius:var(--mun-list-radius)'),
+  scope('listStyle', `${list}>*`, 'display:block;padding:var(--mun-list-row-padding);margin:var(--mun-list-row-margin);border-block-end:var(--mun-list-row-border)'),
+
+  ...['automatic', 'titleAndIcon'].map(value => theme('labelStyle', value, labelBase)),
+  theme('labelStyle', 'titleOnly', { ...labelBase, 'label-icon-display': 'none' }),
+  theme('labelStyle', 'iconOnly', { ...labelBase, 'label-title-position': 'absolute', 'label-title-width': '1px', 'label-title-height': '1px', 'label-title-clip': 'inset(50%)', 'label-title-overflow': 'hidden' }),
+  scope('labelStyle', `${label}>:first-child`, 'display:var(--mun-label-icon-display)'),
+  scope('labelStyle', `${label}>:last-child`, 'position:var(--mun-label-title-position);width:var(--mun-label-title-width);height:var(--mun-label-title-height);clip-path:var(--mun-label-title-clip);overflow:var(--mun-label-title-overflow)'),
+
+  ...['automatic', 'linear'].map(value => theme('progressViewStyle', value, progressBase)),
+  theme('progressViewStyle', 'circular', { ...progressBase, 'progress-appearance': 'none', 'progress-width': '1.5em', 'progress-height': '1.5em', 'progress-radius': '50%', 'progress-mask': 'radial-gradient(transparent 54%,black 56%)', 'progress-background-size': '100% 100%', 'progress-native-track': 'transparent', 'progress-native-value': 'transparent', 'progress-animation': 'mun-control-progress-spin 1s linear infinite' }),
+  scope('progressViewStyle', progress, `appearance:var(--mun-progress-appearance);width:var(--mun-progress-width);height:var(--mun-progress-height);border-radius:var(--mun-progress-radius);background-color:transparent;background-repeat:no-repeat;background-size:var(--mun-progress-background-size);background-image:conic-gradient(${accent} calc(var(--mun-progress-fraction,0)*1turn),${line} 0);-webkit-mask-image:var(--mun-progress-mask);mask-image:var(--mun-progress-mask);accent-color:var(--mun-tint,auto)`),
+  scope('progressViewStyle', `${progress}::-webkit-progress-bar`, 'background:var(--mun-progress-native-track,revert)'),
+  scope('progressViewStyle', `${progress}::-webkit-progress-value`, 'background:var(--mun-progress-native-value,revert)'),
+  scope('progressViewStyle', `${progress}::-moz-progress-bar`, 'background:var(--mun-progress-native-value,revert)'),
+  scope('progressViewStyle', `${progress}:not([value])`, `background-image:conic-gradient(${accent} 25%, transparent 0);animation:var(--mun-progress-animation)`),
+  '@keyframes mun-control-progress-spin{to{transform:rotate(1turn)}}',
+  `@media(prefers-reduced-motion:reduce){${scope('progressViewStyle', `${progress}:not([value])`, 'animation:none')}}`,
+].join('\n')
+
+const installed = new WeakSet<Document>()
+/** A single scoped sheet; no observers, layout reads, or extra input/reconciliation layer. */
+export function syncControlStyles(element: Element): void {
+  const document = element.ownerDocument
+  if (installed.has(document) || !Object.keys(supportedStyles).some(name => element.hasAttribute(attribute(name)))) return
+  if (!document.querySelector('style[data-mun-control-styles]')) {
+    const style = document.createElement('style')
+    style.setAttribute('data-mun-control-styles', '')
+    style.textContent = controlStylesCSS
+    ;(document.head ?? document.documentElement).appendChild(style)
+  }
+  installed.add(document)
+}
