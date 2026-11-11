@@ -987,6 +987,116 @@ impl Runtime {
         (width, height)
     }
 
+    /// Changes whenever a state transaction (and so, possibly, the layout)
+    /// was committed. Hosts key derived layout facts such as
+    /// [`Self::minimum_window_size`] on it instead of recomputing per frame.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// The smallest logical window size the root view can be laid out in
+    /// without being clipped, measured with the runtime's own measurer.
+    pub fn minimum_window_size(&self) -> (f32, f32) {
+        let measurer = self.measurer.clone();
+        self.minimum_window_size_with_measurer(measurer.as_ref())
+    }
+
+    /// Lays the frame's own layout input out under a min-content proposal, in
+    /// a scratch tree (the retained [`LayoutCache`] is left untouched), with
+    /// everything the window is allowed to compress taken out:
+    ///
+    /// - flexible frames stop filling, so they count only their authored
+    ///   `minWidth` / `minHeight` (a flexible leaf's intrinsic size is dropped
+    ///   on its flexible axes; a stack still counts its children);
+    /// - a ScrollView counts its own frame and padding, never its content;
+    /// - Text counts no width, because it wraps or truncates rather than
+    ///   holding the window open (and its content is often dynamic), and the
+    ///   height of its unwrapped lines.
+    ///
+    /// A fixed size on the window root is its minimum on that axis.
+    pub fn minimum_window_size_with_measurer(
+        &self,
+        measurer: &dyn IntrinsicMeasurer,
+    ) -> (f32, f32) {
+        use taffy::style::Overflow;
+        let mut specs = Vec::new();
+        let roots = self.build_layout_nodes(&self.program.root.child, &mut specs, measurer);
+        let specs = specs
+            .into_iter()
+            .map(|item| {
+                let FrameLayoutSpec {
+                    mut spec, flexible, ..
+                } = item;
+                spec.style.flex_grow = 0.0;
+                spec.style.flex_basis = Dimension::auto();
+                if spec.style.overflow.x == Overflow::Scroll
+                    || spec.style.overflow.y == Overflow::Scroll
+                {
+                    spec.children.clear();
+                }
+                spec.context = spec.context.map(|context| {
+                    let mut size = match context {
+                        LeafMeasure::Text { natural, .. } => {
+                            crate::layout::IntrinsicSize::new(0.0, natural.height)
+                        }
+                        LeafMeasure::Intrinsic(size) => size,
+                    };
+                    if flexible[0] {
+                        size.width = 0.0;
+                    }
+                    if flexible[1] {
+                        size.height = 0.0;
+                    }
+                    LeafMeasure::Intrinsic(size)
+                });
+                spec
+            })
+            .collect::<Vec<_>>();
+        let mut scratch = LayoutCache::default();
+        let content = (|| {
+            scratch.sync(&specs, &roots, Style::default())?;
+            let wrapper = scratch.wrapper().expect("synced layout has a window node");
+            scratch.taffy.compute_layout_with_measure(
+                wrapper,
+                Size::MIN_CONTENT,
+                |inputs, _, context, style| {
+                    taffy::compute_leaf_layout(
+                        inputs,
+                        style,
+                        |_, _| 0.0,
+                        |known_dimensions, _| {
+                            let intrinsic = match context {
+                                Some(LeafMeasure::Intrinsic(size)) => *size,
+                                _ => Default::default(),
+                            };
+                            Size {
+                                width: known_dimensions.width.unwrap_or(intrinsic.width),
+                                height: known_dimensions.height.unwrap_or(intrinsic.height),
+                            }
+                        },
+                    )
+                },
+            )?;
+            Ok::<_, taffy::TaffyError>(scratch.taffy.layout(wrapper)?.size)
+        })()
+        .unwrap_or(Size::ZERO);
+        let root = self.program.root.layout.as_ref();
+        let fixed = |value: Option<&UiExpression>, content: f32| {
+            value
+                .and_then(|value| self.eval_number(value))
+                .unwrap_or(content)
+                .max(0.0)
+                .ceil()
+        };
+        (
+            fixed(root.and_then(|layout| layout.width.as_ref()), content.width),
+            fixed(
+                root.and_then(|layout| layout.height.as_ref()),
+                content.height,
+            ),
+        )
+    }
+
     pub fn step(&mut self, dt_seconds: f32) -> bool {
         self.motion.step(dt_seconds);
         self.entering
