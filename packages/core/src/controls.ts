@@ -296,6 +296,11 @@ export const Image = defineBuiltinView<ImageProps>(
     }, descriptor.layers.map(layer => viewElement("path", {
       key: layer.id,
       "data-mun-symbol-layer": layer.id,
+      style: {
+        "--mun-symbol-authored-fill": layer.fill ?? "black",
+        "--mun-symbol-authored-stroke": layer.stroke ?? "none",
+        "--mun-symbol-authored-opacity": String(layer.opacity ?? 1),
+      },
       d: layer.d,
       ...(layer.fill !== undefined ? { fill: layer.fill } : {}),
       ...(layer.stroke !== undefined ? { stroke: layer.stroke } : {}),

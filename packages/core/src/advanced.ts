@@ -183,17 +183,22 @@ interface RadioGroupCall { <T extends string | number>(value: BindingRef<T>, opt
 export const RadioGroup = defineBuiltinView<RadioGroupProps>(
   "RadioGroup",
   [initializer("RadioGroup(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotPickerOptions(args[1]) !== undefined, args => ({ value: args[0] as BindingRef<string | number>, options: requirePickerOptions(args[1]) }), [initializerKinds.binding(true, "value", "string | number"), initializerKinds.value(true, "options", undefined, "array")])],
-  ({ value, options }) => viewElement("div", { "data-mun": "RadioGroup", role: "radiogroup" }, options.map(option =>
+  ({ value, options }) => {
+    const selectedIndex = options.findIndex(option => String(value.value) === String(option.value) && !option.disabled)
+    const focusIndex = selectedIndex < 0 ? options.findIndex(option => !option.disabled) : selectedIndex
+    return viewElement("div", { "data-mun": "RadioGroup", role: "radiogroup" }, options.map((option, index) =>
     viewElement("label", {}, [
       viewElement("input", {
         type: "radio",
         checked: String(value.value) === String(option.value),
         disabled: option.disabled,
+        tabIndex: index === focusIndex ? 0 : -1,
         onChange() { if (!option.disabled) value.value = option.value },
       }),
       option.label,
     ]),
-  )),
+    ))
+  },
 ) as TypedViewConstructor<RadioGroupProps, RadioGroupCall>
 
 export interface ProgressViewOptions { readonly label?: string; readonly max?: number }
@@ -212,7 +217,13 @@ export const ProgressView = defineBuiltinView<ProgressViewProps>(
   ({ value, label, max = 1 }) => {
     const normalizedMax = Number.isFinite(max) && max > 0 ? max : 1
     const normalizedValue = value !== undefined && Number.isFinite(value) ? Math.min(normalizedMax, Math.max(0, value)) : undefined
-    return viewElement("div", { "data-mun": "ProgressView" }, [viewElement("progress", { max: normalizedMax, ...(normalizedValue === undefined ? {} : { value: normalizedValue }) }), ...(label === undefined ? [] : [Text(label)])])
+    return viewElement("div", { "data-mun": "ProgressView", style: { "--mun-progress-fraction": normalizedValue === undefined ? "0" : String(normalizedValue / normalizedMax) } }, [viewElement("progress", {
+      max: normalizedMax,
+      "aria-label": label,
+      "data-mun-progress-indeterminate": normalizedValue === undefined ? "true" : undefined,
+      style: { "--mun-progress-fraction": normalizedValue === undefined ? "0" : String(normalizedValue / normalizedMax) },
+      ...(normalizedValue === undefined ? {} : { value: normalizedValue }),
+    }), ...(label === undefined ? [] : [Text(label)])])
   },
 ) as TypedViewConstructor<ProgressViewProps, ProgressViewCall>
 
@@ -221,17 +232,51 @@ interface LabelCall { (title: string, icon: ModifiableViewNode): ModifiableViewN
 export const Label = defineBuiltinView<LabelProps>(
   "Label",
   [initializer("Label(title, icon)", args => args.length === 2 && typeof args[0] === "string", args => ({ title: args[0] as string, icon: args[1] as ModifiableViewNode }), [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.value(true, "icon", undefined, "View")])],
-  ({ title, icon }) => HStack(icon, Text(title)),
+  ({ title, icon }) => HStack(icon, Text(title)).withProps({ "data-mun": "Label" }),
 ) as TypedViewConstructor<LabelProps, LabelCall>
 
-export interface StepperProps { readonly value: BindingRef<number>; readonly step?: number }
-interface StepperCall { (value: BindingRef<number>, step?: number): ModifiableViewNode }
+export interface StepperOptions {
+  readonly step?: number
+  readonly min?: number
+  readonly max?: number
+  readonly label?: string
+  readonly format?: (value: number) => string
+}
+export interface StepperProps extends StepperOptions { readonly value: BindingRef<number> }
+interface StepperCall {
+  (value: BindingRef<number>, step?: number): ModifiableViewNode
+  (value: BindingRef<number>, options: StepperOptions): ModifiableViewNode
+}
+const stepperOptionKeys = ["step", "min", "max", "label", "format"] as const
+
+function stepperOptions(value: unknown): StepperOptions {
+  const options = requireOptionRecord(value, stepperOptionKeys, "Stepper")
+  for (const key of ["step", "min", "max"] as const) {
+    if (options[key] !== undefined && (typeof options[key] !== "number" || !Number.isFinite(options[key]))) throw new TypeError(`Stepper ${key} must be finite`)
+  }
+  if (typeof options.step === "number" && options.step <= 0) throw new RangeError("Stepper step must be positive")
+  if (typeof options.min === "number" && typeof options.max === "number" && options.min > options.max) throw new RangeError("Stepper min must not exceed max")
+  if (options.label !== undefined && typeof options.label !== "string") throw new TypeError("Stepper label must be a string")
+  if (options.format !== undefined && typeof options.format !== "function") throw new TypeError("Stepper format must be a function")
+  return options as StepperOptions
+}
 export const Stepper = defineBuiltinView<StepperProps>(
   "Stepper",
-  [initializer("Stepper(value, step?)", args => args.length >= 1 && args.length <= 2 && isBinding(args[0]) && (args[1] === undefined || typeof args[1] === "number"), args => ({ value: args[0] as BindingRef<number>, step: args[1] as number | undefined }), [initializerKinds.binding(true, "value", "number"), initializerKinds.value(false, "step", undefined, "number")])],
-  ({ value, step = 1 }) => {
+  [
+    initializer("Stepper(value, step?)", args => args.length >= 1 && args.length <= 2 && isBinding(args[0]) && (args[1] === undefined || typeof args[1] === "number"), args => ({ value: args[0] as BindingRef<number>, step: args[1] as number | undefined }), [initializerKinds.binding(true, "value", "number"), initializerKinds.value(false, "step", undefined, "number")]),
+    initializer("Stepper(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotOptionRecord(args[1], stepperOptionKeys) !== undefined, args => ({ value: args[0] as BindingRef<number>, ...stepperOptions(args[1]) }), [initializerKinds.binding(true, "value", "number"), initializerKinds.value(true, "options", stepperOptionKeys, "object")]),
+  ],
+  ({ value, step = 1, min = -Infinity, max = Infinity, label = "Value", format = String }) => {
+    // Preserve the original numeric-step overload, including a negative step.
+    // The new options overload validates a positive step and ordered bounds.
     const normalizedStep = Number.isFinite(step) ? step : 1
-    return HStack(Text(String(value.value)), viewElement("button", { type: "button", onClick() { value.value += normalizedStep } }, ["+"])).withProps({ "data-mun": "Stepper" })
+    const next = (delta: number) => Math.min(max, Math.max(min, Number((value.value + delta).toPrecision(15))))
+    const adjust = (delta: number) => { const updated = next(delta); if (Number.isFinite(updated) && updated !== value.value) value.value = updated }
+    return HStack(
+      viewElement("output", { "aria-live": "polite", "aria-atomic": true }, [format(value.value)]),
+      viewElement("button", { type: "button", "aria-label": `Increase ${label}`, disabled: next(normalizedStep) === value.value, onClick() { adjust(normalizedStep) } }, ["+"]),
+      viewElement("button", { type: "button", "aria-label": `Decrease ${label}`, disabled: next(-normalizedStep) === value.value, onClick() { adjust(-normalizedStep) } }, ["−"]),
+    ).withProps({ "data-mun": "Stepper", role: "group", "aria-label": label })
   },
 ) as TypedViewConstructor<StepperProps, StepperCall>
 

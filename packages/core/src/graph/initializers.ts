@@ -259,7 +259,7 @@ function semanticInitializerSymbol(initializer: InitializerMatch, index: number)
 function semanticRuntimeArgument(value: unknown): SemanticArgument {
   if (isBinding(value)) {
     const reference = referenceValue(value)
-    return { value, kind: "binding", type: "binding", underlyingType: typeof reference }
+    return { value, kind: "binding", type: "binding", underlyingType: arrayCheck(reference) === true ? "array" : typeof reference }
   }
   if (isStateRef(value)) {
     const reference = referenceValue(value)

@@ -1,0 +1,31 @@
+import { NavigationStack, NavigationLink, Stepper, TextArea } from '@mun-ui/core'
+
+struct ControlDetails: View {
+  var body: some View {
+    VStack {
+      Text('Details')
+      NavigationLink(destination: 'second', label: 'Next destination')
+    }
+  }
+}
+
+struct ControlsApp: View {
+  @State var path = []
+  @State var text = 'Retained text'
+  @State var count = 2
+  var body: some View {
+    VStack {
+      Text(path.join('/')).accessibilityIdentifier('navigation-path')
+      NavigationStack(path: $path, destinations: {
+        details: () => ControlDetails(),
+        second: () => Text('Second destination')
+      }) {
+        TextArea(value: $text)
+        NavigationLink(destination: 'details', label: 'Open details')
+        Stepper(value: $count, options: { step: 2, min: 1, max: 3 })
+      }
+    }
+  }
+}
+
+export default ControlsApp()

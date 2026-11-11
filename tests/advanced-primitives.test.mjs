@@ -20,13 +20,14 @@ test("remaining built-in elements and controls use the new graph adapter", () =>
   assert.match(html, /data-mun="Stepper"/)
   assert.match(renderToStaticMarkup(render(Grid({ columns: 2 }, () => [Text("A"), Text("B")]))), /A.*B/)
   assert.match(renderToStaticMarkup(render(Box(() => Text("Builder")))), /Builder/)
-  assert.match(renderToStaticMarkup(render(ProgressView(5, { max: 10 }))), /max="10" value="5"/)
+  assert.match(renderToStaticMarkup(render(ProgressView(5, { max: 10 }))), /<progress\b(?=[^>]*\bmax="10")(?=[^>]*\bvalue="5")[^>]*>/)
 })
 
 test("ProgressView and Stepper normalize non-finite numeric inputs", () => {
   const progress = renderToStaticMarkup(render(ProgressView(Number.NaN, { max: Number.POSITIVE_INFINITY })))
   assert.doesNotMatch(progress, /NaN|Infinity/)
-  assert.match(progress, /<progress max="1"><\/progress>/)
+  assert.match(progress, /<progress\b[^>]*\bmax="1"[^>]*><\/progress>/)
+  assert.doesNotMatch(progress, /<progress\b[^>]*\bvalue=/)
 
   const count = State(2)
   const stepper = render(Stepper(Binding(count), Number.NaN))
@@ -49,7 +50,7 @@ test("ProgressView options cannot override its positional value or execute unkno
   const graph = ProgressView(0.5, options)
   options.max = 10
   const html = renderToStaticMarkup(render(graph))
-  assert.match(html, /<progress max="1" value="0.5"><\/progress>/)
+  assert.match(html, /<progress\b(?=[^>]*\bmax="1")(?=[^>]*\bvalue="0.5")[^>]*><\/progress>/)
   assert.equal(getterCalls, 0)
 
   const accessorOptions = {}
