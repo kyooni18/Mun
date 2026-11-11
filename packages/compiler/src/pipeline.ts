@@ -1002,6 +1002,7 @@ function lowerStructDefinition(
   declaration: ReturnType<typeof parseMunStructs>[number],
   registry: InitializerSymbolRegistry = canonicalInitializerSymbols,
   stateProof?: StructStateProofContext,
+  swiftMembers = false,
 ): string {
   const fields: StructField[] = declaration.fields.map(field => ({
     name: field.name,
@@ -1025,14 +1026,17 @@ function lowerStructDefinition(
   const methodNames = new Set((declaration.methods ?? []).map(method => method.name))
   // Swift-only member syntax becomes ordinary call syntax before builder lowering.
   const prepare = (source: string): string => lowerLabeledCalls(lowerLifecycleModifiers(lowerSwiftInterpolation(source)), methodNames)
-  const loweredBody = lowerCollectionMembers(lowerBoolToggle(lowerStructStateAccess(lowerRange(lowerNamedMunCalls(prepare(bodySource), registry), registry), storageNames)))
+  // Only user-authored expressions: generated metadata such as
+  // `dependencies: props => [props.count]` must keep its property reads.
+  const members = (source: string): string => swiftMembers ? lowerCollectionMembers(source) : source
+  const loweredBody = members(lowerBoolToggle(lowerStructStateAccess(lowerRange(lowerNamedMunCalls(prepare(bodySource), registry), registry), storageNames)))
   const environment = (declaration.environment ?? []).map(value => ` const ${value.name} = environmentValue(${lowerSwiftKeyPaths(value.key)});`).join("")
   // Methods are function declarations, so computed properties and each other may call them in any order.
   const methods = (declaration.methods ?? []).map(method => {
     const lowered = lowerStructStateAccess(`${method.asynchronous ? "async " : ""}function ${method.name}(${lowerParameters(method.parametersSource)})${method.returnType ? `: ${method.asynchronous ? `Promise<${method.returnType}>` : method.returnType}` : ""} {${lowerRange(prepare(method.bodySource), registry)}}`, storageNames)
-    return ` ${lowerCollectionMembers(lowerBoolToggle(lowered))}`
+    return ` ${members(lowerBoolToggle(lowered))}`
   }).join("")
-  const computed = environment + methods + lowerComputedProperties(declaration.computed ?? [], storageNames, registry, prepare)
+  const computed = environment + methods + lowerComputedProperties(declaration.computed ?? [], storageNames, registry, prepare, members)
   const bodyExpression = stateFields.length > 0 && stateProof ? parsedCompilerExpression(loweredBody) : undefined
   const dependenciesComplete = bodyExpression && stateProof && computed === ""
     ? hasCompleteStaticStateDependencies(bodyExpression, stateNames, stateNames, stateProof.values, stateProof.namespaces)
@@ -1059,6 +1063,7 @@ function lowerComputedProperties(
   storageNames: ReadonlySet<string>,
   registry: InitializerSymbolRegistry,
   prepare: (source: string) => string,
+  members: (source: string) => string = source => source,
 ): string {
   if (properties.length === 0) return ""
   const lowered = new Map(properties.map(property => {
@@ -1067,7 +1072,7 @@ function lowerComputedProperties(
     const value = statements
       ? `(() => {${lowerRange(source, registry)}})()`
       : `(${lowerRange(lowerNamedMunCalls(source, registry), registry)})`
-    return [property.name, lowerCollectionMembers(lowerBoolToggle(lowerStructStateAccess(value, storageNames)))] as const
+    return [property.name, members(lowerBoolToggle(lowerStructStateAccess(value, storageNames)))] as const
   }))
   const ordered: string[] = []
   const visiting = new Set<string>()
@@ -1089,17 +1094,19 @@ function lowerStructs(
   source: string,
   registry: InitializerSymbolRegistry = canonicalInitializerSymbols,
   stateProof?: StructStateProofContext,
+  /** Canonical `.mun`: Swift collection members (`items.count`) in user code. */
+  swiftMembers = false,
 ): string {
   const declarations = parseMunStructs(source)
   if (declarations.length === 0) return source
   const proof = stateProof ?? importedMunValueBindings(validationSourceFile(source))
   let output = source
   for (const declaration of [...declarations].sort((left, right) => right.range.start - left.range.start)) {
-    const definition = lowerStructDefinition(declaration, registry, proof)
+    const definition = lowerStructDefinition(declaration, registry, proof, swiftMembers)
     const nested = declaration.nested ?? []
     const replacement = nested.length === 0
       ? `const ${declaration.name} = ${definition}`
-      : `const ${declaration.name} = (() => { ${nested.map(item => `const ${item.name} = ${lowerStructDefinition(item, registry, proof)}`).join("; ")}; return Object.assign(${definition}, { ${nested.map(item => item.name).join(", ")} }); })()`
+      : `const ${declaration.name} = (() => { ${nested.map(item => `const ${item.name} = ${lowerStructDefinition(item, registry, proof, swiftMembers)}`).join("; ")}; return Object.assign(${definition}, { ${nested.map(item => item.name).join(", ")} }); })()`
     output = output.slice(0, declaration.range.start) + replacement + output.slice(declaration.range.end)
   }
   return output
@@ -1699,7 +1706,7 @@ function ensureImports(source: string, includeViewBuiltins = false): string {
     : []
   const required = [...new Set([...callableRequired, ...valueRequired, ...viewRequired])]
   let result = source
-  const internalRequired = ["compiledCollectionContent", "mapStateArrayData", "collectionCount", "collectionIsEmpty"].filter(name => new RegExp(`\\b${name}\\s*\\(`).test(source))
+  const internalRequired = ["compiledCollectionContent", "mapStateArrayData"].filter(name => new RegExp(`\\b${name}\\s*\\(`).test(source))
   if (required.length === 0 && internalRequired.length === 0) return result
   const imports = [...result.matchAll(/import\s*\{([^}]*)\}\s*from\s*(["'])(@mun-ui\/core\/compat|@mun-ui\/react)\2[\t ]*;?/g)]
   // Respect local named bindings from every entrypoint, including @mun-ui/core
@@ -2031,7 +2038,7 @@ export function transformMunSource(source: string, fileName = "mun-source.ts", o
   const structStateProof = declarations.length > 0 && validationSyntax
     ? importedMunValueBindings(validationSyntax)
     : undefined
-  const withStructs = lowerStructs(withModifierArguments, registry, structStateProof)
+  const withStructs = lowerStructs(withModifierArguments, registry, structStateProof, /\.mun$/i.test(fileName))
   const withNamedArguments = lowerNamedMunCalls(withStructs, registry)
   const withBuilderSyntax = lowerRange(withNamedArguments, registry)
   // State ownership is resolved only after Mun-only syntax has become valid

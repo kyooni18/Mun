@@ -95,7 +95,6 @@ async function importCompiled(source) {
   }).outputText
     .replaceAll('from "@mun-ui/core/compat"', `from "${coreUrl}"`)
     .replaceAll('from "@mun-ui/core"', `from "${coreUrl}"`)
-    .replaceAll('from "@mun-ui/core/internal/runtime"', `from "${new URL("internal-runtime.js", coreUrl).href}"`)
   return import(`data:text/javascript,${encodeURIComponent(code)}`)
 }
 

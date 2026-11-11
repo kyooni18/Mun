@@ -173,10 +173,11 @@ function isCollectionMemberRead(node: ts.Node): node is ts.PropertyAccessExpress
  * helpers, which keep a record's own `count` field. Writes and calls
  * (`model.count += 1`, `x.count()`) and `this.count` are left alone.
  */
-export function lowerCollectionMembers(source: string): string {
+export function lowerCollectionMembers(source: string, kind: "expression" | "module" = "expression"): string {
   if (!/\.(?:count|isEmpty)\b/.test(source)) return source
-  const prefix = "const __munBody = ("
-  let text = `${prefix}${source})`
+  const prefix = kind === "module" ? "" : "const __munBody = ("
+  const suffix = kind === "module" ? "" : ")"
+  let text = `${prefix}${source}${suffix}`
   // Innermost reads first, so a receiver that itself reads `.count` is
   // rewritten before the read that contains it.
   for (let pass = 0; pass < 8; pass += 1) {
@@ -196,5 +197,5 @@ export function lowerCollectionMembers(source: string): string {
       text = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
     }
   }
-  return text.slice(prefix.length, -1)
+  return text.slice(prefix.length, text.length - suffix.length)
 }
