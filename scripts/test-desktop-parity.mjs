@@ -88,11 +88,7 @@ try {
   console.log('Preparing isolated desktop parity app…')
   await run(process.execPath, [cli, 'init', '--target', 'desktop', '--local', '--no-install'])
   symlinkSync(resolve(example, 'node_modules'), resolve(temp, 'node_modules'), 'dir')
-  for (const [source, target] of [
-    ['App.mun', 'App.mun'],
-    ['main.ts', 'main.ts'],
-  ])
-    cpSync(resolve(root, 'tests/fixtures/desktop-parity', source), resolve(temp, 'src', target))
+  cpSync(resolve(root, 'tests/fixtures/desktop-parity'), resolve(temp, 'src'), { recursive: true })
   cpSync(resolve(root, 'tests/fixtures/desktop/main.rs'), resolve(temp, 'src-tauri/src/main.rs'))
   cpSync(resolve(example, 'src-tauri/Cargo.lock'), resolve(temp, 'src-tauri/Cargo.lock'))
   const cargo = resolve(temp, 'src-tauri/Cargo.toml')

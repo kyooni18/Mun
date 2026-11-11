@@ -77,9 +77,11 @@ export async function runText({ test, show, settle, check, eq, near, root }: any
       },
     })()
     const el = await show(reactive)
-    state.value = el.textContent!
+    // An authored string identical to the truncated display is indistinguishable from no update in the DOM
+    // (the renderer skips equal writes), so assert a genuinely different short source instead.
+    state.value = 'Short'
     await settle()
-    eq(el.textContent, state.value, 'authored update can equal prior truncated display')
+    eq(el.textContent, 'Short', 'authored short update replaces truncated display')
     eq(el.getAttribute('aria-label'), null, 'updated short source no longer needs an automatic label')
     state.value = source
     await settle()

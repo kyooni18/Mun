@@ -4,6 +4,22 @@ import { cssPropertyName, isEventPropName, htmlAttributeName, isBooleanHtmlAttri
 import { animateDomAttribute, animateDomStyles, cancelDomAnimations, cancelDomAttributeAnimation, cancelDomStyleAnimation, type DomStyleMotionChange } from "./motion.js"
 import { syncFocusScope } from "./focus.js"
 import { syncContinuousCorners } from "./continuous-corners.js"
+import { syncControlStyles } from "./control-styles.js"
+import { syncTextLayout } from "./text-layout.js"
+import { syncVisualEffects } from "./visual-effects.js"
+import { syncBuiltinControls } from "./controls.js"
+import { syncSymbolRenderingMode } from "./symbols.js"
+import { syncAccessibilityElement } from "./accessibility.js"
+
+function syncBrowserFeatures(element: Element, props: Record<string, unknown> | undefined): void {
+  syncContinuousCorners(element, props?.style)
+  syncControlStyles(element)
+  syncTextLayout(element, props?.style)
+  syncVisualEffects(element, props)
+  syncBuiltinControls(element)
+  syncSymbolRenderingMode(element)
+  syncAccessibilityElement(element, props)
+}
 
 const XLINK_NS = "http://www.w3.org/1999/xlink"
 const XML_NS = "http://www.w3.org/XML/1998/namespace"
@@ -416,7 +432,7 @@ export function applyDomProps(element: Element, props: Record<string, unknown> |
     && Object.prototype.hasOwnProperty.call(props, "data-mun-focus-scope")) {
     syncFocusScope(element, props["data-mun-focus-scope"])
   }
-  if (!context.stagingProps && !context.hydrating) syncContinuousCorners(element, props?.style)
+  if (!context.stagingProps && !context.hydrating) syncBrowserFeatures(element, context.domProps.get(element))
 }
 
 export function commitStagedDomProps(element: Element, context: DomRenderContext): void {
@@ -433,7 +449,7 @@ export function commitStagedDomProps(element: Element, context: DomRenderContext
     if (Object.prototype.hasOwnProperty.call(props, "data-mun-focus-scope")) {
       syncFocusScope(element, props["data-mun-focus-scope"])
     }
-    syncContinuousCorners(element, props.style)
+    syncBrowserFeatures(element, props)
   } finally {
     context.stagingProps = stagingProps
     context.stagingEvents = stagingEvents
@@ -638,5 +654,5 @@ export function patchDomProps(
     trackDomRef(element, renderable, context)
   }
   syncFocusScope(element, renderable?.["data-mun-focus-scope"])
-  syncContinuousCorners(element, renderable?.style)
+  syncBrowserFeatures(element, renderable)
 }

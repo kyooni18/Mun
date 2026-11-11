@@ -4,6 +4,11 @@ import * as C from '@mun-ui/core'
 import * as W from '@mun-ui/core/web-primitives'
 import { mount, renderToHTML } from '@mun-ui/web'
 import App from './App.mun'
+import { runText } from './text.ts'
+import { runStyles } from './styles.ts'
+import { runEffects } from './effects.ts'
+import { runControlsParity } from './controls.ts'
+import { runAccessibility } from './accessibility.ts'
 const root = document.getElementById('root')!
 root.style.cssText = 'width:800px; min-height:400px; font:16px/20px sans-serif; position:relative'
 document.body.style.margin = '0'
@@ -99,7 +104,7 @@ const cssCases: [string, any[], string, string][] = [
   ['aspectRatio', [2], 'aspect-ratio', '2 / 1'],
   ['scaledToFit', [], 'object-fit', 'contain'],
   ['scaledToFill', [], 'object-fit', 'cover'],
-  ['layoutPriority', [1], 'flex-shrink', '0'],
+  ['layoutPriority', [1], 'flex-shrink', '0.5'],
   ['zIndex', [4], 'z-index', '4'],
   ['gridCellColumns', [2], 'grid-column-start', 'span 2'],
   ['gridCellAnchor', ['center'], 'place-self', 'center'],
@@ -1023,6 +1028,11 @@ async function run() {
       return 'forward + reverse intermediate and final'
     },
   )
+  await runText({ test, show, settle, check, eq, near, root })
+  await runStyles({ test, show, settle, check, eq, near, root })
+  await runEffects({ test, show, settle, check, eq, near, root, reactive, binding })
+  await runControlsParity({ test, show, settle, check, eq, root, reactive, binding })
+  await runAccessibility({ test, show, settle, check, eq })
   await test('runtime.errors', [], 'No uncaught errors, rejections or CSP violations', () => {
     eq(errors, [])
     return []

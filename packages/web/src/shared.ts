@@ -2,6 +2,10 @@ import type { LazyMeasurementIndex } from "./lazy-index.js"
 import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "@mun-ui/core/corners"
 import { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
+import { controlStyleProps } from "./control-styles.js"
+import { textLayoutStyle } from "./text-layout.js"
+import { symbolRenderingProps } from "./symbols.js"
+import { colorMultiplyStyle } from "./visual-effects.js"
 
 function alignmentCSSPosition(value: unknown, fallback = "center"): string {
   switch (value) {
@@ -183,13 +187,18 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
       style = lines ? { display: "-webkit-box", "-webkit-box-orient": "vertical", "-webkit-line-clamp": String(lines), overflow: "hidden", "min-height": modifier.arguments[1] ? `${lines}lh` : "min-content" } : { "-webkit-line-clamp": "unset" }
       break
     }
-    case "minimumScaleFactor": style = { "--mun-minimum-scale-factor": String(Math.max(0, Math.min(1, finite(value, 1)))) }; break
+    case "minimumScaleFactor": style = textLayoutStyle(modifier.name, value); break
     case "multilineTextAlignment": style = { "text-align": value === "leading" ? "start" : value === "trailing" ? "end" : "center" }; break
-    case "truncationMode": style = { "text-overflow": "ellipsis", overflow: "hidden", "white-space": "nowrap", ...(value === "head" ? { direction: "rtl" } : {}) }; break
+    case "truncationMode": style = textLayoutStyle(modifier.name, value); break
     case "textCase": style = { "text-transform": value === "uppercase" ? "uppercase" : value === "lowercase" ? "lowercase" : "none" }; break
-    case "allowsTightening": style = { "--mun-allows-tightening": value === false ? "0" : "1" }; break
+    case "allowsTightening": style = textLayoutStyle(modifier.name, value); break
     case "foreground":
-    case "foregroundStyle": style = { color: String(value), ...(modifier.arguments[1] !== undefined ? { "--mun-secondary-foreground": String(modifier.arguments[1]) } : {}), ...(modifier.arguments[2] !== undefined ? { "--mun-tertiary-foreground": String(modifier.arguments[2]) } : {}) }; break
+    case "foregroundStyle": {
+      const foreground = String(value)
+      const gradient = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/.test(foreground)
+      style = { ...(gradient ? { "background-image": foreground, "background-clip": "text", "-webkit-background-clip": "text", color: "transparent" } : { color: foreground }), ...(modifier.arguments[1] !== undefined ? { "--mun-secondary-foreground": String(modifier.arguments[1]) } : {}), ...(modifier.arguments[2] !== undefined ? { "--mun-tertiary-foreground": String(modifier.arguments[2]) } : {}) }
+      break
+    }
     case "background": style = typeof value === "string" ? { background: value, "background-position": alignmentCSSPosition(modifier.arguments[1]) } : {}; break
     case "opacity": {
       const opacity = typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1
@@ -247,7 +256,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "scaledToFit": style = { "object-fit": "contain", "max-width": "100%", "max-height": "100%" }; break
     case "scaledToFill": style = { "object-fit": "cover", width: "100%", height: "100%" }; break
     case "fixedSize": style = { ...(value !== false ? { width: "max-content" } : {}), ...(modifier.arguments[1] !== false ? { height: "max-content" } : {}) }; break
-    case "layoutPriority": style = { "flex-shrink": finite(value, 0) > 0 ? "0" : "1", "--mun-layout-priority": String(finite(value, 0)) }; break
+    case "layoutPriority": style = { "flex-shrink": String(2 ** -Math.max(-20, Math.min(20, finite(value, 0)))), "--mun-layout-priority": String(finite(value, 0)) }; break
     case "position": {
       const resolved = point(value, modifier.arguments[1])
       style = { position: "absolute", left: `${resolved.x}px`, top: `${resolved.y}px`, transform: "translate(-50%, -50%)" }
@@ -269,7 +278,9 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "rotation3DEffect": {
       const axis = modifier.arguments[1] && typeof modifier.arguments[1] === "object" ? modifier.arguments[1] as { x?: unknown; y?: unknown; z?: unknown } : {}
       const perspective = finite(modifier.arguments[4], 1)
-      style = { transform: `${perspective > 0 ? `perspective(${Math.max(1, 1000 / perspective)}px) ` : ""}rotate3d(${finite(axis.x, 0)}, ${finite(axis.y, 0)}, ${finite(axis.z, 1)}, ${finite(value, 0)}deg)`, "transform-origin": alignmentCSSPosition(modifier.arguments[2]) }
+      const anchor = alignmentCSSPosition(modifier.arguments[2], "center center")
+      const depth = finite(modifier.arguments[3], 0)
+      style = { transform: `${perspective > 0 ? `perspective(${Math.max(1, 1000 / perspective)}px) ` : ""}rotate3d(${finite(axis.x, 0)}, ${finite(axis.y, 0)}, ${finite(axis.z, 1)}, ${finite(value, 0)}deg)`, "transform-origin": depth ? `${anchor === "center" ? "center center" : anchor} ${depth}px` : anchor }
       break
     }
     case "mask": {
@@ -294,14 +305,14 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "grayscale": style = { filter: `grayscale(${Math.max(0, Math.min(1, finite(value, 0)))})` }; break
     case "hueRotation": style = { filter: `hue-rotate(${finite(value, 0)}deg)` }; break
     case "colorInvert": style = { filter: "invert(1)" }; break
-    case "colorMultiply": style = { "--mun-color-multiply": String(value) }; break
+    case "colorMultiply": style = colorMultiplyStyle(value); break
     case "blendMode": style = { "mix-blend-mode": blendMode(value) }; break
     case "compositingGroup": style = { isolation: "isolate" }; break
     case "drawingGroup": style = { isolation: "isolate", contain: "paint", ...(value === true ? { background: "Canvas" } : {}) }; break
-    case "luminanceToAlpha": style = { filter: "grayscale(1)", "--mun-luminance-to-alpha": "1" }; break
+    case "luminanceToAlpha": style = { filter: "var(--mun-luminance-filter, brightness(1))", "--mun-luminance-to-alpha": "1" }; break
     case "tint": style = value == null ? { "accent-color": "auto", "--mun-tint": "initial" } : { "accent-color": String(value), "--mun-tint": String(value) }; break
     case "backgroundStyle": style = { "--mun-background-style": String(value), background: String(value) }; break
-    case "dynamicTypeSize": style = { "--mun-dynamic-type-size": String(value), "font-size": `var(--mun-dynamic-type-${String(value)}, inherit)` }; break
+    case "dynamicTypeSize": style = textLayoutStyle(modifier.name, value); break
     case "hidden": style = { visibility: "hidden" }; break
     case "allowsHitTesting": style = value === false ? { "pointer-events": "none" } : { "pointer-events": "auto" }; break
     case "preferredColorScheme": style = value === "light" || value === "dark" ? { "color-scheme": String(value) } : { "color-scheme": "normal" }; break
@@ -316,7 +327,12 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "progressViewStyle": style = { "--mun-progress-view-style": String(value) }; break
     case "scrollDisabled": style = value === true ? { overflow: "hidden" } : {}; break
     case "scrollIndicators": style = value === "hidden" ? { "scrollbar-width": "none", "--mun-scroll-indicators": "hidden" } : { "--mun-scroll-indicators": String(value) }; break
-    case "scrollBounceBehavior": style = { "overscroll-behavior": value === "basedOnSize" ? "auto" : value === "always" ? "auto" : "none" }; break
+    case "scrollBounceBehavior": {
+      const axes = modifier.arguments[1] ?? "all"
+      const behavior = value === "basedOnSize" || value === "always" ? "auto" : "none"
+      style = { ...(axes === "all" || axes === "horizontal" ? { "overscroll-behavior-x": `var(--mun-scroll-bounce-x, ${behavior})` } : {}), ...(axes === "all" || axes === "vertical" ? { "overscroll-behavior-y": `var(--mun-scroll-bounce-y, ${behavior})` } : {}) }
+      break
+    }
     case "scrollClipDisabled": style = value === false ? {} : { overflow: "visible" }; break
     case "scrollDismissesKeyboard": style = { "--mun-scroll-dismisses-keyboard": String(value) }; break
     case "listRowInsets": style = Object.fromEntries(Object.entries(paddingStyle(value, modifier.arguments[1])).map(([key, item]) => [cssPropertyName(key), item])); break
@@ -356,6 +372,13 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
 export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
   const [value] = modifier.arguments
   switch (modifier.name) {
+    case "symbolRenderingMode": return symbolRenderingProps(value)
+    case "controlSize": case "buttonStyle": case "toggleStyle": case "pickerStyle":
+    case "textFieldStyle": case "textEditorStyle": case "listStyle": case "labelStyle": case "progressViewStyle":
+      return controlStyleProps(modifier.name, value)
+    case "scaleEffect": case "rotationEffect": case "offset": case "transformEffect": case "projectionEffect": case "rotation3DEffect":
+      return { "data-mun-transformable": true }
+    case "scrollBounceBehavior": return { "data-mun-scroll-bounce": String(value), "data-mun-scroll-bounce-axes": String(modifier.arguments[1] ?? "all") }
     case "className": return { class: classNameOf(value) }
     case "elementRef": return { ref: value }
     case "withProps": {
@@ -429,7 +452,11 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
         },
       }
     }
-    case "scrollDismissesKeyboard": return value === "never" ? {} : { onScroll(event: { currentTarget?: { ownerDocument?: Document } }) { const active = event?.currentTarget?.ownerDocument?.activeElement as HTMLElement | null | undefined; active?.blur?.() } }
+    case "scrollDismissesKeyboard": return value === "never" ? {} : { onScroll(event: { currentTarget?: Element }) {
+      const target = event?.currentTarget
+      const active = target?.ownerDocument.activeElement as HTMLElement | null | undefined
+      if (active && target?.contains(active) && (active.matches("input,textarea") || active.isContentEditable)) active.blur()
+    } }
     case "accessibilityLabel": return { "aria-label": String(value) }
     case "accessibilityHint": return { "aria-description": String(value) }
     case "accessibilityValue": return { "aria-valuetext": String(value) }

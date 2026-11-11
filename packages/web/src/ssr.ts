@@ -220,7 +220,8 @@ const htmlRenderer: MunRenderer<string> = {
     const withAttributes = content.replace(/^(<[^ >]+)([^>]*)(>)/, (_match, start: string, attributes: string, end: string) => {
       let nextAttributes = attributes
       const styleMatch = /\sstyle="([^"]*)"/.exec(attributes)
-      const extraStyles = [extraStyle, propStyle].filter(Boolean).join(";")
+      const transformable = extraProps["data-mun-transformable"] && /^(span|a|b|i|em|strong|small|label)$/.test(rootTag ?? "") && !/(?:^|;)\s*display\s*:/.test(styleMatch?.[1] ?? "")
+      const extraStyles = [transformable ? "display:inline-block" : "", extraStyle, propStyle].filter(Boolean).join(";")
       if (styleMatch && extraStyles) {
         const merged = mergeSerializedStyles(deserializeEscapedText(styleMatch[1]), extraStyles)
         nextAttributes = nextAttributes.replace(styleMatch[0], ` style="${escapeAttribute(merged)}"`)

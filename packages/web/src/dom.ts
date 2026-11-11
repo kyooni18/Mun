@@ -41,6 +41,10 @@ import { renderToHTML } from "./ssr.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
 import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
 import { disposeContinuousCorners } from "./continuous-corners.js"
+import { disposeTextLayout } from "./text-layout.js"
+import { disposeVisualEffects } from "./visual-effects.js"
+import { disposeBuiltinControls } from "./controls.js"
+import { disposeAccessibilityElement } from "./accessibility.js"
 import { animateDomLayout, cancelDomAnimations, type DomLayoutBox } from "./motion.js"
 import { recordMunBoundaryDisposed, recordMunBoundaryRender, recordMunRuntimeEvent, munDevtoolsEnabled } from "./devtools.js"
 import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, nativeElementProps, normalizedRawTextValue, layerStyles, propsOf, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
@@ -1615,6 +1619,10 @@ function releaseDomSubtree(node: Node, context: DomRenderContext, retained?: Rea
     cancelWebContentTransition(element)
     cancelDomAnimations(element)
     disposeContinuousCorners(element)
+    disposeTextLayout(element)
+    disposeVisualEffects(element)
+    disposeBuiltinControls(element)
+    disposeAccessibilityElement(element)
     disposeFocusScope(element)
     if (context.eventTargetCount > 0) clearDomEvents(element, context)
     for (const child of domContentContainer(element).childNodes) releaseDomSubtree(child, context, retained)
