@@ -506,9 +506,7 @@ function renderVueElement(type: unknown, props: Record<string, unknown> | null, 
     let needsNormalization = false
     for (const key of Object.keys(props ?? {})) {
       const value = props![key]
-      if (key === "style" || key === "class" || (typeof value === "function" && /^on[a-z]/.test(key))
-        || (key === "style" && value && typeof value === "object"
-          && (value as Record<string, unknown>)["--mun-corner-style"] === "continuous")) {
+      if (key === "style" || key === "class" || (typeof value === "function" && /^on[a-z]/.test(key))) {
         needsNormalization = true
         break
       }
