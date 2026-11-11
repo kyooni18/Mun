@@ -18,7 +18,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { chromium } from '@playwright/test'
-import { limitations } from '../tests/fixtures/desktop-parity/limitations.mjs'
+import { limitations, unsupported } from '../tests/fixtures/desktop-parity/limitations.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const example = resolve(root, 'examples/desktop')
 const cli = resolve(root, 'bin/mun.mjs')
@@ -50,16 +50,18 @@ async function run(command, args, { runEnv = env, timeout = 300000 } = {}) {
     })
     let output = '',
       expired = false
-    const kill = () => {
+    let killTimer
+    const kill = (signal = 'SIGTERM') => {
       try {
-        process.kill(-child.pid, 'SIGTERM')
+        process.kill(-child.pid, signal)
       } catch {}
     }
-    const stop = () => kill()
-    const timer = setTimeout(() => {
+    const stop = () => {
       expired = true
       kill()
-    }, timeout)
+      killTimer ??= setTimeout(() => kill('SIGKILL'), 2000)
+    }
+    const timer = setTimeout(stop, timeout)
     process.once('SIGINT', stop)
     process.once('SIGTERM', stop)
     const consume = (data) => {
@@ -71,6 +73,7 @@ async function run(command, args, { runEnv = env, timeout = 300000 } = {}) {
     child.once('error', reject)
     child.once('close', (code) => {
       clearTimeout(timer)
+      clearTimeout(killTimer)
       process.removeListener('SIGINT', stop)
       process.removeListener('SIGTERM', stop)
       kill()
@@ -182,11 +185,13 @@ try {
         api,
         status: tests.some((t) => t.parity === 'FAIL')
           ? 'FAIL'
-          : limitations[api]
-            ? 'LIMITED'
-            : tests.length
-              ? 'PASS (scoped)'
-              : 'NOT RUN',
+          : unsupported.has(api)
+            ? 'UNSUPPORTED'
+            : limitations[api]
+              ? 'LIMITED'
+              : tests.length
+                ? 'PASS (scoped)'
+                : 'NOT RUN',
         tests: tests.map((t) => t.id),
         limitation:
           limitations[api] ??

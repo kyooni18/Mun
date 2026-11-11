@@ -53,3 +53,10 @@ change the default scaffold. The historical design is preserved in
 
 Resident Compute Islands and native execution experiments are optional and do
 not define the core SwiftUI-like frontend API.
+
+## Web and desktop validation boundary
+
+The shared renderer is verified through identical production assets in Chromium
+and actual Tauri WKWebView. The [contract matrix](WEB_DESKTOP_PARITY.md) distinguishes
+scoped passes, partial implementations, unsupported effects and untested APIs.
+It is independent of the experimental native-IR support catalog.

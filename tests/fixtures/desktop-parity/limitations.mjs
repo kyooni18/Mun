@@ -40,4 +40,38 @@ export const limitations = {
   'View:NavigationStack': 'Renders a main container, no navigation path/back stack.',
   'View:NavigationLink': 'Renders an anchor; no native navigation stack destination semantics.',
   'View:Stepper': 'Increment-only control; decrement/range/format APIs are not implemented.',
+  'View:Menu': 'Browser details disclosure; no roving arrow-key menu navigation or native OS menu.',
+  'View:RadioGroup':
+    'Reactive radio selection works; shared native group name/arrow-key navigation are not implemented.',
+  ...Object.fromEntries(
+    ['scaleEffect', 'rotationEffect', 'offset', 'transformEffect', 'projectionEffect'].map(
+      (name) => [
+        `modifier:${name}`,
+        'Transforms require a transformable CSS box. Framed/block/inline-block content is covered; bare inline Text is not transformed.',
+      ],
+    ),
+  ),
 }
+
+// These named effects have no built-in implementation, even if their metadata
+// can be consumed by application CSS. Do not count setting a variable as PASS.
+export const unsupported = new Set(
+  [
+    'minimumScaleFactor',
+    'allowsTightening',
+    'colorMultiply',
+    'luminanceToAlpha',
+    'controlSize',
+    'buttonStyle',
+    'toggleStyle',
+    'pickerStyle',
+    'textFieldStyle',
+    'textEditorStyle',
+    'listStyle',
+    'labelStyle',
+    'progressViewStyle',
+    'symbolRenderingMode',
+    'symbolVariant',
+    'accessibilitySortPriority',
+  ].map((name) => `modifier:${name}`),
+)

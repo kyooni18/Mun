@@ -1,5 +1,9 @@
 # Desktop implementation and validation — 2026-11-11
 
+Follow-up: [web/WKWebView parity work](WEB_DESKTOP_PARITY.md) fixed shared
+compiler/rendering issues and restored the full `pnpm test` gate to green. The
+original checkpoint below is retained as history, including its baseline failures.
+
 Scope: Mün's framework, CLI and optional native-services package. The small
 `examples/desktop` application is a framework integration fixture. No Andesite
 or AndesiteApp repository was modified.
@@ -53,7 +57,8 @@ The 10 baseline package failures concern six compiler specialization assertions,
 two renderer-conformance HTML assertions and two Vue HTML assertions. They were
 present before the desktop implementation and remain outside this change.
 The release smoke also assumes unstyled Text HTML while Text now emits layout
-styles. The full repository gate is therefore **not green**.
+styles. The full repository gate was therefore **not green at this checkpoint**. The
+follow-up above resolves these expectations and the missing typed-style import.
 
 An initial parallel browser check raced the build's cleanup and reported a
 missing `@mun-ui/execution` entry. It was rerun after the build finished and all

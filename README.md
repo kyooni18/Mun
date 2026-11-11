@@ -109,6 +109,7 @@ also optional research infrastructure, not the core authoring model.
 - [Rendering reliability, URL safety and release gates](docs/rendering-reliability.md)
 - [API](docs/API.md)
 - [Built-ins and opt-in features](docs/BUILTINS_AND_OPT_IN.md)
+- [Web/WKWebView parity and limitations](docs/WEB_DESKTOP_PARITY.md)
 - [SwiftUI parity](docs/SWIFTUI_PARITY.md)
 - [Local development](docs/LOCAL_DEVELOPMENT.md)
 - [Migration](docs/MIGRATION.md)

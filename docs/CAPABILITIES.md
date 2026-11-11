@@ -31,3 +31,11 @@ Reproduce the first slice with `pnpm demo:language-web` and
 client bundle; the example SSR server is a development host, not a production
 server adapter. Chromium is the real-browser acceptance target for this milestone;
 Firefox, WebKit, IME, autofill and assistive-technology checks remain open.
+
+## WebView parity evidence
+
+[Web/desktop parity](WEB_DESKTOP_PARITY.md) records 109 passing contracts in real
+WKWebView and Chromium, with a complete inventory of 52 Views and 127 modifiers.
+This is representative coverage, not universal support: the matrix explicitly
+labels 16 unsupported behaviors, 20 partial implementations and 19 untested APIs.
+OS IME, clipboard, undo/redo and assistive-technology checks remain unverified.

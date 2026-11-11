@@ -14,6 +14,9 @@ transactions, View identity, animation and reconciliation stay in the existing
 web runtime. Rust supplies application lifecycle and explicitly authorized OS
 services. Ordinary state changes never travel over IPC.
 
+Sharing a renderer does not establish complete API or browser-engine parity.
+See the [real WKWebView contract matrix and limitations](WEB_DESKTOP_PARITY.md).
+
 Tauri 2 supplies WKWebView on macOS, WebView2 on Windows and WebKitGTK on Linux.
 Direct Wry could embed the same frontend, but would require Mün to maintain
 application bundling, asset serving, permission dispatch and lifecycle plumbing.
