@@ -291,7 +291,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "tracking": result = { style: { letterSpacing: `${finite(value, 0)}px` } }; break
     case "baselineOffset": result = { style: { position: "relative", top: `${-finite(value, 0)}px` } }; break
     case "lineSpacing": result = { style: { lineHeight: `calc(1em + ${finite(value, 0)}px)` } }; break
-    case "lineLimit": result = { style: typeof value === "number" && value > 0 ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: Math.floor(value), overflow: "hidden" } : {} }; break
+    case "lineLimit": result = { style: typeof value === "number" && value > 0 ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: Math.floor(value), overflow: "hidden", minHeight: "min-content" } : {} }; break
     case "minimumScaleFactor": result = { style: { "--mun-minimum-scale-factor": Math.max(0, Math.min(1, finite(value, 1))) } }; break
     case "multilineTextAlignment": result = { style: { textAlign: value === "leading" ? "start" : value === "trailing" ? "end" : "center" } }; break
     case "truncationMode": result = { style: { textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", direction: value === "head" ? "rtl" : undefined } }; break
@@ -430,7 +430,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "withProps": result = value && typeof value === "object" ? value as Record<string, unknown> : {}; break
     case "keyed": result = { key: value }; break
     case "elementRef": result = { ref: value }; break
-    case "frame": result = { style: frameStyle(value && typeof value === "object" ? value : {}) }; break
+    case "frame": result = { style: frameStyle(value && typeof value === "object" ? value : {}, modifier.arguments[1]) }; break
     case "animation": {
       // `.animation()` deliberately has no Animation argument: the renderer
       // selects the default policy and animates only values that actually

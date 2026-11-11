@@ -3655,7 +3655,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     if (modifier.name === "frame") {
       const wrapper = renderElement(
         "div",
-        { style: frameStyle(modifier.arguments[0] && typeof modifier.arguments[0] === "object" ? modifier.arguments[0] : {}) },
+        { style: frameStyle(modifier.arguments[0] && typeof modifier.arguments[0] === "object" ? modifier.arguments[0] : {}, modifier.arguments[1]) },
         [content],
       ) as Element
       recordMotionStyleProperties(wrapper, Object.keys(styleOf(modifier, false)), context)

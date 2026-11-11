@@ -124,7 +124,7 @@ struct FileBrowser: View {
           }
         }
       }
-      .frame(height: 240)
+      .frame(minHeight: 160, maxHeight: .infinity)
       .frame(maxWidth: .infinity)
       .padding(8)
       .background(Color("#101018"))
@@ -141,7 +141,7 @@ struct FileBrowser: View {
           .font(.system(size: 13, design: .monospaced))
           .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .frame(height: 120)
+      .frame(minHeight: 80, maxHeight: .infinity)
       .frame(maxWidth: .infinity)
       .padding(8)
       .background(Color("#0C0D12"))
@@ -172,7 +172,7 @@ struct FileBrowser: View {
       }
     }
     .padding(16)
-    .frame(width: 720)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(Color("#08090A"))
   }
 }

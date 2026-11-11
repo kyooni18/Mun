@@ -28,7 +28,15 @@ test("stacks hug content unless a child offers to fill proposed width", () => {
   assert.match(hug, /width:fit-content/)
   assert.match(fill, /width:100%/)
   assert.match(nested, /width:100%/)
-  assert.match(bounded, /width:100%;max-width:100%/)
+  // Flexible frames fill and may shrink below their content, like SwiftUI's.
+  assert.match(bounded, /width:100%;min-width:0px;max-width:100%/)
+})
+
+test("a stack holding a ScrollView takes the offered height; plain stacks hug it", () => {
+  const scrolling = renderToStaticMarkup(renderReact(VStack(Text("A"), ScrollView(() => [Text("B")]))))
+  const plain = renderToStaticMarkup(renderReact(VStack(Text("A"), Text("B"))))
+  assert.match(scrolling, /data-mun="VStack"[^>]*height:100%/)
+  assert.doesNotMatch(plain, /height:100%/)
 })
 
 test("stack stretch alignment fills the cross axis", () => {

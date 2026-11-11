@@ -56,7 +56,7 @@ export function layoutLength(value: unknown): string | undefined {
 }
 
 
-export function frameStyle(options: FrameOptions): Record<string, string | undefined> {
+export function frameStyle(options: FrameOptions, inherited?: unknown): Record<string, string | undefined> {
   const width = ownFrameValue(options, "width")
   const height = ownFrameValue(options, "height")
   const minWidth = ownFrameValue(options, "minWidth")
@@ -66,17 +66,22 @@ export function frameStyle(options: FrameOptions): Record<string, string | undef
   const idealHeight = ownFrameValue(options, "idealHeight")
   const maxHeight = ownFrameValue(options, "maxHeight")
   const alignment = ownFrameValue(options, "alignment")
+  // A frame unbounded on an axis is as flexible as its content (computed from
+  // the View descriptors when the modifier is applied).
+  const fillsWidth = maxWidth === "infinity" || (inherited as { width?: unknown } | undefined)?.width === true
+  const fillsHeight = maxHeight === "infinity" || (inherited as { height?: unknown } | undefined)?.height === true
   return {
     boxSizing: "border-box",
     display: "grid",
     placeItems: framePlaceItems(typeof alignment === "string" ? alignment as FrameAlignment : undefined),
     // A flexible frame accepts the parent's proposal; a CSS max-width alone
     // only caps the box and never asks it to expand. Explicit sizes still win.
-    width: width === undefined && maxWidth === "infinity" ? "100%" : layoutLength(width === undefined ? idealWidth : width),
-    height: height === undefined && maxHeight === "infinity" ? "100%" : layoutLength(height === undefined ? idealHeight : height),
-    minWidth: layoutLength(minWidth),
+    width: width === undefined && fillsWidth ? "100%" : layoutLength(width === undefined ? idealWidth : width),
+    height: height === undefined && fillsHeight ? "100%" : layoutLength(height === undefined ? idealHeight : height),
+    // Flexible frames may shrink below their content, like SwiftUI's.
+    minWidth: layoutLength(minWidth) ?? (fillsWidth && width === undefined ? "0px" : undefined),
     maxWidth: maxWidth === "infinity" ? "100%" : layoutLength(maxWidth),
-    minHeight: layoutLength(minHeight),
+    minHeight: layoutLength(minHeight) ?? (fillsHeight && height === undefined ? "0px" : undefined),
     maxHeight: maxHeight === "infinity" ? "100%" : layoutLength(maxHeight),
   }
 }

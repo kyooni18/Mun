@@ -234,7 +234,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "lineSpacing": result = { style: { lineHeight: `calc(1em + ${finite(value, 0)}px)` } }; break
     case "lineLimit": {
       const lines = typeof value === "number" && value > 0 ? Math.floor(value) : undefined
-      result = { style: lines ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: lines, overflow: "hidden", minHeight: modifier.arguments[1] ? `${lines}lh` : undefined } : { WebkitLineClamp: "unset" } }
+      result = { style: lines ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: lines, overflow: "hidden", minHeight: modifier.arguments[1] ? `${lines}lh` : "min-content" } : { WebkitLineClamp: "unset" } }
       break
     }
     case "minimumScaleFactor": result = { style: { "--mun-minimum-scale-factor": Math.max(0, Math.min(1, finite(value, 1))) } as CSSProperties }; break
@@ -392,7 +392,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "withProps": result = value && typeof value === "object" ? value as Record<string, unknown> : {}; break
     case "keyed": result = { key: value }; break
     case "elementRef": result = { ref: value }; break
-    case "frame": result = { style: frameStyle(value && typeof value === "object" ? value : {}) }; break
+    case "frame": result = { style: frameStyle(value && typeof value === "object" ? value : {}, modifier.arguments[1]) }; break
     case "animation": {
       const selected = modifier.arguments.length === 0 ? Animation.default : value as Animation | null
       result = { style: animationCSSStyle(selected) ?? {} }

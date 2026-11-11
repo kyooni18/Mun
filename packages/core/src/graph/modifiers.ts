@@ -8,6 +8,7 @@ import type { MunStyleProperties } from "../html.js"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corners.js"
 import { Font, Color, LinearGradient, shapeStyleCss, type ShapeStyle } from "../style.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
+import { frameProposal } from "./proposal.js"
 import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
@@ -197,7 +198,11 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
     return decorate(this)
   },
   gap(this: ViewNode, value: Length) { return applyModifier(this, "gap", [value]) },
-  frame(this: ViewNode, options: FrameOptions = {}) { return applyModifier(this, "frame", [options]) },
+  frame(this: ViewNode, options: FrameOptions = {}) {
+    // A frame with no bound on an axis is as flexible as its content there.
+    const proposal = frameProposal(this, options)
+    return applyModifier(this, "frame", proposal ? [options, proposal] : [options])
+  },
   font(this: ViewNode, value: string | Font) { return applyModifier(this, "font", [String(value)]) },
   fontSize(this: ViewNode, value: Length) { return applyModifier(this, "fontSize", [value]) },
   bold(this: ViewNode, isActive = true) { return applyModifier(this, "bold", [isActive]) },

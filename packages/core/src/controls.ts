@@ -212,6 +212,8 @@ export const TextField = defineBuiltinView<TextFieldProps>(
     "data-mun": "TextField",
     "aria-label": title,
     type: "text",
+    // SwiftUI's TextField takes the offered width; its height hugs the text.
+    style: { width: "100%", minWidth: 0, boxSizing: "border-box" },
     value: value.value,
     placeholder,
     onInput(event: { target?: { value?: string } }) { value.value = String(event.target && event.target.value !== undefined ? event.target.value : "") },

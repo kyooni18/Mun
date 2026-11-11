@@ -169,7 +169,9 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "lineSpacing": style = { "line-height": `calc(1em + ${finite(value, 0)}px)` }; break
     case "lineLimit": {
       const lines = typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined
-      style = lines ? { display: "-webkit-box", "-webkit-box-orient": "vertical", "-webkit-line-clamp": String(lines), overflow: "hidden", ...(modifier.arguments[1] ? { "min-height": `${lines}lh` } : {}) } : { "-webkit-line-clamp": "unset" }
+      // `overflow: hidden` would let a flex parent squash the clamped lines to
+      // nothing; a limited Text keeps its line box height like SwiftUI's.
+      style = lines ? { display: "-webkit-box", "-webkit-box-orient": "vertical", "-webkit-line-clamp": String(lines), overflow: "hidden", "min-height": modifier.arguments[1] ? `${lines}lh` : "min-content" } : { "-webkit-line-clamp": "unset" }
       break
     }
     case "minimumScaleFactor": style = { "--mun-minimum-scale-factor": String(Math.max(0, Math.min(1, finite(value, 1)))) }; break
@@ -320,7 +322,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
       break
     }
     case "frame": {
-      style = Object.fromEntries(Object.entries(frameStyle(value && typeof value === "object" ? value : {}))
+      style = Object.fromEntries(Object.entries(frameStyle(value && typeof value === "object" ? value : {}, modifier.arguments[1]))
         .map(([key, item]) => [cssPropertyName(key), item ?? ""]))
       break
     }

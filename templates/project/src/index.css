@@ -16,6 +16,15 @@ body {
   margin: 0;
 }
 
+/* The mount point plays the native window: it proposes the viewport to the
+   root View, centers a View that hugs its content, and lets a flexible one
+   (`.frame(maxWidth: .infinity, maxHeight: .infinity)`, a ScrollView) fill. */
+#root {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+}
+
 button {
   font: inherit;
 }

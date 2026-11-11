@@ -26,6 +26,7 @@ import { snapshotStateArrayForSubscription } from "./state-internal.js"
 import type { GeometryProxy } from "./graph.js"
 import { arrayCheck, snapshotDataArrayValues } from "./graph/arrays.js"
 import { keyedContent } from "./graph/modifiers.js"
+import { acceptsProposal, type ProposalAxis } from "./graph/proposal.js"
 
 export interface VStackOptions {
   readonly alignment?: "leading" | "center" | "trailing" | "stretch"
@@ -104,44 +105,18 @@ function stackInitializers(name: string, optionsParameter: ReturnType<typeof ini
   ]
 }
 
-/** A stack hugs its content unless a child can accept the offered width.
- * Inspect only immutable View descriptors: never evaluate a custom View body
- * (or materialize a lazy collection) during layout construction. */
-function acceptsProposedWidth(value: ViewValue, parentAxis: "horizontal" | "vertical" | "overlay"): boolean {
-  if (Array.isArray(value)) return value.some(child => acceptsProposedWidth(child, parentAxis))
-  if (!isViewNode(value)) return false
-  if (value.kind === "modified") {
-    if (value.modifiers.some(modifier => {
-      if (modifier.name !== "frame") return false
-      const options = modifier.arguments[0]
-      return !!options && typeof options === "object"
-        && Object.getOwnPropertyDescriptor(options, "maxWidth")?.value === "infinity"
-    })) return true
-    return acceptsProposedWidth(value.content, parentAxis)
-  }
-  if (value.kind === "fragment") return value.children.some(child => acceptsProposedWidth(child, parentAxis))
-  if (value.kind === "element") return value.props?.["data-mun"] === "Spacer" && parentAxis === "horizontal"
-  if (value.kind !== "view") return false
-  if (value.name === "Spacer") return parentAxis === "horizontal"
-  if (value.name === "ScrollView" || value.name === "GeometryReader") return true
-  if (value.name === "Group" || value.name === "Section") {
-    const content = value.props.content
-    return Array.isArray(content) && content.some(child => acceptsProposedWidth(child as ViewValue, parentAxis))
-  }
-  if (value.name !== "HStack" && value.name !== "VStack" && value.name !== "ZStack") {
-    // A user-defined View can hide a GeometryReader/Spacer in its body. The
-    // descriptor cannot inspect that body without executing user code; prefer
-    // preserving a size proposal over silently collapsing responsive content.
-    return !["Text", "Button", "Toggle", "Image", "Divider", "ProgressView", "Circle", "Capsule", "Rectangle", "RoundedRectangle"].includes(value.name)
-  }
-  const content = value.props.content
-  if (!Array.isArray(content)) return false
-  const axis = value.name === "HStack" ? "horizontal" : value.name === "VStack" ? "vertical" : "overlay"
-  return content.some(child => acceptsProposedWidth(child as ViewValue, axis))
+/** A stack hugs its content unless a child can accept the offered width. */
+function stackWidth(content: readonly ViewValue[], axis: ProposalAxis): string {
+  return content.some(child => acceptsProposal(child, "width", axis)) ? "100%" : "fit-content"
 }
 
-function stackWidth(content: readonly ViewValue[], axis: "horizontal" | "vertical" | "overlay"): string {
-  return content.some(child => acceptsProposedWidth(child, axis)) ? "100%" : "fit-content"
+/**
+ * A stack holding a vertically flexible child takes the offered height. The
+ * percentage resolves only under a definite height (a viewport-sized host or
+ * a `.frame(maxHeight: .infinity)` chain); elsewhere the stack still hugs.
+ */
+function stackHeight(content: readonly ViewValue[], axis: ProposalAxis): { height?: string; minHeight?: number } {
+  return content.some(child => acceptsProposal(child, "height", axis)) ? { height: "100%", minHeight: 0 } : {}
 }
 
 export interface VStackProps { readonly options?: VStackOptions; readonly content: ViewValue[] }
@@ -161,6 +136,7 @@ export const VStack = defineBuiltinView<VStackProps>(
       display: "flex",
       flexDirection: "column",
       width: stackWidth(content, "vertical"),
+      ...stackHeight(content, "vertical"),
       maxWidth: "100%",
       boxSizing: "border-box",
       alignItems: options.alignment === "leading" ? "flex-start" : options.alignment === "trailing" ? "flex-end" : options.alignment === "stretch" ? "stretch" : "center",
@@ -180,6 +156,7 @@ export const HStack = defineBuiltinView<HStackProps>(
       display: "flex",
       flexDirection: "row",
       width: stackWidth(content, "horizontal"),
+      ...stackHeight(content, "horizontal"),
       maxWidth: "100%",
       boxSizing: "border-box",
       justifyContent: "flex-start",
@@ -220,6 +197,7 @@ export const ZStack = defineBuiltinView<ZStackProps>(
     style: {
       display: "grid",
       width: stackWidth(content, "overlay"),
+      ...stackHeight(content, "overlay"),
       maxWidth: "100%",
       boxSizing: "border-box",
       placeItems: zStackPlaceItems(options.alignment),
@@ -274,6 +252,13 @@ export const ScrollView = defineBuiltinView<ScrollViewProps>(
   ({ axis = "vertical", content }) => viewElement("div", {
     "data-mun": "ScrollView",
     style: {
+      // SwiftUI's ScrollView is flexible on both axes: it fills what its
+      // parent offers and hugs its content only under an open proposal.
+      width: "100%",
+      height: "100%",
+      minWidth: 0,
+      minHeight: 0,
+      boxSizing: "border-box",
       overflowX: axis === "horizontal" || axis === "both" ? "auto" : "hidden",
       overflowY: axis === "vertical" || axis === "both" ? "auto" : "hidden",
       WebkitOverflowScrolling: "touch",
@@ -596,10 +581,16 @@ interface ForEachProps<Item> {
   readonly content: (item: Item, index: number) => ViewValue
 }
 
+function keyPathSelector(path: string): CollectionKeySelector<unknown> {
+  if (path === "self") return item => item as string | number
+  return item => (item as Record<string, unknown> | null | undefined)?.[path] as string | number
+}
+
 interface ForEachCall {
   <Item>(items: readonly Item[] | StateRef<readonly Item[]>, content: (item: Item, index: number) => ViewValue): ModifiableViewNode
   <Item>(items: readonly Item[] | StateRef<readonly Item[]>, key: CollectionKeySelector<Item>, content: (item: Item, index: number) => ViewValue): ModifiableViewNode
   <Item>(items: readonly Item[] | StateRef<readonly Item[]>, options: NamedArguments<{ readonly key: CollectionKeySelector<Item> }>, content: (item: Item, index: number) => ViewValue): ModifiableViewNode
+  <Item>(items: readonly Item[] | StateRef<readonly Item[]>, options: NamedArguments<{ readonly id: string }>, content: (item: Item, index: number) => ViewValue): ModifiableViewNode
 }
 
 const ForEachType = defineBuiltinView<ForEachProps<unknown>>(
@@ -618,6 +609,18 @@ const ForEachType = defineBuiltinView<ForEachProps<unknown>>(
       [
         initializerKinds.value(true, "items", undefined, "array"),
         initializerKinds.value(false, "key", undefined, "function", false, "key"),
+        initializerKinds.viewBuilder(true, "content", "(item: Item, index: number) => View"),
+      ],
+    ),
+    // SwiftUI `ForEach(data, id: \.name)`: the compiler lowers the key path to
+    // its member name (`\.self` to "self").
+    initializer(
+      "ForEach(items, id: keyPath, @ViewBuilder content)",
+      args => args.length === 3 && typeof args[1] === "string" && typeof args[2] === "function",
+      args => ({ items: args[0] as readonly unknown[] | StateRef<readonly unknown[]>, key: keyPathSelector(args[1] as string), content: args[2] as (item: unknown, index: number) => ViewValue }),
+      [
+        initializerKinds.value(true, "items", undefined, "array"),
+        initializerKinds.value(true, "id", undefined, "string", false, "id"),
         initializerKinds.viewBuilder(true, "content", "(item: Item, index: number) => View"),
       ],
     ),
