@@ -41,7 +41,7 @@ import { renderToHTML } from "./ssr.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
 import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
 import { disposeContinuousCorners } from "./continuous-corners.js"
-import { disposeTextLayout } from "./text-layout.js"
+import { disposeTextLayout, noteAuthoredText } from "./text-layout.js"
 import { disposeVisualEffects } from "./visual-effects.js"
 import { disposeBuiltinControls } from "./controls.js"
 import { disposeAccessibilityElement } from "./accessibility.js"
@@ -1789,6 +1789,7 @@ function reconcileDomNode(parent: Node, current: Node, next: Node, context: DomR
   }
   if (current.nodeType !== next.nodeType) return replaceDomNode(parent, current, next, context)
   if (current.nodeType === 3 && next.nodeType === 3) {
+    noteAuthoredText(current, next.nodeValue)
     if (current.nodeValue !== next.nodeValue) {
       const host = current.parentElement
       const contentState = host ? runtime?.contentTransitionStates.get(host) : undefined
@@ -1872,6 +1873,7 @@ function reconcileDomNode(parent: Node, current: Node, next: Node, context: DomR
     if (currentChildren.length === 1 && nextChildren.length === 1 && currentChildren[0].nodeType === 3 && nextChildren[0].nodeType === 3) {
       const currentText = currentChildren[0]
       const nextText = nextChildren[0]
+      noteAuthoredText(currentText, nextText.nodeValue)
       if (currentText.nodeValue !== nextText.nodeValue) {
         const contentState = runtime?.contentTransitionStates.get(currentElement)
         const before = contentState ? beforeLayoutBox(currentElement, context) : undefined

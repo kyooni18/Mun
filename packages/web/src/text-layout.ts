@@ -245,6 +245,19 @@ export function syncTextLayout(element: Element, style: unknown, deferred = fals
   schedule(layout)
 }
 
+/**
+ * The renderer skips writes when the live text already equals the next
+ * authored text, which hides an authored update that happens to equal the
+ * truncated display. Report authored text before that comparison.
+ */
+export function noteAuthoredText(node: Node, value: string | null): void {
+  const element = node.parentElement
+  const layout = element && layouts.get(element)
+  if (!layout || value === null || node.nodeValue !== layout.rendered || value === layout.source) return
+  layout.source = value
+  schedule(layout)
+}
+
 export function disposeTextLayout(element: Element): void {
   pending.delete(element)
   const layout = layouts.get(element)
