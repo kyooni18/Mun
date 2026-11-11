@@ -71,8 +71,10 @@ function schedule(layout: Layout): void {
 
 function textNode(element: HTMLElement): Text | undefined {
   if (element.isContentEditable || element.closest("input,textarea,select,[contenteditable]")) return
-  return element.childNodes.length === 1 && element.firstChild?.nodeType === 3 ? element.firstChild as Text : undefined
+  return plainTextNode(element)
 }
+
+const plainTextNode = (element: HTMLElement): Text | undefined => element.childNodes.length === 1 && element.firstChild?.nodeType === 3 ? element.firstChild as Text : undefined
 
 function restoreFont(layout: Layout): void {
   const style = layout.element.style
@@ -106,8 +108,7 @@ function update(layout: Layout): void {
   const node = textNode(el)
   if (!el.isConnected) return
   if (!node) {
-    restoreFont(layout)
-    accessibleSource(layout, false)
+    disposeTextLayout(el)
     return
   }
   capturePendingSource(layout)
@@ -254,7 +255,9 @@ export function disposeTextLayout(element: Element): void {
   if (layout.frame !== null) element.ownerDocument.defaultView?.cancelAnimationFrame(layout.frame)
   element.ownerDocument.fonts?.removeEventListener("loadingdone", layout.fontsChanged)
   restoreFont(layout)
-  const node = textNode(layout.element)
+  // A previously fitted Text can become editable. Restore only our own last
+  // display; never replace text the user has already changed in the editor.
+  const node = plainTextNode(layout.element)
   if (node?.data === layout.rendered && node.data !== layout.source) node.data = layout.source
   accessibleSource(layout, false)
   layouts.delete(element)
