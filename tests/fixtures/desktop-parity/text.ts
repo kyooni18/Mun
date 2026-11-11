@@ -41,7 +41,7 @@ export async function runText({ test, show, settle, check, eq, near, root }: any
   await test('text-truncation', ['modifier:truncationMode'], 'Head/middle keep whole graphemes and full accessible source; tail keeps DOM source, resize restores text, authored labels survive.', async () => {
     const source = 'ABC👩‍💻한글e\u0301XYZ'
     for (const mode of ['head', 'middle', 'tail'] as const) {
-      const el = await show(C.Text(source).fontSize(20).truncationMode(mode).style({ width: '100px' }))
+      const el = await show(C.Text(source).fontSize(20).truncationMode(mode).style({ width: '120px' }))
       const node = el.firstChild
       const visible = el.textContent!
       if (mode === 'tail') {
