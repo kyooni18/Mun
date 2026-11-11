@@ -153,3 +153,48 @@ export function lowerBoolToggle(source: string): string {
   if (!source.includes(".toggle()")) return source
   return source.replace(/(?<![\w$.\])])((?:[A-Za-z_$][\w$]*)(?:\.[A-Za-z_$][\w$]*)*)\.toggle\(\)/g, (_, path: string) => `(${path} = !${path})`)
 }
+
+const collectionMembers = new Map([["count", "collectionCount"], ["isEmpty", "collectionIsEmpty"]])
+
+function isCollectionMemberRead(node: ts.Node): node is ts.PropertyAccessExpression {
+  if (!ts.isPropertyAccessExpression(node) || !collectionMembers.has(node.name.text)) return false
+  if (node.questionDotToken || node.expression.kind === ts.SyntaxKind.ThisKeyword) return false
+  const parent = node.parent
+  if (ts.isCallExpression(parent) && parent.expression === node) return false
+  if (ts.isBinaryExpression(parent) && parent.left === node && parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment) return false
+  if ((ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) && (parent.operator === ts.SyntaxKind.PlusPlusToken || parent.operator === ts.SyntaxKind.MinusMinusToken)) return false
+  if (ts.isDeleteExpression(parent)) return false
+  return true
+}
+
+/**
+ * Swift `items.count` / `text.isEmpty` read JS `length` on the web: lower each
+ * read to the internal `collectionCount(items)` / `collectionIsEmpty(text)`
+ * helpers, which keep a record's own `count` field. Writes and calls
+ * (`model.count += 1`, `x.count()`) and `this.count` are left alone.
+ */
+export function lowerCollectionMembers(source: string): string {
+  if (!/\.(?:count|isEmpty)\b/.test(source)) return source
+  const prefix = "const __munBody = ("
+  let text = `${prefix}${source})`
+  // Innermost reads first, so a receiver that itself reads `.count` is
+  // rewritten before the read that contains it.
+  for (let pass = 0; pass < 8; pass += 1) {
+    const file = ts.createSourceFile("mun-collection-members.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    if (((file as ts.SourceFile & { readonly parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics?.length ?? 0) > 0) return source
+    const edits: { start: number; end: number; text: string }[] = []
+    const visit = (node: ts.Node): boolean => {
+      let nested = false
+      ts.forEachChild(node, child => { if (visit(child)) nested = true })
+      if (!isCollectionMemberRead(node)) return nested
+      if (!nested) edits.push({ start: node.getStart(file), end: node.end, text: `${collectionMembers.get(node.name.text)}(${node.expression.getText(file)})` })
+      return true
+    }
+    visit(file)
+    if (edits.length === 0) break
+    for (const edit of edits.sort((left, right) => right.start - left.start)) {
+      text = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
+    }
+  }
+  return text.slice(prefix.length, -1)
+}

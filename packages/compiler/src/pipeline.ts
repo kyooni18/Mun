@@ -25,7 +25,7 @@ import { lowerImplicitMemberShorthand, lowerNamedAnimationFactoryCalls, lowerSho
 import { foldStaticResults, hoistStaticViewSubtrees, lowerCompiledViewTemplates, lowerContentTransitionArgument, lowerStaticSemanticSpecializations, staticModifierNames } from "./specialization.js"
 import { lowerCompiledCollections } from "./collection-specialization.js"
 import { lowerStateArrayMaps } from "./state-specialization.js"
-import { lowerBoolToggle, lowerStructStateAccess, lowerSwiftInterpolation } from "./struct-state.js"
+import { lowerBoolToggle, lowerCollectionMembers, lowerStructStateAccess, lowerSwiftInterpolation } from "./struct-state.js"
 import { lowerLabeledCalls, lowerObservableClasses, lowerParameters, lowerSwiftKeyPaths } from "./observable.js"
 import { lowerLifecycleModifiers } from "./lifecycle.js"
 import { validateWebBindings, validateWebLowering } from "./web-analysis.js"
@@ -1025,12 +1025,12 @@ function lowerStructDefinition(
   const methodNames = new Set((declaration.methods ?? []).map(method => method.name))
   // Swift-only member syntax becomes ordinary call syntax before builder lowering.
   const prepare = (source: string): string => lowerLabeledCalls(lowerLifecycleModifiers(lowerSwiftInterpolation(source)), methodNames)
-  const loweredBody = lowerBoolToggle(lowerStructStateAccess(lowerRange(lowerNamedMunCalls(prepare(bodySource), registry), registry), storageNames))
+  const loweredBody = lowerCollectionMembers(lowerBoolToggle(lowerStructStateAccess(lowerRange(lowerNamedMunCalls(prepare(bodySource), registry), registry), storageNames)))
   const environment = (declaration.environment ?? []).map(value => ` const ${value.name} = environmentValue(${lowerSwiftKeyPaths(value.key)});`).join("")
   // Methods are function declarations, so computed properties and each other may call them in any order.
   const methods = (declaration.methods ?? []).map(method => {
     const lowered = lowerStructStateAccess(`${method.asynchronous ? "async " : ""}function ${method.name}(${lowerParameters(method.parametersSource)})${method.returnType ? `: ${method.asynchronous ? `Promise<${method.returnType}>` : method.returnType}` : ""} {${lowerRange(prepare(method.bodySource), registry)}}`, storageNames)
-    return ` ${lowerBoolToggle(lowered)}`
+    return ` ${lowerCollectionMembers(lowerBoolToggle(lowered))}`
   }).join("")
   const computed = environment + methods + lowerComputedProperties(declaration.computed ?? [], storageNames, registry, prepare)
   const bodyExpression = stateFields.length > 0 && stateProof ? parsedCompilerExpression(loweredBody) : undefined
@@ -1067,7 +1067,7 @@ function lowerComputedProperties(
     const value = statements
       ? `(() => {${lowerRange(source, registry)}})()`
       : `(${lowerRange(lowerNamedMunCalls(source, registry), registry)})`
-    return [property.name, lowerBoolToggle(lowerStructStateAccess(value, storageNames))] as const
+    return [property.name, lowerCollectionMembers(lowerBoolToggle(lowerStructStateAccess(value, storageNames)))] as const
   }))
   const ordered: string[] = []
   const visiting = new Set<string>()
@@ -1699,7 +1699,7 @@ function ensureImports(source: string, includeViewBuiltins = false): string {
     : []
   const required = [...new Set([...callableRequired, ...valueRequired, ...viewRequired])]
   let result = source
-  const internalRequired = ["compiledCollectionContent", "mapStateArrayData"].filter(name => new RegExp(`\\b${name}\\s*\\(`).test(source))
+  const internalRequired = ["compiledCollectionContent", "mapStateArrayData", "collectionCount", "collectionIsEmpty"].filter(name => new RegExp(`\\b${name}\\s*\\(`).test(source))
   if (required.length === 0 && internalRequired.length === 0) return result
   const imports = [...result.matchAll(/import\s*\{([^}]*)\}\s*from\s*(["'])(@mun-ui\/core\/compat|@mun-ui\/react)\2[\t ]*;?/g)]
   // Respect local named bindings from every entrypoint, including @mun-ui/core

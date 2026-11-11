@@ -41,7 +41,7 @@ const builtinFunctions = ["State", "Binding", "Observable", "Element", "withAnim
 const builtinTypes = ["View", "String", "Bool", "Int", "Double", "Float", "Character", "Void", "Never"] as const
 /** Runtime helpers the lowering emits. Users never write them, but they resolve the same way. */
 const compilerHelpers = ["defineView", "initializer", "resolveBuilderInput", "namedArguments", "overloadClosure", "viewFragment", "modifiedContent", "modifiedContentCompiled", "compiledTemplate", "defineCompiledTemplate"] as const
-const internalHelpers = ["compiledCollectionContent", "mapStateArrayData"] as const
+const internalHelpers = ["compiledCollectionContent", "mapStateArrayData", "collectionCount", "collectionIsEmpty"] as const
 
 /**
  * Opt-in features ship inside `@mun-ui/ui` but are never imported implicitly.

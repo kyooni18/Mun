@@ -1,6 +1,6 @@
 import * as ts from "typescript"
 import { matching, skipComment, skipString, splitTopLevel } from "./scanner.js"
-import { lowerBoolToggle, lowerSwiftInterpolation, rewriteMemberReferences } from "./struct-state.js"
+import { lowerBoolToggle, lowerCollectionMembers, lowerSwiftInterpolation, rewriteMemberReferences } from "./struct-state.js"
 
 const identifier = "[A-Za-z_$][A-Za-z0-9_$]*"
 const statementBody = /^(?:return|const|let|var|if|for|while|switch|guard|throw)\b/m
@@ -181,7 +181,7 @@ export function lowerObservableClasses(source: string): string {
     const brace = (match.index ?? 0) + text.length - 1
     const close = matching(source, brace, "{", "}")
     const members = lowerClassMembers(lowerSwiftInterpolation(source.slice(brace + 1, close)))
-    const classSource = lowerBoolToggle(lowerImplicitSelf(`class ${name} {${members}}`))
+    const classSource = lowerCollectionMembers(lowerBoolToggle(lowerImplicitSelf(`class ${name} {${members}}`)))
     const exportKeyword = exported ? "export " : ""
     const replacement = `${exportKeyword}const ${name} = Observable(${classSource})\n${indent}${exportKeyword}type ${name} = InstanceType<typeof ${name}>`
     output = output.slice(0, start) + indent + replacement + output.slice(close + 1)

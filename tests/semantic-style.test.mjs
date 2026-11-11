@@ -48,3 +48,27 @@ test('web Color and LinearGradient accept the initializer calls the compiler emi
   const gradient = LinearGradient(namedArguments({ colors: [Color.red, Color('#000000')], startPoint: 'top', endPoint: 'bottom' }))
   assert.equal(String(gradient), 'linear-gradient(to bottom, #FF3B30, #000000)')
 })
+
+test('Swift .count and .isEmpty read array and string lengths on the web', async () => {
+  const mun = `struct Demo: View {
+  @State var items: [String] = ["a", "bcd", "ef"]
+  @State var word: String = "héllo"
+
+  var body: some View {
+    VStack {
+      Text(String(items.count) + "/" + String(items.filter(item => item.count > 1).count))
+      Text(items.isEmpty ? "empty" : "full")
+      Text(String(word.count))
+    }
+  }
+}
+export default Demo()`
+  const core = new URL('../packages/core/dist/', import.meta.url).href
+  const code = ts.transpileModule(transformMunSource(mun, 'Demo.mun'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+    .replaceAll('"@mun-ui/core/compat"', JSON.stringify(`${core}compat.js`))
+    .replaceAll('"@mun-ui/core/internal/runtime"', JSON.stringify(`${core}internal-runtime.js`))
+  const html = renderToHTML((await import(`data:text/javascript,${encodeURIComponent(code)}`)).default)
+  assert.match(html, />3\/2</)
+  assert.match(html, />full</)
+  assert.match(html, />5</)
+})
