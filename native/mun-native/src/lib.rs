@@ -1868,7 +1868,52 @@ struct WindowState {
     /// `MUN_NATIVE_TRACE=1`: JSON-lines trace of platform input and resulting
     /// semantic state on stderr, for verifying manual platform sessions.
     trace: bool,
+    minimum_size: MinimumSizeSync,
     window: Arc<Window>,
+}
+
+/// Keeps the window's minimum inner size at the layout-derived minimum
+/// (`Runtime::minimum_window_size`). The minimum is recomputed only when the
+/// runtime's state revision changes, when motion starts or settles (animated
+/// sizes are read at their presentation values), or after a hot update; never
+/// per frame. Sizes are logical, so a scale-factor change needs nothing.
+#[derive(Default)]
+struct MinimumSizeSync {
+    key: Option<(u64, bool)>,
+    applied: Option<(f32, f32)>,
+}
+
+impl MinimumSizeSync {
+    /// Recompute on the next sync (the program itself was replaced).
+    fn invalidate(&mut self) {
+        self.key = None;
+    }
+
+    fn sync(&mut self, window: &Window, runtime: &Runtime) {
+        let key = (runtime.revision(), runtime.has_active_motion());
+        if self.key == Some(key) {
+            return;
+        }
+        self.key = Some(key);
+        let (width, height) = runtime.minimum_window_size();
+        if self.applied.is_some_and(|(applied_width, applied_height)| {
+            (applied_width - width).abs() < 0.5 && (applied_height - height).abs() < 0.5
+        }) {
+            return;
+        }
+        self.applied = Some((width, height));
+        let (width, height) = (width as f64, height as f64);
+        window.set_min_inner_size(Some(LogicalSize::new(width, height)));
+        // A minimum only limits later resizes: grow a window that is already
+        // smaller (initial size below the minimum, or content that grew).
+        let current = window.inner_size().to_logical::<f64>(window.scale_factor());
+        if current.width < width || current.height < height {
+            let _ = window.request_inner_size(LogicalSize::new(
+                current.width.max(width),
+                current.height.max(height),
+            ));
+        }
+    }
 }
 
 /// Drop the platform input method's marked text after the runtime deliberately
@@ -1904,6 +1949,10 @@ impl WindowState {
         runtime.set_intrinsic_measurer(shaping.clone());
         runtime.set_platform_conventions(PlatformConventions::native());
         runtime.set_host_services(Box::new(host_services::DesktopHostServices));
+        // Needs the real text measurer installed above; the window is still
+        // hidden, so clamping the initial size up is not visible.
+        let mut minimum_size = MinimumSizeSync::default();
+        minimum_size.sync(&window, &runtime);
         let scale_factor = window.scale_factor() as f32;
         let size = window.inner_size();
         let logical_width = size.width.max(1) as f32 / scale_factor;
@@ -1927,6 +1976,7 @@ impl WindowState {
             ime_allowed: false,
             ime_cursor_area: None,
             trace: std::env::var_os("MUN_NATIVE_TRACE").is_some_and(|value| value == "1"),
+            minimum_size,
             window,
         })
     }
@@ -2099,6 +2149,7 @@ impl WindowState {
         self.last_frame = now;
         self.runtime.step(dt);
         let step_micros = micros_since(now);
+        self.minimum_size.sync(&self.window, &self.runtime);
 
         let stage = Instant::now();
         let (width, height) = self.logical_size();
@@ -2281,6 +2332,7 @@ impl Application {
                     Ok((report, timings)) => {
                         if let Some(state) = &mut self.state {
                             state.window.set_title(state.runtime.title());
+                            state.minimum_size.invalidate();
                             state.sync_text_input();
                             state.window.request_redraw();
                         }
