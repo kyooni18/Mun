@@ -209,6 +209,13 @@ does not.
 offered, and `TextField` takes the offered width. The window centers its root
 View and fills only the axes on which the root is flexible.
 
+A native window cannot be resized below what its root View needs: the minimum
+is derived from the layout (authored `minWidth`/`minHeight`, fixed frames,
+spacing and padding), as described in `NATIVE_ARCHITECTURE.md`. This is
+native-only. The web target has no window to constrain: a page or an embedded
+island keeps the size its host gives it, and `mount()` sets no content-derived
+minimum.
+
 ## Expansion order
 
 To promote another SwiftUI API:

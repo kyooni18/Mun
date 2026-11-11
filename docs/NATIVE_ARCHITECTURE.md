@@ -152,6 +152,51 @@ Text carries renderer-neutral typography in Semantic UI IR (`font`: size, weight
 
 The runtime measures styled text through `IntrinsicMeasurer::measure_styled_text` (`TextStyle` plus width proposal and line limit) and emits `SceneTextStyle` on `SceneText`; the native host maps design to the system sans-serif, monospace or serif family, shapes with the requested weight and slant through cosmic-text, aligns wrapped lines inside the Text's width and clips at the line limit through the buffer height. The same one source compiles for `@mun-ui/web`, where `Font.system(size:weight:design:)` lowers to a CSS font shorthand.
 
+## Minimum window size
+
+A native window does not shrink below what its root View needs. The minimum is
+derived from the layout, never hard-coded: `Runtime::minimum_window_size` builds
+the same layout input as a frame (same specs, same `IntrinsicMeasurer`, so real
+font metrics count) and lays it out under a min-content proposal in a scratch
+Taffy tree. The retained layout tree and its geometry stamp are not touched.
+
+Everything the window is allowed to compress is taken out first:
+
+- Fixed frames, padding and stack spacing count in full.
+- A flexible frame (`maxWidth` / `maxHeight`) stops filling and counts only its
+  authored `minWidth` / `minHeight`, or 0 without one. A flexible leaf such as
+  a `TextField` therefore does not count its content; a stack still counts its
+  children.
+- A `ScrollView` counts its own frame and padding (`minHeight: 160` counts 160),
+  never its content.
+- `Text` counts no width and the height of its unwrapped lines. Text wraps or
+  truncates rather than holding a window open, and its content is often dynamic
+  (a status line with a long path must not widen the window). The cost: in a
+  window dragged to its minimum, a long Text may wrap onto more lines than the
+  minimum height reserved. Give the Text a `minWidth` or a fixed frame when it
+  must stay on one line.
+- A fixed frame on the root View is its minimum on that axis. The window node's
+  own `width`/`height` is only the initial window size and takes no part.
+
+For `examples/FileBrowser.mun` the width is the widest row: padding 16 + field
+(`minWidth` 240 + its padding 12) + spacing 8 + button 160 + spacing 8 + button
+90 + padding 16 = 550. The height is the fixed rows and text lines plus the two
+ScrollView minimums (160 and 80), their padding, the spacing and the root
+padding.
+
+The real layout honours the same rule, which is what makes the minimum safe: a
+flexible leaf reports 0 on its flexible axes under a min-content proposal
+(`LeafMeasure::Flexible`), so a `TextField` with long content shrinks to its
+authored minimum instead of pushing its siblings out of the window.
+
+`mun-native` applies the result with `set_min_inner_size` in logical points
+(scale-factor changes need nothing) once the real text measurer is installed,
+and grows the still-hidden window when its initial size is below the minimum.
+It recomputes only when the runtime's state revision changes, when motion
+starts or settles (animated sizes are read at their presentation values), and
+after a hot update; never per frame. An unchanged result is not sent again.
+The web target has no window and sets no content-derived minimum.
+
 ## Presentation-space motion
 
 Native presentation now distinguishes layout geometry from scene-space transforms. Semantic UI IR carries `opacity`, `translationX`, and `translationY` expressions in addition to layout sizing. Dynamic values receive the same renderer-neutral motion bindings and inherited spring/timing execution as width and height.
