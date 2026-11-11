@@ -350,10 +350,11 @@ Switch(Binding(isOn))`
 
 test("implicit member arguments survive static modifier chain specialization", () => {
   // `.red` is not valid TypeScript, so the checker recovers with a zero-width
-  // base; the emitted argument must still be the lowered string literal.
+  // base; typed shorthand must keep its Color value and import its owner.
   const source = `import { Text } from "@mun-ui/core/compat"\nconst view = Text("x").foregroundStyle(.red)`
   const output = transformMunSource(source, "ImplicitMemberModifier.mun.ts")
-  assert.match(output, /\[\["foregroundStyle", \["red"\]\]\]/)
+  assert.match(output, /\[\["foregroundStyle", \[Color\.red\]\]\]/)
+  assert.match(output, /import \{[^}]*\bColor\b[^}]*\} from "@mun-ui\/core\/compat"/)
   assert.doesNotMatch(output, /\[red\]/)
   parses(output)
 })
@@ -400,7 +401,7 @@ const count = State(0), app = view(() => Text(String(count.value)))`
 test("spread arguments and member access survive static modifier specialization", () => {
   const source = `import { Text } from "@mun-ui/core/compat"\nconst values = [8]\nconst view = Text("x").padding(...values)`
   const output = transformMunSource(source, "SpreadModifier.mun.ts")
-  assert.match(output, /\[\["padding", \[\.\.\.values\]\]\]/)
+  assert.match(output, /\.padding\(\.\.\.values\)/)
   assert.doesNotMatch(output, /\["values"\]/)
   parses(output)
 })

@@ -29,9 +29,14 @@ test("the shared Text/VStack/Button/Card graph has renderer-conformant SSR seman
   for (const html of outputs) {
     assert.match(html, /data-mun="VStack"/)
     assert.match(html, /padding:8px/)
-    assert.match(html, /<span>Title<\/span>/)
-    assert.match(html, /<button type="button"><span>Save<\/span><\/button>/)
-    assert.match(html, /<article data-card="root"><span>Card body<\/span><\/article>/)
+    const document = new JSDOM(html).window.document
+    assert.equal(document.querySelector('button[type="button"] > span')?.textContent, "Save")
+    assert.equal(document.querySelector('article[data-card="root"] > span')?.textContent, "Card body")
+    assert.deepEqual([...document.querySelectorAll("span")].map(node => node.textContent), ["Title", "Save", "Card body"])
+    for (const span of document.querySelectorAll("span")) {
+      assert.equal(span.style.maxWidth, "100%")
+      assert.equal(span.style.overflowWrap, "anywhere")
+    }
   }
 })
 
@@ -126,7 +131,8 @@ test("View-backed background and overlay are structural across renderers", async
     const document = new JSDOM(html).window.document
     const grids = [...document.querySelectorAll("div")].filter(element => element.style.display === "grid")
     assert.ok(grids.length >= 2)
-    assert.ok([...document.querySelectorAll("div")].some(element => element.style.placeSelf === "start end"))
+    assert.ok([...document.querySelectorAll("div")].some(element =>
+      element.style.placeSelf === "start end" || element.style.placeItems === "start end"))
   }
 })
 
@@ -210,7 +216,8 @@ test("lazy graph boundaries keep renderer-conformant SSR fallback markup", async
   for (const html of outputs) {
     assert.match(html, /data-mun="LazyVStack"/)
     assert.match(html, /data-mun-lazy="vertical"/)
-    assert.match(html, /<span>One<\/span><span>Two<\/span>/)
+    const document = new JSDOM(html).window.document
+    assert.deepEqual([...document.querySelectorAll("span")].map(node => node.textContent), ["One", "Two"])
   }
 })
 

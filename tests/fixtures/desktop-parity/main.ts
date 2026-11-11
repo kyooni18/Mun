@@ -289,6 +289,8 @@ async function run() {
       'View:ForEach',
       'modifier:accessibilityIdentifier',
       'modifier:onTapGesture',
+      'modifier:foregroundStyle',
+      'modifier:font',
     ],
     'Compiled .mun State/Binding, event, keyed reorder and focus/Unicode selection retention',
     async () => {
@@ -301,6 +303,8 @@ async function run() {
       eq(find('increment').textContent, 'Count: 1')
       eq(document.activeElement === editor, true, 'focus')
       eq([editor.selectionStart, editor.selectionEnd], [6, 8], 'selection')
+      eq(getComputedStyle(find('tap')).color, 'rgb(255, 59, 48)', 'typed .red shorthand')
+      eq(getComputedStyle(find('tap')).fontSize, '17px', 'typed .headline shorthand')
       find('tap').click()
       await settle()
       eq(find('increment').textContent, 'Count: 2')

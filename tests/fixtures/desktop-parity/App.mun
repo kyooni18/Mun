@@ -7,7 +7,8 @@ struct ParityApp: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Button("Count: \(count)") { count += 1 }.accessibilityIdentifier('increment')
-      Text('Tap to increment').onTapGesture(() => { count += 1 }).accessibilityIdentifier('tap')
+      Text('Tap to increment').foregroundStyle(.red).font(.headline)
+        .onTapGesture(() => { count += 1 }).accessibilityIdentifier('tap')
       TextEditor(text: $text).accessibilityLabel('Parity editor')
       Text("Length: \(text.length)").accessibilityIdentifier('length')
       Button('Reverse') { rows = rows.slice().reverse() }.accessibilityIdentifier('reverse')
