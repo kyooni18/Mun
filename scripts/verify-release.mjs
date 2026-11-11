@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-const canonicalPackages = ["execution", "animation", "core", "compiler", "astro", "react", "vue", "web", "vite", "progressive-blur"]
+const canonicalPackages = ["execution", "animation", "core", "compiler", "desktop", "astro", "react", "vue", "web", "vite", "progressive-blur"]
 const compatibilityPackages = ["legacy-react"]
 const releaseTargets = [
   { dir: root, canonical: false, publishPrefix: "dist/", requireExports: true },
@@ -33,7 +33,7 @@ function localPackagePath(name) {
   const direct = resolve(root, "node_modules", name)
   if (existsSync(resolve(direct, "package.json"))) return direct
   const pnpmStore = resolve(root, "node_modules", ".pnpm")
-  const entry = readdirSync(pnpmStore).find(candidate => candidate.startsWith(`${name}@`))
+  const entry = readdirSync(pnpmStore).find(candidate => candidate.startsWith(`${name.replaceAll("/", "+")}@`))
   const nested = entry ? resolve(pnpmStore, entry, "node_modules", name) : undefined
   assert.ok(nested && existsSync(resolve(nested, "package.json")), `local dependency ${name} is unavailable for offline release verification`)
   return nested
@@ -66,7 +66,7 @@ function exportTargets(exportsValue, output = []) {
 
 function walk(dir, output = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if ([".git", ".pi", "node_modules", "local-packages"].includes(entry.name)) continue
+    if ([".git", ".pi", "node_modules", "local-packages", "target"].includes(entry.name)) continue
     const path = resolve(dir, entry.name)
     if (entry.isDirectory()) walk(path, output)
     else output.push(path)
@@ -130,6 +130,9 @@ for (const target of releaseTargets) {
   assert.equal(packedManifest.name, manifest.name)
   assert.equal(packedManifest.version, manifest.version)
   assert.doesNotMatch(JSON.stringify(packedManifest), /workspace:/, `${manifest.name} published manifest leaked a workspace: dependency`)
+  if (manifest.name === '@mun-ui/desktop') {
+    for (const path of ['host/Cargo.toml', 'host/build.rs', 'host/src/lib.rs', 'host/src/files.rs']) assert.ok(files.has(path), `desktop archive is missing ${path}`)
+  }
   if (manifest.name === '@mun-ui/ui') {
     for (const name of [
       '@mun-ui/animation',
@@ -184,6 +187,7 @@ try {
       "react-dom": localDependency("react-dom"),
       vue: localDependency("vue"),
       typescript: localDependency("typescript"),
+      "@tauri-apps/api": localDependency("@tauri-apps/api"),
     },
   }, null, 2))
   const install = spawnSync("npm", [
@@ -246,6 +250,7 @@ try {
       "react-dom": localDependency("react-dom"),
       vue: localDependency("vue"),
       typescript: localDependency("typescript"),
+      "@tauri-apps/api": localDependency("@tauri-apps/api"),
     },
   }
   writeFileSync(resolve(installDir, "package.json"), JSON.stringify(installManifest, null, 2))

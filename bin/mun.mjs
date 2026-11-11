@@ -133,6 +133,7 @@ function writeTemplates(projectRoot, files) {
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, template(source)
       .replaceAll('__MUN_PROJECT_NAME__', projectName(projectRoot))
+      .replaceAll('__MUN_PROJECT_CRATE__', projectName(projectRoot).replace(/[^a-z0-9-]/gu, '-'))
       .replaceAll('__MUN_PROJECT_APP_NAME__', projectAppName(projectRoot)))
   }
 }
@@ -357,7 +358,7 @@ Initializer aliases after publishing:
   npm create mun <directory>
   pnpm create mun <directory>
 
-new/create/init scaffold a web application with Vite by default. Use --target native for the experimental native runtime.
+new/create/init scaffold a web application with Vite by default. Use --target desktop for the Tauri system WebView, or --target native for the experimental native runtime.
 --local rewrites Mün dependencies to link: paths pointing at the source checkout.
 Local source mode always uses pnpm because it relies on pnpm workspace overrides.
 --no-install leaves dependency installation to you and prints the exact commands to continue.
@@ -440,7 +441,7 @@ function scaffold(projectRoot, commandName) {
   if (target === 'desktop') {
     const files = ['package.json', 'vite.config.ts', 'gitignore', 'src-tauri/Cargo.toml', 'src-tauri/build.rs', 'src-tauri/src/main.rs', 'src-tauri/tauri.conf.json', 'src-tauri/capabilities/main.json']
     mkdirSync(resolve(projectRoot, 'src-tauri/icons'), { recursive: true })
-    cpSync(resolve(packageRoot, 'templates/desktop/src-tauri/icons/icon.png'), resolve(projectRoot, 'src-tauri/icons/icon.png'))
+    for (const icon of ['icon.png', 'icon.icns', 'icon.ico']) cpSync(resolve(packageRoot, `templates/desktop/src-tauri/icons/${icon}`), resolve(projectRoot, `src-tauri/icons/${icon}`))
     writeTemplates(projectRoot, files.map(file => [`templates/desktop/${file}`, file === 'gitignore' ? '.gitignore' : file]))
   }
   if (localRoot) configureLocalDependencies(projectRoot, localRoot, 'web', { includeRootPackage: false })

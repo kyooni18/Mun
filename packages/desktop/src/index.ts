@@ -11,9 +11,9 @@ export class DesktopError extends Error {
 }
 export function isDesktop(): boolean { return isTauri() }
 
-async function request<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+async function nativeCall<T>(operation: () => Promise<T>): Promise<T> {
   if (!isDesktop()) throw new DesktopError('NOT_DESKTOP', 'Open this application with mun dev or mun run to use native services.')
-  try { return await invoke<T>(`plugin:mun-desktop|${command}`, args) }
+  try { return await operation() }
   catch (error) {
     if (error && typeof error === 'object' && 'code' in error && 'message' in error) {
       throw new DesktopError(error.code as DesktopErrorCode, String(error.message))
@@ -21,6 +21,9 @@ async function request<T>(command: string, args?: Record<string, unknown>): Prom
     const message = String(error)
     throw new DesktopError(/not allowed|denied|permission/i.test(message) ? 'PERMISSION_DENIED' : 'NATIVE_ERROR', message)
   }
+}
+function request<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  return nativeCall(() => invoke<T>(`plugin:mun-desktop|${command}`, args))
 }
 /** Picker cancellation resolves to null. Closing the native picker cancels the request. */
 export function openFolder(): Promise<LocationGrant | null> { return request('open_folder') }
@@ -37,10 +40,11 @@ export function revokeLocation(grant: LocationGrant): Promise<void> { return req
 export function windowInfo(): Promise<WindowInfo> { return request('window_info') }
 /** Listeners are explicit resources: call the returned unlisten function on disposal. */
 export async function onCloseRequested(handler: () => boolean | Promise<boolean>): Promise<() => void> {
-  if (!isDesktop()) throw new DesktopError('NOT_DESKTOP', 'Window lifecycle requires a desktop host.')
-  return getCurrentWindow().onCloseRequested(async event => { if (!(await handler())) event.preventDefault() })
+  return nativeCall(() => getCurrentWindow().onCloseRequested(async event => {
+    try { if (!(await handler())) event.preventDefault() }
+    catch (error) { event.preventDefault(); console.error('Mün close handler failed; window kept open.', error) }
+  }))
 }
 export async function closeWindow(): Promise<void> {
-  if (!isDesktop()) throw new DesktopError('NOT_DESKTOP', 'Window lifecycle requires a desktop host.')
-  await getCurrentWindow().close()
+  await nativeCall(() => getCurrentWindow().close())
 }

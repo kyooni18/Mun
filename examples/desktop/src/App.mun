@@ -69,11 +69,11 @@ struct DesktopNotes: View {
       Element('aside', { className: 'sidebar', 'aria-label': 'Documents' }) {
         Element('header', { className: 'sidebar-header' }) {
           Element('div', { className: 'wordmark' }) { Text('MÜN / NOTES') }
-          Element('h1') { Text(folder ? folder.name : 'Your workspace') }
+          Element('h1', null) { Text(folder ? folder.name : 'Your workspace') }
           Element('button', { type: 'button', disabled: pending, onClick: () => chooseFolder() }) { Text('Open Folder…') }
         }
         Element('nav', { className: 'file-list', 'aria-label': 'Text documents' }) {
-          ForEach(files, id: entry => entry.name) { entry in
+          ForEach(files, key: entry => entry.name) { entry in
             Element('button', { type: 'button', className: 'file', 'aria-current': selected === entry.name ? 'page' : undefined, disabled: pending, onClick: () => openDocument(entry.name) }) { Text(entry.name) }
           }
         }
@@ -84,8 +84,8 @@ struct DesktopNotes: View {
       }
       Element('main', { className: 'document' }) {
         Element('header', { className: 'toolbar' }) {
-          Element('div') {
-            Element('h2') { Text(selected || 'A place to think') }
+          Element('div', null) {
+            Element('h2', null) { Text(selected || 'A place to think') }
             Element('span', { className: 'save-state' }) { Text(text !== saved ? 'Unsaved changes' : selected ? 'All changes saved' : 'Mün desktop example') }
           }
           Element('div', { className: 'actions' }) {
@@ -100,8 +100,8 @@ struct DesktopNotes: View {
         } else {
           Element('section', { className: 'empty-state' }) {
             Element('div', { className: 'eyebrow' }) { Text('LOCAL BY DESIGN') }
-            Element('h2') { Text('Your words, in your folder.') }
-            Element('p') { Text('Open a folder, choose a text document, and start writing. Changes stay in the editor until you save.') }
+            Element('h2', null) { Text('Your words, in your folder.') }
+            Element('p', null) { Text('Open a folder, choose a text document, and start writing. Changes stay in the editor until you save.') }
             Element('p', { className: 'muted' }) { Text('Markdown is edited as plain text. Your documents are never executed as HTML.') }
           }
         }

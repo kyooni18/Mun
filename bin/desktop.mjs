@@ -38,12 +38,17 @@ function tauriCLI(project) {
 export async function runChild(command, args, { cwd, env = process.env } = {}) {
   const child = spawn(command, args, { cwd, env, stdio: 'inherit', detached: process.platform !== 'win32' })
   let interrupted = false
+  let killTimer
   const stop = () => {
     interrupted = true
     if (!child.pid) return
     try {
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
-      else process.kill(-child.pid, 'SIGTERM')
+      else {
+        process.kill(-child.pid, 'SIGTERM')
+        killTimer ??= setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL') } catch {} }, 3000)
+        killTimer.unref()
+      }
     } catch (error) { if (error.code !== 'ESRCH') throw error }
   }
   process.once('SIGINT', stop); process.once('SIGTERM', stop)
@@ -53,6 +58,7 @@ export async function runChild(command, args, { cwd, env = process.env } = {}) {
       child.once('close', code => done(interrupted ? 130 : code ?? 1))
     })
   } finally {
+    clearTimeout(killTimer)
     process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop)
     // A CLI can terminate before its host. Clean up remaining group members too.
     if (process.platform !== 'win32' && child.pid) { try { process.kill(-child.pid, 'SIGTERM') } catch {} }
@@ -68,7 +74,7 @@ export function doctor(project, options = {}) {
   }
   console.log(`Mün ${project.target}; ${process.platform}/${process.arch}; ${project.root}`)
   const [major, minor] = process.versions.node.split('.').map(Number)
-  check('Node', (major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major >= 24, 'Install Node 22.12+ or a current LTS.', process.version)
+  check('Node', (major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major >= 23, 'Install Node 22.12+ or a current LTS.', process.version)
   const pm = options.packageManager ?? project.manifest.packageManager?.split('@')[0] ?? (existsSync(resolve(project.root, 'pnpm-lock.yaml')) || existsSync(resolve(project.root, 'pnpm-workspace.yaml')) ? 'pnpm' : existsSync(resolve(project.root, 'yarn.lock')) ? 'yarn' : existsSync(resolve(project.root, 'bun.lock')) ? 'bun' : 'npm')
   command('Package manager', pm, ['--version'], `Install ${pm}.`)
   for (const dependency of ['vite', '@mun-ui/compiler', '@mun-ui/web', ...(project.target === 'desktop' ? ['@mun-ui/desktop', '@tauri-apps/cli'] : [])]) {
@@ -87,6 +93,8 @@ export function doctor(project, options = {}) {
     command('Rust', 'rustc', ['--version'], 'Install Rust with rustup: https://rustup.rs')
     command('Cargo', 'cargo', ['--version'], 'Install the Rust stable toolchain with rustup.')
     if (process.platform === 'darwin') {
+      const osVersion = spawnSync('sw_vers', ['-productVersion'], { encoding: 'utf8' })
+      check('macOS runtime', osVersion.status === 0 && Number(osVersion.stdout.trim().split('.')[0]) >= 13, 'The default desktop frontend requires macOS 13+ / Safari 16+.', osVersion.stdout?.trim())
       command('Xcode developer tools', 'xcode-select', ['-p'], 'Run xcode-select --install, or select your full Xcode installation.')
       command('macOS SDK / WKWebView', 'xcrun', ['--show-sdk-path'], 'Install a macOS SDK and accept the Xcode license; WKWebView is supplied by macOS.')
     } else if (process.platform === 'linux') {

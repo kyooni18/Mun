@@ -1,6 +1,6 @@
 # Mün architecture
 
-Mün is a SwiftUI-like frontend language for complete web applications. `.mun`
+Mün is a SwiftUI-like frontend language for web and system-WebView desktop applications. `.mun`
 is the primary authoring format for UI and behavior. The public API centers on declarative Views, stacks, controls, state, bindings, modifiers,
 identity, and animation. DOM/CSS rendering is the primary production direction.
 
@@ -32,6 +32,16 @@ foreign boundaries and SSR serialization.
 
 This restores the web-first Vune direction visible in commits `798c5a6`,
 `ac8447e`, and `965276f`, rather than reverting unrelated framework progress.
+
+## System-WebView desktop target
+
+`--target desktop` uses the existing web compiler, core State/Binding and DOM
+renderer inside Tauri 2. Vite supplies development/HMR and production assets.
+`@mun-ui/desktop` adds asynchronous native dialogs, session-scoped file IO and
+window lifecycle; the Rust host does not render or reconcile Views. CLI commands
+detect explicit package targets, older web scaffolds and legacy `mun.toml`
+projects without changing source-language meaning. See [desktop](DESKTOP.md)
+for architecture, permissions, setup, compatibility and validation.
 
 ## Experimental native backend
 

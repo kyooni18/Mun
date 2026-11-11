@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 test('desktop scaffolds use the web pipeline, scoped host and local package links; discovery stays explicit', () => {
   const temp = mkdtempSync(resolve(tmpdir(), 'mun-desktop-test-'))
   try {
-    const app = resolve(temp, 'MyApp')
+    const app = resolve(temp, 'My.App_name')
     const result = spawnSync(process.execPath, [resolve(root, 'bin/mun.mjs'), 'create', app, '--target', 'desktop', '--local', '--no-install'], { encoding: 'utf8' })
     assert.equal(result.status, 0, result.stderr)
     const manifest = JSON.parse(readFileSync(resolve(app, 'package.json')))
@@ -23,6 +23,7 @@ test('desktop scaffolds use the web pipeline, scoped host and local package link
     assert.equal(detectProjectTarget(resolve(app, 'src')).target, 'desktop')
     const config = JSON.parse(readFileSync(resolve(app, 'src-tauri/tauri.conf.json')))
     assert.equal(config.app.windows[0].create, false)
+    assert.equal(config.identifier, 'app.mun.my-app-name')
     assert.match(config.app.security.csp, /frame-src 'none'/)
     assert.doesNotMatch(config.app.security.csp, /unsafe-eval|https:/)
     const cap = JSON.parse(readFileSync(resolve(app, 'src-tauri/capabilities/main.json')))
@@ -61,4 +62,20 @@ test('desktop requests preserve cancellation, structured errors and opaque locat
     assert.deepEqual(calls[1], ['plugin:mun-desktop|read_text', { grant: grant.id, path: 'notes.md' }])
     assert.deepEqual(calls[2][1], { grant: grant.id, path: 'notes.md', text: 'draft', expectedText: 'old' })
   } finally { delete globalThis.window; delete globalThis.isTauri }
+})
+
+test('mun build dispatches an older web scaffold to Vite without a native manifest', () => {
+  const app = mkdtempSync(resolve(tmpdir(), 'mun-web-dispatch-'))
+  try {
+    const created = spawnSync(process.execPath, [resolve(root, 'bin/mun.mjs'), 'init', '--local', '--no-install'], { cwd: app, encoding: 'utf8' })
+    assert.equal(created.status, 0, created.stderr)
+    const file = resolve(app, 'package.json')
+    const manifest = JSON.parse(readFileSync(file)); delete manifest.mun
+    writeFileSync(file, JSON.stringify(manifest))
+    symlinkSync(resolve(root, 'node_modules'), resolve(app, 'node_modules'), 'dir')
+    const built = spawnSync(process.execPath, [resolve(root, 'bin/mun.mjs'), 'build'], { cwd: app, encoding: 'utf8' })
+    assert.equal(built.status, 0, built.stdout + built.stderr)
+    assert.ok(existsSync(resolve(app, 'dist/index.html')))
+    assert.equal(existsSync(resolve(app, 'mun.toml')), false)
+  } finally { rmSync(app, { recursive: true, force: true }) }
 })

@@ -1,4 +1,4 @@
-# Language and web capabilities
+# Language, web and desktop capabilities
 
 Statuses: **verified** means exercised by a named check; **partial** means a
 usable subset with stated limits; **missing** means planned without an implemented
@@ -20,6 +20,7 @@ because they appear there.
 | Arbitrary state serialization and SSR loaders | missing | This slice renders deterministic default state per request; no payload serialization, streaming or server mutation |
 | Forms, IME, autofill and accessibility coverage | partial | Native form/submit/input with accessible name and live status. Validation is application code; IME, autofill, field-error framework and screen-reader testing remain |
 | General builder/module/model language | partial | Existing builder branches/loops, observable classes and ES modules retained; not a full Swift implementation or complete type checker |
+| Tauri 2 desktop / WKWebView | partial | Real macOS development, HMR, scoped native IO and packaged offline launch; [desktop validation](DESKTOP_VALIDATION.md). Windows/Linux and actual OS IME validation remain open |
 | Native Semantic UI IR, Rust and resident compute | experimental | Explicit native APIs/commands retained independently of the web language path |
 
 This is the first vertical slice, not completion of Phases 1–8. See

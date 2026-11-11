@@ -1,0 +1,33 @@
+import { Element } from '@mun-ui/core'
+import { TextEditor } from '@mun-ui/core/web-primitives'
+import { windowInfo } from '@mun-ui/desktop'
+struct DesktopSmoke: View {
+  @State var count = 0
+  @State var text = 'Hello 한글 🌏\nSecond line'
+  @State var metadata = ''
+  var rows = Array.from({ length: 1000 }, (_, index) => index)
+  func inspectWindow() async {
+    let info = await windowInfo()
+    metadata = info.label
+  }
+  var body: some View {
+    Element('main', { style: { display: 'grid', gridTemplateColumns: '200px 1fr', height: '95vh' } }) {
+      Element('aside', { style: { overflow: 'auto' } }) {
+        ForEach(rows, key: row => row) { row in Text("Row \(row)") }
+      }
+      Element('section', null) {
+        Element('h1', null) { Text('Desktop framework smoke') }
+        Button("Updates: \(count)") { count += 1 }
+        Button('Window info') { await inspectWindow() }
+        Text(metadata)
+        TextEditor(text: $text).accessibilityLabel('Smoke editor')
+        Text("Length: \(text.length)")
+        Element('svg', { width: 20, height: 20, 'aria-label': 'SVG test' }) {
+          Element('circle', { cx: 10, cy: 10, r: 8, fill: 'green' })
+        }
+        Element('canvas', { width: 20, height: 20, 'aria-label': 'Canvas test' })
+      }
+    }
+  }
+}
+export default DesktopSmoke()

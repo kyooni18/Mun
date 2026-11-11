@@ -1,6 +1,6 @@
 # Mün UI
 
-Mün is a **SwiftUI-like frontend language for web applications**. Author UI and
+Mün is a **SwiftUI-like frontend language for web and desktop applications**. Author UI and
 application behavior in `.mun` using Views, state, bindings, identity and ordered
 modifiers. The compiler targets JavaScript and the existing `@mun-ui/web` HTML/DOM
 runtime. React, Vue and native toolchains are optional integrations.
@@ -58,6 +58,15 @@ You can also author Views directly in JavaScript or TypeScript, without the
 `.mun` compiler. Import the authoring API from `@mun-ui/core` (or `@mun-ui/ui`) and
 `mount` / `renderToHTML` from `@mun-ui/web`. Rendering is explicitly separate from
 View composition; `@mun-ui/core/compat` remains an alias for existing imports.
+
+## Desktop target
+
+`mun create MyApp --target desktop` uses the same Mün web runtime inside a Tauri 2
+system WebView. `mun dev` opens a native window; `mun package` produces an actual
+application bundle. The optional `@mun-ui/desktop` module supplies picker-scoped
+native file services. See [desktop setup and APIs](docs/DESKTOP.md) and
+[validation boundaries](docs/DESKTOP_VALIDATION.md). The older `--target native`
+GPU/IR implementation remains explicitly experimental.
 
 ## Local development
 

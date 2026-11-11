@@ -3477,6 +3477,7 @@ name = "tauri-plugin-mun-desktop"
 version = "0.2.0"
 dependencies = [
  "cap-std",
+ "libc",
  "serde",
  "tauri",
  "tauri-plugin",

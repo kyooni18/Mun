@@ -154,7 +154,9 @@
     "check:swiftui-manifest": "pnpm --filter @mun-ui/core --filter @mun-ui/compiler run build && node scripts/check-swiftui-manifest.mjs",
     "check:swiftui-snapshot": "pnpm --filter @mun-ui/core run build && node scripts/check-swiftui-snapshot.mjs",
     "snapshot:swiftui": "node scripts/snapshot-swiftui-api.mjs",
-    "report:swiftui-parity": "node scripts/swiftui-parity-report.mjs"
+    "report:swiftui-parity": "node scripts/swiftui-parity-report.mjs",
+    "test:desktop": "node --test tests/desktop.test.mjs && cargo test --manifest-path packages/desktop/host/Cargo.toml",
+    "test:desktop:host": "node scripts/test-desktop.mjs"
   },
   "dependencies": {
     "@mun-ui/animation": "workspace:*",

@@ -128,3 +128,12 @@ syntax need not compile for web; choose the explicit native toolchain for those
 sources. Proposed language and web APIs stay in the plan until implemented and
 verified. Changes to existing expression semantics need an explicit future
 migration policy rather than implicit Swift compatibility assumptions.
+
+## Desktop modules
+
+Desktop applications use this same web language and runtime. Import native
+services from `@mun-ui/desktop` and await them in methods/actions; ordinary state
+updates remain local. [Desktop APIs and permissions](DESKTOP.md) document the
+implemented boundary. Imported result types still are not completely checked by
+the Mün compiler. Nested async actions inside HTML builders retain their own
+function boundary; they do not make the enclosing View builder asynchronous.
