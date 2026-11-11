@@ -28,6 +28,25 @@ pub(crate) enum LeafMeasure {
         style: TextStyle,
         line_limit: Option<usize>,
     },
+    /// A leaf in a flexible frame. Like a SwiftUI view with `maxWidth:
+    /// .infinity`, it takes the space it is offered, so on its flexible axes
+    /// (`[width, height]`) its intrinsic size is its ideal size only: under a
+    /// min-content proposal it reports 0 there and never holds a stack (or the
+    /// window) open. An authored `minWidth` / `minHeight` still applies.
+    Flexible {
+        measure: Box<LeafMeasure>,
+        axes: [bool; 2],
+    },
+}
+
+impl LeafMeasure {
+    pub(crate) fn is_text(&self) -> bool {
+        match self {
+            Self::Text { .. } => true,
+            Self::Intrinsic(_) => false,
+            Self::Flexible { measure, .. } => measure.is_text(),
+        }
+    }
 }
 
 /// Shaped geometry of one single-line text run, exposed by a text backend.

@@ -1013,7 +1013,9 @@ impl Runtime {
     ///   holding the window open (and its content is often dynamic), and the
     ///   height of its unwrapped lines.
     ///
-    /// A fixed size on the window root is its minimum on that axis.
+    /// A fixed frame on the root view is therefore its minimum on that axis.
+    /// The window node's own size is only the initial window size (the
+    /// compiler always emits one), so it does not take part.
     pub fn minimum_window_size_with_measurer(
         &self,
         measurer: &dyn IntrinsicMeasurer,
@@ -1035,12 +1037,7 @@ impl Runtime {
                     spec.children.clear();
                 }
                 spec.context = spec.context.map(|context| {
-                    let mut size = match context {
-                        LeafMeasure::Text { natural, .. } => {
-                            crate::layout::IntrinsicSize::new(0.0, natural.height)
-                        }
-                        LeafMeasure::Intrinsic(size) => size,
-                    };
+                    let mut size = minimum_leaf_size(&context);
                     if flexible[0] {
                         size.width = 0.0;
                     }
@@ -1080,20 +1077,9 @@ impl Runtime {
             Ok::<_, taffy::TaffyError>(scratch.taffy.layout(wrapper)?.size)
         })()
         .unwrap_or(Size::ZERO);
-        let root = self.program.root.layout.as_ref();
-        let fixed = |value: Option<&UiExpression>, content: f32| {
-            value
-                .and_then(|value| self.eval_number(value))
-                .unwrap_or(content)
-                .max(0.0)
-                .ceil()
-        };
         (
-            fixed(root.and_then(|layout| layout.width.as_ref()), content.width),
-            fixed(
-                root.and_then(|layout| layout.height.as_ref()),
-                content.height,
-            ),
+            content.width.max(0.0).ceil(),
+            content.height.max(0.0).ceil(),
         )
     }
 
@@ -2868,39 +2854,16 @@ impl Runtime {
                         style,
                         |_, _| 0.0,
                         |known_dimensions, available_space| {
-                            let intrinsic = match context {
-                                Some(LeafMeasure::Text {
-                                    content,
-                                    natural,
-                                    style,
-                                    line_limit,
-                                }) => {
-                                    let proposed_width = known_dimensions.width.or_else(|| {
-                                        match available_space.width {
-                                            AvailableSpace::Definite(width)
-                                                if width.is_finite() =>
-                                            {
-                                                Some(width.max(0.0))
-                                            }
-                                            _ => None,
-                                        }
-                                    });
-                                    // Keep unbounded proposals cheap; shaping a wrapped
-                                    // run is only necessary if it might actually wrap.
-                                    if proposed_width.is_some_and(|width| width < natural.width) {
-                                        measurer.measure_styled_text(
-                                            content,
-                                            *style,
-                                            proposed_width,
-                                            *line_limit,
-                                        )
-                                    } else {
-                                        *natural
-                                    }
-                                }
-                                Some(LeafMeasure::Intrinsic(size)) => *size,
-                                None => Default::default(),
-                            };
+                            let intrinsic = context
+                                .map(|context| {
+                                    measure_leaf(
+                                        context,
+                                        known_dimensions,
+                                        available_space,
+                                        measurer,
+                                    )
+                                })
+                                .unwrap_or_default();
                             Size {
                                 width: known_dimensions.width.unwrap_or(intrinsic.width),
                                 height: known_dimensions.height.unwrap_or(intrinsic.height),
@@ -3742,8 +3705,11 @@ impl Runtime {
                 let axis_leaf = specs[child_id].axis_leaf;
                 let child_flex = specs[child_id].flexible;
                 let child_ideal = specs[child_id].ideal;
-                let is_text =
-                    matches!(specs[child_id].spec.context, Some(LeafMeasure::Text { .. }));
+                let is_text = specs[child_id]
+                    .spec
+                    .context
+                    .as_ref()
+                    .is_some_and(LeafMeasure::is_text);
                 let child_style = &mut specs[child_id].spec.style;
                 if is_text
                     && main_axis_horizontal == Some(true)
@@ -3899,7 +3865,20 @@ impl Runtime {
             spec: LayoutSpec {
                 id: &base.id,
                 style,
-                context: if children.is_empty() { intrinsic } else { None },
+                context: if children.is_empty() {
+                    intrinsic.map(|measure| {
+                        if flexible == [false, false] {
+                            measure
+                        } else {
+                            LeafMeasure::Flexible {
+                                measure: Box::new(measure),
+                                axes: flexible,
+                            }
+                        }
+                    })
+                } else {
+                    None
+                },
                 children,
             },
             flexible,
@@ -7414,5 +7393,57 @@ mod tests {
                 .width,
             200.0
         );
+    }
+}
+
+/// Intrinsic size of a layout leaf for one Taffy measurement.
+fn measure_leaf(
+    context: &LeafMeasure,
+    known_dimensions: Size<Option<f32>>,
+    available_space: Size<AvailableSpace>,
+    measurer: &dyn IntrinsicMeasurer,
+) -> crate::layout::IntrinsicSize {
+    match context {
+        LeafMeasure::Text {
+            content,
+            natural,
+            style,
+            line_limit,
+        } => {
+            let proposed_width = known_dimensions
+                .width
+                .or_else(|| match available_space.width {
+                    AvailableSpace::Definite(width) if width.is_finite() => Some(width.max(0.0)),
+                    _ => None,
+                });
+            // Keep unbounded proposals cheap; shaping a wrapped
+            // run is only necessary if it might actually wrap.
+            if proposed_width.is_some_and(|width| width < natural.width) {
+                measurer.measure_styled_text(content, *style, proposed_width, *line_limit)
+            } else {
+                *natural
+            }
+        }
+        LeafMeasure::Intrinsic(size) => *size,
+        LeafMeasure::Flexible { measure, axes } => {
+            let mut size = measure_leaf(measure, known_dimensions, available_space, measurer);
+            if axes[0] && available_space.width == AvailableSpace::MinContent {
+                size.width = 0.0;
+            }
+            if axes[1] && available_space.height == AvailableSpace::MinContent {
+                size.height = 0.0;
+            }
+            size
+        }
+    }
+}
+
+/// What a leaf contributes to [`Runtime::minimum_window_size`] before its
+/// flexible axes are dropped: Text keeps only the height of its unwrapped lines.
+fn minimum_leaf_size(context: &LeafMeasure) -> crate::layout::IntrinsicSize {
+    match context {
+        LeafMeasure::Text { natural, .. } => crate::layout::IntrinsicSize::new(0.0, natural.height),
+        LeafMeasure::Intrinsic(size) => *size,
+        LeafMeasure::Flexible { measure, .. } => minimum_leaf_size(measure),
     }
 }

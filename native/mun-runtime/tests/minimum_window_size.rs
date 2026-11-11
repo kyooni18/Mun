@@ -10,7 +10,7 @@ fn lit(v: f32) -> serde_json::Value {
 
 fn runtime(child: serde_json::Value) -> Runtime {
     let program = json!({
-        "version": 1, "sourceLanguage": "mun", "entry": "Min", "states": [{"name": "s", "initial": ""}],
+        "version": 1, "sourceLanguage": "mun", "entry": "Min", "states": [{"name": "s", "initial": "a long value that is wider than any minimum width in these tests"}],
         "root": {"kind": "window", "id": "w", "title": "Min", "child": child}
     });
     Runtime::from_json(&program.to_string()).unwrap()
@@ -24,8 +24,14 @@ fn minimum_window_size_sums_mins_fixed_frames_spacing_and_padding() {
                    "maxWidth": "infinity", "maxHeight": "infinity"},
         "children": [
             {"kind": "row", "id": "row", "layout": {"spacing": 8}, "children": [
-                {"kind": "textField", "id": "field", "state": "s",
-                 "layout": {"height": lit(36.0), "minWidth": 240, "maxWidth": "infinity"}},
+                // As compiled: padding and frame wrap the (itself flexible) field,
+                // whose long content must not hold the row wider than the minWidth.
+                {"kind": "overlay", "id": "padded", "layout": {"padding": 6}, "children": [
+                    {"kind": "overlay", "id": "field", "layout": {"minWidth": 240, "maxWidth": "infinity"}, "children": [
+                        {"kind": "textField", "id": "input", "state": "s",
+                         "layout": {"height": lit(36.0), "maxWidth": "infinity"}}
+                    ]}
+                ]},
                 {"kind": "action", "id": "go", "label": "Go", "action": {"kind": "toggle-state", "state": "s"},
                  "layout": {"width": lit(60.0), "height": lit(36.0)}}
             ]},
@@ -34,15 +40,17 @@ fn minimum_window_size_sums_mins_fixed_frames_spacing_and_padding() {
              "children": [{"kind": "panel", "id": "tall", "layout": {"width": lit(900.0), "height": lit(2000.0)}}]}
         ]
     }));
-    // width: padding 16 + field min 240 + spacing 8 + button 60 + padding 16
-    // height: padding 16 + row 36 + spacing 10 + scroll min 160 + padding 16
-    assert_eq!(r.minimum_window_size(), (340.0, 238.0));
-    // At the minimum nothing is clipped: the field sits at its minWidth and
-    // the scroll view at its minHeight, inside the window.
-    let tree = r.build_accessibility_tree(340.0, 238.0).unwrap();
+    // width: padding 16 + field (min 240 + padding 12) + spacing 8 + button 60 + padding 16
+    // height: padding 16 + row (36 + padding 12) + spacing 10 + scroll min 160 + padding 16
+    assert_eq!(r.minimum_window_size(), (352.0, 250.0));
+    // At the minimum nothing is clipped: the field sits at its minWidth, the
+    // button ends at the padding and the scroll view keeps its minHeight.
+    let tree = r.build_accessibility_tree(352.0, 250.0).unwrap();
     assert_eq!(tree.node("field").unwrap().bounds.width, 240.0);
+    let go = tree.node("go").unwrap().bounds;
+    assert_eq!(go.x + go.width, 336.0);
     let list = tree.node("list").unwrap().bounds;
-    assert_eq!((list.height, list.y + list.height), (160.0, 222.0));
+    assert_eq!((list.height, list.y + list.height), (160.0, 234.0));
 }
 
 #[test]
