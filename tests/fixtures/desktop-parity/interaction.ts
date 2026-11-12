@@ -284,4 +284,23 @@ export async function runInteraction({ root, test, show, settle, check, eq, reac
     eq(find('taps').textContent, 'taps 101', 'alert action runs')
     return { spellings: 10 }
   })
+
+  await test('lazy.resize-observer-quiet', ['View:LazyVStack'], 'Scrolling a LazyVStack whose rows are measured does not raise a ResizeObserver loop error: row measurement runs on the next frame, not inside the observer callback.', async () => {
+    const errors: string[] = []
+    const listener = (event: ErrorEvent) => { errors.push(event.message) }
+    window.addEventListener('error', listener)
+    try {
+      await show(C.ScrollView(C.LazyVStack(() => Array.from({ length: 200 }, (_, index) => C.Text(`row ${index}`).frame({ height: 30 })))).frame({ height: 300 }))
+      const scroller = [...root.querySelectorAll('*')].find(element => element.scrollHeight > element.clientHeight + 100 && getComputedStyle(element).overflowY !== 'visible') as HTMLElement | undefined
+      for (let step = 1; step <= 5; step++) {
+        if (scroller) scroller.scrollTop = step * 700
+        await pause(60)
+      }
+      await pause(150)
+    } finally {
+      window.removeEventListener('error', listener)
+    }
+    eq(errors.filter(message => /ResizeObserver/.test(message)), [], 'no ResizeObserver loop error')
+    return { errors: errors.length }
+  })
 }

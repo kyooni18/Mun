@@ -4769,6 +4769,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
     // Observed row -> the lazy slot it was measured for. A row element reused
     // for another slot must be measured again even if it never resizes.
     const observedLazyItems = new Map<HTMLElement, string>()
+    const pendingLazyResizeTargets = new Set<HTMLElement>()
+    let lazyResizeFlushScheduled = false
     const observeLazyItems = () => {
       if (context.lazyNodes.size === 0) {
         lazyItemObserver?.disconnect()
@@ -4780,8 +4782,23 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         if (measureLazyItems(items)) scheduleLazyMeasure()
         return
       }
+      // Measuring can write scroll anchoring and row sizes. Doing that inside the
+      // observer callback changes observed boxes in the same delivery, which
+      // browsers report as "ResizeObserver loop completed with undelivered
+      // notifications". Collect the targets and measure on the next frame.
       lazyItemObserver ??= new ResizeObserver(entries => {
-        if (measureLazyItems(entries.map(entry => entry.target as HTMLElement))) scheduleLazyMeasure()
+        for (const entry of entries) pendingLazyResizeTargets.add(entry.target as HTMLElement)
+        if (lazyResizeFlushScheduled) return
+        lazyResizeFlushScheduled = true
+        const flush = () => {
+          lazyResizeFlushScheduled = false
+          const targets = [...pendingLazyResizeTargets]
+          pendingLazyResizeTargets.clear()
+          if (!stopped && measureLazyItems(targets)) scheduleLazyMeasure()
+        }
+        const frame = document.defaultView?.requestAnimationFrame
+        if (frame) frame.call(document.defaultView, flush)
+        else setTimeout(flush, 0)
       })
       // Observe only rows that entered and drop rows that left. Disconnecting
       // and re-observing everything made the observer re-deliver (and the
