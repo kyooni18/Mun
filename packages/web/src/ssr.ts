@@ -200,7 +200,7 @@ const htmlRenderer: MunRenderer<string> = {
       const layer = renderArgument(0)
       const styles = layerStyles(modifier)
       const layerStyle = styleText(styles.layer)
-      const contentLayer = `<div style="grid-area:1 / 1;min-width:0;min-height:0">${content}</div>`
+      const contentLayer = `<div style="grid-area:1 / 1;display:flex;min-width:0;min-height:0">${content}</div>`
       const layerContent = styles.content ? `<div style="${escapeAttribute(styleText({ display: "contents", ...styles.content }))}">${layer}</div>` : layer
       const modifierLayer = `<div style="${escapeAttribute(layerStyle)}">${layerContent}</div>`
       return `<div style="${escapeAttribute(styleText(styles.wrapper))}">${modifier.name !== "overlay" ? `${modifierLayer}${contentLayer}` : `${contentLayer}${modifierLayer}`}</div>`

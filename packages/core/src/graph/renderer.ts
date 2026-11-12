@@ -1,6 +1,7 @@
 import { keyedViewIdentity, viewTypeIdentity, type ViewIdentity } from "../identity.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { isForeignComponent, isViewNode, keyedCollectionEntries } from "./nodes.js"
+import { isShapeStyleValue, shapeStyleView } from "./modifiers.js"
 import { zeroGeometry } from "./environment.js"
 import type { CompiledTemplateValue, GeometryProxy, LazyViewRange, MunRenderer, ViewGraphValue, ViewHostNode } from "./types.js"
 
@@ -87,6 +88,7 @@ function renderViewNodeStack<Output>(value: ViewGraphValue, renderer: MunRendere
     if (value === null || value === undefined || typeof value === "boolean") {
       return renderer.value ? renderer.value(null) : null as Output
     }
+    if (isShapeStyleValue(value)) return renderViewNodeStack(shapeStyleView(value), renderer, identity)
     if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
       throw new TypeError("Mün View graph leaves must be renderable primitives or View nodes; wrap renderer-specific values in an explicit adapter.")
     }

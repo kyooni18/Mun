@@ -296,6 +296,9 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
       style = props && typeof props === "object" ? Object.fromEntries(Object.entries(props as Record<string, unknown>).map(([key, item]) => [cssPropertyName(key), String(item)])) : {}
       break
     }
+    case "fill": style = { background: String(value) }; break
+    // CSS has no centered stroke; an inset border follows the shape's corner radius.
+    case "stroke": style = { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, "box-sizing": "border-box" }; break
     case "clipped": style = { overflow: "hidden" }; break
     case "cornerRadius": style = { borderRadius: layoutLength(value) ?? "" }; break
     case "resizable": style = { width: "100%", height: "100%" }; break

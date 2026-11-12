@@ -433,6 +433,8 @@ export interface Modifiers {
   background(value: ShapeStyle | ViewNode, alignment?: FrameAlignment): ModifiableViewNode
   background(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   background(content: () => ViewGraphValue): ModifiableViewNode
+  fill(style?: ShapeStyle): ModifiableViewNode
+  stroke(style?: ShapeStyle, lineWidth?: Length): ModifiableViewNode
   overlay(value: StructuralModifierValue, alignment?: FrameAlignment): ModifiableViewNode
   overlay(content: () => ViewGraphValue): ModifiableViewNode
   overlay(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode

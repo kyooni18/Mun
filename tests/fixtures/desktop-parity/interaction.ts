@@ -80,6 +80,30 @@ export async function runInteraction({ root, test, show, settle, check, eq, reac
     return { badge: 'topTrailing', background: 'rgb(255, 59, 48)' }
   })
 
+  await test('mun.shapes-and-color', ['View:Rectangle', 'View:Circle', 'View:RoundedRectangle', 'modifier:foregroundStyle', 'modifier:frame'], 'Shapes paint and fill their frame: fill, stroke and foregroundStyle are measured on the painted element; RoundedRectangle(cornerRadius:) keeps its radius; Color is a View that fills a frame and a ZStack behind its content.', async () => {
+    await show(InteractionApp)
+    const painted = (name: string) => {
+      const host = find(name)
+      const shape = (host.matches('[data-mun]') ? host : host.querySelector('[data-mun]')) as HTMLElement
+      check(shape, `${name} has no shape element`)
+      const box = shape.getBoundingClientRect()
+      const style = getComputedStyle(shape)
+      return { size: [Math.round(box.width), Math.round(box.height)], background: style.backgroundColor, border: `${style.borderTopWidth} ${style.borderTopColor}`, radius: style.borderTopLeftRadius }
+    }
+    const fill = painted('shape-fill')
+    eq([fill.size, fill.background, fill.radius], [[60, 24], 'rgb(0, 122, 255)', '8px'], 'filled rounded rectangle')
+    const stroke = painted('shape-stroke')
+    eq([stroke.size, stroke.border, stroke.background], [[24, 24], '3px rgb(255, 59, 48)', 'rgba(0, 0, 0, 0)'], 'stroked circle is an outline')
+    const foreground = painted('shape-foreground')
+    eq([foreground.size, foreground.background], [[40, 10], 'rgb(52, 199, 89)'], 'foregroundStyle paints an unfilled shape')
+    const color = painted('color-view')
+    eq([color.size, color.background], [[30, 12], 'rgb(255, 149, 0)'], 'Color view fills its frame')
+    const stack = find('color-zstack').getBoundingClientRect()
+    const backdrop = find('color-zstack').querySelector('[data-mun="Color"]')!.getBoundingClientRect()
+    check(stack.width > 0 && Math.abs(backdrop.width - stack.width) <= 1 && Math.abs(backdrop.height - stack.height) <= 1, `Color must fill the ZStack: ${backdrop.width}x${backdrop.height} in ${stack.width}x${stack.height}`)
+    return { fill: fill.background, stroke: stroke.border, foreground: foreground.background, color: color.background }
+  })
+
   await test('mun.conditional-identity', ['View:ForEach', 'modifier:onAppear', 'modifier:onDisappear'], 'Compiled if/else branches are distinct identities: switching runs onDisappear/onAppear, replaces the element and resets the other branch\'s @State; withAnimation { } with no argument list applies its mutation.', async () => {
     await show(InteractionApp)
     await settle()

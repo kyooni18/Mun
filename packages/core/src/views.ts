@@ -106,6 +106,18 @@ function stackInitializers(name: string, optionsParameter: ReturnType<typeof ini
 }
 
 /** A stack hugs its content unless a child can accept the offered width. */
+const fillViewNames = new Set(["Color", "Rectangle", "Circle", "Capsule", "RoundedRectangle"])
+
+/** Whether a ZStack child is a fill View with no frame of its own. */
+function fillsOfferedSpace(child: ViewValue): boolean {
+  let node: unknown = child
+  for (let depth = 0; depth < 32 && isViewNode(node) && node.kind === "modified"; depth += 1) {
+    if (node.modifiers.some(modifier => modifier.name === "frame" || modifier.name === "position")) return false
+    node = node.content
+  }
+  return isViewNode(node) && node.kind === "element" && fillViewNames.has(String(node.props?.["data-mun"]))
+}
+
 function stackWidth(content: readonly ViewValue[], axis: ProposalAxis): string {
   return content.some(child => acceptsProposal(child, "width", axis)) ? "100%" : "fit-content"
 }
@@ -205,10 +217,12 @@ export const ZStack = defineBuiltinView<ZStackProps>(
   }, content.map(child => viewElement("div", {
     // Explicitly share a grid cell. Unpositioned grid children would create
     // successive rows, unlike SwiftUI's overlay-based ZStack sizing.
+    // A Color or unframed Shape has no size of its own: its cell takes the
+    // whole stack so it becomes the backdrop (`ZStack { Color.black; ... }`).
     // The cell is layout only and never a hit target: only the layer's own
     // content receives input, so `.allowsHitTesting(false)` on an upper layer
     // really lets the layers below it be clicked (as in SwiftUI).
-    style: { gridArea: "1 / 1", display: "grid", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none" },
+    style: { gridArea: "1 / 1", display: "grid", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...(fillsOfferedSpace(child) ? { placeSelf: "stretch" } : {}) },
   }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [child])]))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>

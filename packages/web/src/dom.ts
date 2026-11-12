@@ -3701,7 +3701,10 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       const styles = layerStyles(modifier)
       const wrapper = renderElement("div", { style: styles.wrapper }, []) as Element
       const layerWrapper = renderElement("div", { style: styles.layer }, [styles.content ? renderElement("div", { style: { display: "contents", ...styles.content } }, [layer]) : layer])
-      const contentWrapper = renderElement("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, [content])
+      // A flex container blockifies its content. As a plain block, a nested
+      // inline-grid layer wrapper sat on a text baseline and the line's
+      // descender made the layered View taller than its content.
+      const contentWrapper = renderElement("div", { style: { gridArea: "1 / 1", display: "flex", minWidth: 0, minHeight: 0 } }, [content])
       if (modifier.name !== "overlay") {
         appendDomChild(wrapper, layerWrapper, context)
         appendDomChild(wrapper, contentWrapper, context)

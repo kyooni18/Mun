@@ -14,7 +14,7 @@ import {
   type SemanticViewTypeSymbol,
 } from "../semantic.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
-import { decorate } from "./modifiers.js"
+import { decorate, isShapeStyleValue, shapeStyleView } from "./modifiers.js"
 import { isViewNode, viewFragment, viewHost } from "./nodes.js"
 import { munInitializers, munNamedArguments, munView, munViewNodeFactory } from "./symbols.js"
 import type {
@@ -732,6 +732,8 @@ export const viewBuilderSemanticSymbol: SemanticBuilderTypeSymbol = Object.freez
 export function flattenViewBuilder(value: ViewBuilderResult): ViewValue[] {
   if (value === null || value === undefined || value === false) return []
   if (arrayCheck(value) === true) return snapshotArrayValues(value as readonly unknown[]).flatMap(item => flattenViewBuilder(item as ViewBuilderResult))
+  // `ZStack { Color.black; ... }`: a ShapeStyle in a builder is its fill View.
+  if (isShapeStyleValue(value)) return [shapeStyleView(value)]
   return [value]
 }
 

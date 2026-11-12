@@ -521,6 +521,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
     signatures: [
       { signature: "fill(_:style:)", parameters: [positional("content"), labeled("style", undefined, false)], contract: "subset", subset: "Static Color or two-color LinearGradient; a FillStyle is rejected with a diagnostic.", native: "parity", web: "approximation" },
     ],
+    compat: { signatures: ["fill(_:style:)"] },
   },
   {
     kind: "modifier",
@@ -631,6 +632,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("clipped", ["clipped(antialiased:)"], "approximation", { lowering: { kind: "slots", labels: ["antialiased"] } }),
   compatModifier("resizable", ["resizable(capInsets:resizingMode:)"], "approximation", { owner: "Image" }),
   compatModifier("border", ["border(_:width:)"], "approximation", { lowering: { kind: "slots", labels: [null, "width"] } }),
+  compatModifier("stroke", ["stroke(_:lineWidth:)"], "approximation", { owner: "Shape", lowering: { kind: "slots", labels: [null, "lineWidth"] } }),
   compatModifier("shadow", ["shadow(color:radius:x:y:)"], "approximation", { animatable: true, lowering: { kind: "slots", labels: ["color", "radius", "x", "y"] } }),
   compatModifier("blur", ["blur(radius:opaque:)"], "approximation", { animatable: true, lowering: { kind: "slots", labels: ["radius", "opaque"] } }),
   compatModifier("brightness", ["brightness(_:)"], "approximation", { animatable: true }),

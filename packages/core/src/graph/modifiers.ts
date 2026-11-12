@@ -42,11 +42,24 @@ function namedTransition(name: string): Transition | undefined {
   }
 }
 
-/** A ShapeStyle used as layer content fills the layer, as `Color` does as a View in SwiftUI. */
+/**
+ * `Color` and gradients are Views in SwiftUI: they fill the space they are
+ * offered. This is the View a ShapeStyle becomes when it is used as one
+ * (`Color.red.frame(...)`, `ZStack { Color.black; ... }`, layer content).
+ */
+export function shapeStyleView(style: Color | LinearGradient): ModifiableViewNode {
+  return viewElement("div", { "data-mun": "Color", style: { background: shapeStyleCss(style), placeSelf: "stretch", minWidth: 0, minHeight: 0 } }, [])
+}
+
+export function isShapeStyleValue(value: unknown): value is Color | LinearGradient {
+  if (typeof value !== "object" || value === null) return false
+  // Graph boundaries receive arbitrary values; a revoked proxy throws on `instanceof`.
+  try { return value instanceof Color || value instanceof LinearGradient } catch { return false }
+}
+
+/** A ShapeStyle used as layer content fills the layer. */
 function layerView(content: unknown): unknown {
-  return content instanceof Color || content instanceof LinearGradient
-    ? viewElement("div", { "data-mun": "ShapeStyle", style: { background: shapeStyleCss(content), width: "100%", height: "100%", placeSelf: "stretch" } }, [])
-    : content
+  return isShapeStyleValue(content) ? shapeStyleView(content) : content
 }
 
 function snapshotStyleRecord(value: unknown): unknown {
@@ -283,6 +296,10 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
     return applyModifier(this, "background", [value, contentOrAlignment, frameProposal(this, {})])
   },
 
+  /** `Shape.fill(_:)`: paint the shape with a ShapeStyle (the foreground style by default). */
+  fill(this: ViewNode, style: ShapeStyle = "currentColor") { return applyModifier(this, "fill", [shapeStyleCss(style)]) },
+  /** `Shape.stroke(_:lineWidth:)`: outline the shape instead of filling it. */
+  stroke(this: ViewNode, style: ShapeStyle = "currentColor", lineWidth: Length = 1) { return applyModifier(this, "stroke", [shapeStyleCss(style), lineWidth]) },
   overlay(this: ViewNode, value: unknown, alignment: unknown = "center", trailingContent?: unknown) {
     const layer = builderLayer([value, alignment, trailingContent])
     return applyModifier(this, "overlay", layer ? [layerView(layer.content), layer.alignment, frameProposal(this, {})] : [value, alignment, frameProposal(this, {})])
@@ -408,6 +425,22 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   modifier(this: ViewNode, value: ContentModifier) { return applyContentModifier(this, value) },
   continuousCorners(this: ViewNode, smoothing = APPLE_CONTINUOUS_CORNER_SMOOTHING) { return applyModifier(this, "continuousCorners", [smoothing]) },
 }) as Modifiers)
+
+// A ShapeStyle value answers View modifiers by first becoming its fill View.
+// `Color.opacity(_:)` stays the value method SwiftUI defines (it returns a Color).
+for (const style of [Color, LinearGradient]) {
+  const prototype = (style as unknown as { prototype: object }).prototype
+  for (const name of Object.getOwnPropertyNames(modifierPrototype)) {
+    if (name === "constructor" || name in prototype || typeof (modifierPrototype as Record<string, unknown>)[name] !== "function") continue
+    Object.defineProperty(prototype, name, {
+      configurable: true,
+      writable: true,
+      value(this: Color | LinearGradient, ...arguments_: unknown[]) {
+        return ((shapeStyleView(this) as unknown as Record<string, (...values: unknown[]) => unknown>)[name])(...arguments_)
+      },
+    })
+  }
+}
 
 /** Add the shared immutable modifier surface to a graph node. */
 export function decorate(node: ViewNode, owned = false): ModifiableViewNode {

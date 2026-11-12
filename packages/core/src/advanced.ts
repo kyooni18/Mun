@@ -41,10 +41,18 @@ export const Box = defineBuiltinView<BoxProps>(
   ({ children }) => viewElement("div", { "data-mun": "Box" }, children),
 ) as TypedViewConstructor<BoxProps, BoxCall>
 
+/**
+ * A SwiftUI Shape fills the space it is offered with the foreground style.
+ * `currentColor` makes `.foregroundStyle` paint it and `.fill`/`.background`
+ * replace it; stretching fills a frame, layer or ZStack cell. Without this a
+ * Shape was an empty zero-size element that drew nothing.
+ */
+const shapeFillStyle: Record<string, unknown> = { background: "currentColor", placeSelf: "stretch", minWidth: 0, minHeight: 0 }
+
 const emptyView = (name: string, style?: Record<string, unknown>) => defineBuiltinView(
   name,
   [initializer(`${name}()`, args => args.length === 0)],
-  () => viewElement("div", { "data-mun": name, style }),
+  () => viewElement("div", { "data-mun": name, style: { ...shapeFillStyle, ...style } }),
 )
 
 const continuousCornerStyle = (borderRadius: string): Record<string, unknown> => ({
@@ -63,10 +71,12 @@ export interface RoundedRectangleProps { readonly radius?: number | string }
 interface RoundedRectangleCall { (radius?: number | string): ModifiableViewNode }
 export const RoundedRectangle = defineBuiltinView<RoundedRectangleProps>(
   "RoundedRectangle",
-  [initializer("RoundedRectangle(radius?)", args => args.length <= 1 && (args[0] === undefined || typeof args[0] === "number" || typeof args[0] === "string"), args => ({ radius: args[0] as number | string | undefined }), [initializerKinds.value(false, "radius", undefined, "number | string")])],
+  // The parameter carries SwiftUI's label. With the label `radius`,
+  // `RoundedRectangle(cornerRadius: 8)` compiled and then threw at View creation.
+  [initializer("RoundedRectangle(cornerRadius?)", args => args.length <= 1 && (args[0] === undefined || typeof args[0] === "number" || typeof args[0] === "string"), args => ({ radius: args[0] as number | string | undefined }), [initializerKinds.value(false, "cornerRadius", undefined, "number | string", false, "radius")])],
   ({ radius = 8 }) => viewElement("div", {
     "data-mun": "RoundedRectangle",
-    style: continuousCornerStyle(layoutLength(radius) ?? "8px"),
+    style: { ...shapeFillStyle, ...continuousCornerStyle(layoutLength(radius) ?? "8px") },
   }),
 ) as TypedViewConstructor<RoundedRectangleProps, RoundedRectangleCall>
 

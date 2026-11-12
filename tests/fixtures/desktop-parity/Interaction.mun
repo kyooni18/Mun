@@ -33,6 +33,14 @@ struct InteractionApp: View {
         .overlay(alignment: .topTrailing) { Text('Badge').accessibilityIdentifier('badge') }
         .background { Color.red }
         .accessibilityIdentifier('layered')
+      RoundedRectangle(cornerRadius: 8).fill(Color.blue).frame(width: 60, height: 24).accessibilityIdentifier('shape-fill')
+      Circle().stroke(Color.red, lineWidth: 3).frame(width: 24, height: 24).accessibilityIdentifier('shape-stroke')
+      Rectangle().frame(width: 40, height: 10).foregroundStyle(Color.green).accessibilityIdentifier('shape-foreground')
+      Color.orange.frame(width: 30, height: 12).accessibilityIdentifier('color-view')
+      ZStack {
+        Color.purple
+        Text('On color')
+      }.accessibilityIdentifier('color-zstack')
       Button('Flip') { first.toggle() }.accessibilityIdentifier('flip')
       if first {
         BranchCounter(label: 'A').onAppear { log += 'A+' }.onDisappear { log += 'A-' }
