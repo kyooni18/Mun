@@ -637,7 +637,8 @@ export function animateDomAttribute(
   to: StyleValue,
   animation: Animation,
 ): boolean {
-  const options = attributeInterpolatorOptions(name, from, to)
+  const running = activeAttributeChannels.get(element)?.get(name)
+  const options = attributeInterpolatorOptions(name, running?.isActive() ? running.currentValue() : from, to)
   const plan = compileMotionPlan(animation)
   if (!options || (plan.repeatCount !== Number.POSITIVE_INFINITY && framesSuspended(element))) {
     dropAttributeChannel(element, name)
@@ -811,7 +812,7 @@ export function animateDomLayout(
   // animation continue with its own curve while layout converges in parallel.
   if (moved) {
     const currentTranslate = style.getPropertyValue("translate").trim()
-    if (!channels?.get("translate") && (!currentTranslate || currentTranslate === "none" || currentTranslate === "0px" || currentTranslate === "0px 0px")) {
+    if (!channels?.get("translate")?.isActive() && (!currentTranslate || currentTranslate === "none" || currentTranslate === "0px" || currentTranslate === "0px 0px")) {
       const inverse = `${dx}px ${dy}px`
       dropChannel(element, "translate")
       style.setProperty("translate", inverse)
@@ -820,7 +821,7 @@ export function animateDomLayout(
   }
   if (resized) {
     const currentScale = style.getPropertyValue("scale").trim()
-    if (!channels?.get("scale") && (!currentScale || currentScale === "none" || currentScale === "1" || currentScale === "1 1")) {
+    if (!channels?.get("scale")?.isActive() && (!currentScale || currentScale === "none" || currentScale === "1" || currentScale === "1 1")) {
       const inverse = `${sx} ${sy}`
       dropChannel(element, "scale")
       style.setProperty("scale", inverse)
