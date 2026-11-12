@@ -175,38 +175,72 @@ const filterTemplate = "blur(var(--mun-blur,0px)) brightness(var(--mun-brightnes
 const finite = (value: unknown, fallback: number): number => typeof value === "number" && Number.isFinite(value) ? value : fallback
 const fontWeights: Readonly<Record<string, number>> = Object.freeze({ ultraLight: 100, thin: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800, black: 900 })
 
+// A press outlives the handler closures: a state write during the press (including
+// the action itself) re-renders and replaces them. Keep the press on the element so
+// a later render continues the same gesture.
+type LongPress = { timer?: ReturnType<typeof setTimeout>; originX: number; originY: number; active: boolean; recognized: boolean; changed?: unknown }
+const longPresses = new WeakMap<object, LongPress>()
+const longPressFallbackKey = {}
+
 function longPressProps(modifier: ViewModifierNode): Record<string, unknown> {
   const duration = Math.max(0, finite(modifier.arguments[0], 0.5)) * 1000
   const distance = Math.max(0, finite(modifier.arguments[1], 10))
   const action = modifier.arguments[2]
   const changed = modifier.arguments[3]
   if (typeof action !== "function") return {}
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let originX = 0
-  let originY = 0
-  let active = false
-  const clear = () => {
-    if (timer !== undefined) clearTimeout(timer)
-    timer = undefined
-    if (active && typeof changed === "function") changed(false)
-    active = false
+  const pressOf = (event: { currentTarget?: unknown } | undefined): LongPress => {
+    const element = event?.currentTarget
+    const key = (element && typeof element === "object" ? element : longPressFallbackKey) as object
+    let press = longPresses.get(key)
+    if (!press) longPresses.set(key, press = { originX: 0, originY: 0, active: false, recognized: false })
+    press.changed = changed
+    return press
   }
+  const clear = (press: LongPress) => {
+    if (press.timer !== undefined) clearTimeout(press.timer)
+    press.timer = undefined
+    if (press.active && typeof press.changed === "function") press.changed(false)
+    press.active = false
+  }
+  const cancel = (event: { currentTarget?: unknown }) => clear(pressOf(event))
   return {
-    onPointerDown(event: { clientX?: number; clientY?: number }) {
-      clear()
-      active = true
-      originX = finite(event?.clientX, 0)
-      originY = finite(event?.clientY, 0)
+    onPointerDown(event: { clientX?: number; clientY?: number; currentTarget?: unknown }) {
+      const press = pressOf(event)
+      clear(press)
+      press.active = true
+      press.recognized = false
+      press.originX = finite(event?.clientX, 0)
+      press.originY = finite(event?.clientY, 0)
       if (typeof changed === "function") changed(true)
-      timer = setTimeout(() => { timer = undefined; action() }, duration)
+      press.timer = setTimeout(() => { press.timer = undefined; press.recognized = true; action() }, duration)
     },
-    onPointerMove(event: { clientX?: number; clientY?: number }) {
-      if (!active) return
-      if (Math.hypot(finite(event?.clientX, originX) - originX, finite(event?.clientY, originY) - originY) > distance) clear()
+    // The click that follows a recognized long press is not also a tap.
+    onClickCapture(event: { currentTarget?: unknown; stopPropagation?: () => void; preventDefault?: () => void }) {
+      const press = pressOf(event)
+      if (!press.recognized) return
+      press.recognized = false
+      event?.stopPropagation?.()
+      event?.preventDefault?.()
     },
-    onPointerUp: clear,
-    onPointerCancel: clear,
-    onPointerLeave: clear,
+    onPointerMove(event: { clientX?: number; clientY?: number; currentTarget?: unknown }) {
+      const press = pressOf(event)
+      if (!press.active) return
+      if (Math.hypot(finite(event?.clientX, press.originX) - press.originX, finite(event?.clientY, press.originY) - press.originY) > distance) clear(press)
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+  }
+}
+
+/** Return in a bare single-line field is SwiftUI's submit trigger; browsers only submit inputs owned by a form. */
+function submitKeyDown(submit: () => void) {
+  return (event: { key?: string; isComposing?: boolean; defaultPrevented?: boolean; shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; target?: unknown }) => {
+    if (event?.key !== "Enter" || event.isComposing || event.defaultPrevented || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+    const target = event.target as { localName?: string; type?: string; form?: unknown } | null | undefined
+    if (target?.localName !== "input" || target.form) return
+    if (/^(?:button|submit|reset|checkbox|radio|file|image|color|range)$/.test(String(target.type ?? "text"))) return
+    submit()
   }
 }
 
@@ -304,6 +338,9 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "mask": result = { style: modifier.props && typeof modifier.props === "object" && "style" in modifier.props ? (modifier.props as { style?: unknown }).style : {} }; break
     case "clipShape": result = { style: modifier.props && typeof modifier.props === "object" && "style" in modifier.props ? (modifier.props as { style?: unknown }).style : {} }; break
     case "clipped": result = { style: { overflow: "hidden" } }; break
+    case "fill": result = { style: { background: String(value) } }; break
+    // CSS has no centered stroke; an inset border follows the shape's corner radius.
+    case "stroke": result = { style: { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, boxSizing: "border-box" } }; break
     case "cornerRadius": result = { style: { borderRadius: layoutLength(value) } }; break
     case "resizable": result = { style: { width: "100%", height: "100%" } }; break
     case "border": result = { style: { border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}` } }; break
@@ -359,7 +396,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "symbolRenderingMode": result = { style: { "--mun-symbol-rendering-mode": value == null ? "automatic" : String(value) } as CSSProperties }; break
     case "symbolVariant": result = { style: { "--mun-symbol-variant": String(value) } as CSSProperties }; break
     case "id": result = { "data-mun-id": String(value), key: value }; break
-    case "onSubmit": result = typeof value === "function" ? { onSubmit: (event: { preventDefault?: () => void }) => { event.preventDefault?.(); value() } } : {}; break
+    case "onSubmit": result = typeof value === "function" ? { onSubmit: (event: { preventDefault?: () => void }) => { event.preventDefault?.(); value() }, onKeyDown: submitKeyDown(value as () => void) } : {}; break
     case "focusable": result = value === false ? { tabIndex: -1 } : { tabIndex: 0, ...(typeof modifier.arguments[1] === "function" ? { onFocus: () => (modifier.arguments[1] as (focused: boolean) => void)(true), onBlur: () => (modifier.arguments[1] as (focused: boolean) => void)(false) } : {}) }; break
     case "draggable": result = { draggable: true, onDragStart: (event: { dataTransfer?: { setData?: (type: string, value: string) => void } }) => { let serialized = String(value); try { serialized = typeof value === "string" ? value : JSON.stringify(value) } catch {}; event.dataTransfer?.setData?.("application/x-mun+json", serialized) } }; break
     case "dropDestination": {
@@ -455,8 +492,19 @@ function applyProps(content: ReactNode, extra: Record<string, unknown>): ReactNo
     const className = [currentClass, nextClass].filter(Boolean).join(" ")
     const composedStyle = nextStyle ? { ...currentStyle, ...nextStyle } : currentStyle
     if (nextStyle?.transform && currentStyle.transform) composedStyle.transform = `${currentStyle.transform} ${nextStyle.transform}`
+    // Several modifiers can handle one event on one element (Button + .onTapGesture,
+    // .onHover + .onLongPressGesture); run the inner handler first, then the new one.
+    const composed: Record<string, unknown> = {}
+    for (const key of Object.keys(appliedExtra)) {
+      const next = appliedExtra[key]
+      const before = current[key]
+      if (typeof next === "function" && typeof before === "function" && before !== next && /^on[A-Z]/.test(key)) {
+        composed[key] = (...args: unknown[]) => { (before as (...values: unknown[]) => void)(...args); (next as (...values: unknown[]) => void)(...args) }
+      }
+    }
     const props = {
       ...appliedExtra,
+      ...composed,
       ...(className ? { className } : {}),
       ...( "style" in appliedExtra ? { style: composedStyle } : {}),
     }
