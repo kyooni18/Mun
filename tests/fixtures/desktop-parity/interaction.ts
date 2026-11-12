@@ -1,4 +1,5 @@
 import * as C from '@mun-ui/core'
+import { mount, renderToHTML } from '@mun-ui/web'
 import InteractionApp from './Interaction.mun'
 
 type Harness = {
@@ -14,7 +15,7 @@ type Harness = {
 
 // Input contracts that used to compile and then do nothing. They dispatch real
 // DOM events, so the same assertions run in Chromium and the actual WKWebView.
-export async function runInteraction({ root, test, show, settle, check, eq, binding }: Harness) {
+export async function runInteraction({ root, test, show, settle, check, eq, reactive, binding }: Harness) {
   const find = (name: string) => root.querySelector(`[data-accessibility-id="${name}"]`) as HTMLElement
   const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
   const pointer = (element: Element, type: string) => element.dispatchEvent(new PointerEvent(type, { bubbles: type !== 'pointerenter' && type !== 'pointerleave', cancelable: true, clientX: 5, clientY: 5 }))
@@ -102,6 +103,79 @@ export async function runInteraction({ root, test, show, settle, check, eq, bind
     await pause(450)
     eq(find('animated-state').textContent, 'moved', 'withAnimation body ran')
     return { lifecycle: 'A+ A- B+ B- A+', state: 'reset per branch' }
+  })
+
+  await test('mun.transition-shorthand', ['modifier:transition'], 'Compiled .transition(.opacity) and .transition(.move(edge:).combined(with:)) interpolate on insertion and on removal (the leaving element keeps animating outside the layout) instead of appearing and vanishing instantly.', async () => {
+    await show(InteractionApp)
+    const anywhere = (name: string) => document.querySelector(`[data-accessibility-id="${name}"]`) as HTMLElement | null
+    const partial = (name: string, phase: string) => {
+      const element = anywhere(name)
+      check(element, `${name} missing during ${phase}`)
+      const opacity = Number(getComputedStyle(element!).opacity)
+      check(opacity > 0 && opacity < 1, `${name} ${phase} opacity not interpolating: ${opacity}`)
+    }
+    find('reveal').click()
+    await pause(120)
+    partial('faded', 'insertion')
+    partial('moved-in', 'insertion')
+    const enteringTop = anywhere('moved-in')!.getBoundingClientRect().top
+    await pause(400)
+    eq(getComputedStyle(find('faded')).opacity, '1', 'insertion settles')
+    check(enteringTop < find('moved-in').getBoundingClientRect().top - 1, 'move(edge: .top) enters from above its resting position')
+    find('reveal').click()
+    await pause(120)
+    partial('faded', 'removal')
+    eq(root.contains(anywhere('faded')), false, 'leaving element is out of the layout')
+    await pause(500)
+    eq(anywhere('faded'), null, 'removed after the exit animation')
+    return { insertion: 'interpolated', removal: 'interpolated then removed' }
+  })
+
+  await test('state.environment-propagation', ['modifier:environment'], 'Changing an ancestor .environment value re-renders child and grandchild Views whose own props did not change, patching the existing elements.', async () => {
+    const theme = C.State('light')
+    const Leaf = C.defineView('ParityEnvironmentLeaf', {
+      initializers: [C.initializer('ParityEnvironmentLeaf()', (args: unknown[]) => args.length === 0)],
+      body: () => C.Text(`leaf ${C.environmentValue('parityTheme')}`).accessibilityIdentifier('environment-leaf'),
+    })
+    const Reader = C.defineView('ParityEnvironmentReader', {
+      initializers: [C.initializer('ParityEnvironmentReader()', (args: unknown[]) => args.length === 0)],
+      body: () => C.VStack(C.Text(`reader ${C.environmentValue('parityTheme')}`).accessibilityIdentifier('environment-reader'), Leaf()),
+    })
+    await show(reactive(() => C.VStack(Reader()).environment('parityTheme', theme.value)))
+    const reader = find('environment-reader')
+    eq([reader.textContent, find('environment-leaf').textContent], ['reader light', 'leaf light'], 'initial environment')
+    theme.value = 'dark'
+    await settle()
+    eq([find('environment-reader').textContent, find('environment-leaf').textContent], ['reader dark', 'leaf dark'], 'updated environment')
+    eq(find('environment-reader') === reader, true, 'element patched in place')
+    return { child: 'dark', grandchild: 'dark' }
+  })
+
+  await test('hydration.browser-features', ['modifier:scaleEffect', 'modifier:frame', 'View:Menu'], 'A hydrated server tree keeps what a client mount has: transformed bare Text stays a transformable box with scaled bounds and a Menu opens from the keyboard; frame(maxWidth: Infinity) fills its container.', async () => {
+    const hydrate = async (make: () => any) => {
+      await show(C.Text(''))
+      root.innerHTML = renderToHTML(make())
+      const server = root.firstElementChild as HTMLElement
+      const dispose = mount(make(), root, { hydrate: true } as any)
+      await settle()
+      eq(root.firstElementChild === server, true, 'server element adopted')
+      return { server, dispose }
+    }
+    const scaled = await hydrate(() => C.Text('Scaled').scaleEffect(2))
+    const natural = scaled.server.offsetWidth
+    check(Math.abs(scaled.server.getBoundingClientRect().width - natural * 2) <= 1, `hydrated Text is not scaled: ${scaled.server.getBoundingClientRect().width} vs ${natural}`)
+    scaled.dispose()
+    const menu = await hydrate(() => C.Menu('Actions', () => [C.Button('First', () => {}), C.Button('Last', () => {})]))
+    const summary = root.querySelector('summary')!
+    summary.focus()
+    summary.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    await settle()
+    eq([root.querySelector('details')!.open, document.activeElement?.textContent], [true, 'First'], 'hydrated Menu keyboard')
+    menu.dispose()
+    root.replaceChildren()
+    await show(C.VStack({ alignment: 'leading' }, C.Text('Fill').frame({ maxWidth: Infinity }).accessibilityIdentifier('fill')).frame({ width: 300 }))
+    eq(Math.round(find('fill').getBoundingClientRect().width), 300, 'numeric Infinity fills')
+    return { scale: 2, menu: 'keyboard', fill: 300 }
   })
 
   await test('hit-testing.zstack-layers', ['View:ZStack', 'modifier:allowsHitTesting'], 'A same-size upper ZStack layer with allowsHitTesting(false) lets a real hit test reach the Button below; a hit-testable upper layer still receives it.', async () => {

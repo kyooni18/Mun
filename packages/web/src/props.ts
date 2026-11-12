@@ -11,7 +11,7 @@ import { syncBuiltinControls } from "./controls.js"
 import { syncSymbolRenderingMode } from "./symbols.js"
 import { syncAccessibilityElement } from "./accessibility.js"
 
-function syncBrowserFeatures(element: Element, props: Record<string, unknown> | undefined): void {
+export function syncBrowserFeatures(element: Element, props: Record<string, unknown> | undefined): void {
   syncContinuousCorners(element, props?.style)
   syncControlStyles(element)
   syncTextLayout(element, props?.style)

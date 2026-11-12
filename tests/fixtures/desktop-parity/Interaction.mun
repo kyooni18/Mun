@@ -15,6 +15,7 @@ struct InteractionApp: View {
   @State var first = true
   @State var log = ''
   @State var animated = false
+  @State var revealed = false
   var body: some View {
     VStack(spacing: 4) {
       Text("default \(long)").frame(width: 120, height: 24).onLongPressGesture { long += 1 }.accessibilityIdentifier('long-default')
@@ -41,6 +42,11 @@ struct InteractionApp: View {
       Text(log).accessibilityIdentifier('branch-log')
       Button('Animate') { withAnimation { animated.toggle() } }.accessibilityIdentifier('animate')
       Text(animated ? 'moved' : 'rest').accessibilityIdentifier('animated-state')
+      Button('Reveal') { withAnimation(.linear(duration: 0.3)) { revealed.toggle() } }.accessibilityIdentifier('reveal')
+      if revealed {
+        Text('Faded').transition(.opacity).accessibilityIdentifier('faded')
+        Text('Moved').transition(.move(edge: .top).combined(with: .opacity)).accessibilityIdentifier('moved-in')
+      }
     }
   }
 }

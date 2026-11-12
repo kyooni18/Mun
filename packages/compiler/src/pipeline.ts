@@ -1811,6 +1811,48 @@ function lowerNamedMunCalls(source: string, registry: InitializerSymbolRegistry 
 }
 
 /**
+ * `.transition(_:)` takes an AnyTransition written with implicit members:
+ * `.opacity`, `.move(edge: .top)`, `.scale.combined(with: .opacity)`,
+ * `.asymmetric(insertion: .scale, removal: .opacity)`. Resolve the leading
+ * member against `Transition` and drop the labels, so the runtime receives a
+ * real Transition rather than a string it cannot animate.
+ */
+function lowerTransitionArgument(value: string): string {
+  const source = value.trim().replace(/^AnyTransition(?=\.)/, "")
+  if (!source.startsWith(".")) return value
+  let output = "Transition"
+  let cursor = 0
+  while (cursor < source.length) {
+    const member = /^\.([A-Za-z_$][A-Za-z0-9_$]*)/.exec(source.slice(cursor))
+    if (!member) return value
+    output += member[0]
+    cursor += member[0].length
+    if (source[cursor] !== "(") {
+      // SwiftUI spells the default scale and blur as properties; the runtime factories are calls.
+      if (member[1] === "scale" || member[1] === "blur") output += "()"
+      continue
+    }
+    const close = matching(source, cursor, "(", ")")
+    const lowered = splitTopLevel(source.slice(cursor + 1, close)).filter(argument => argument.trim()).map(argument => {
+      const colon = topLevelColon(argument)
+      const label = colon < 0 ? undefined : argument.slice(0, colon).trim()
+      const labeled = label !== undefined && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(label)
+      const inner = (labeled ? argument.slice(colon + 1) : argument).trim()
+      if (member[1] === "combined" || member[1] === "asymmetric") return lowerTransitionArgument(inner)
+      if (member[1] === "animation") {
+        if (!inner.startsWith(".")) return inner
+        // `.default` is a value; the timing curves are factories with defaulted durations.
+        return /^\.[A-Za-z_$][A-Za-z0-9_$]*$/.test(inner) && inner !== ".default" ? `Animation${inner}()` : `Animation${inner}`
+      }
+      return /^\.[A-Za-z_$][A-Za-z0-9_$]*$/.test(inner) ? JSON.stringify(inner.slice(1)) : inner
+    })
+    output += `(${lowered.join(", ")})`
+    cursor = close + 1
+  }
+  return output
+}
+
+/**
  * SwiftUI modifiers use argument labels even though their JavaScript runtime
  * implementation ultimately receives positional values or an option record.
  * Lower those labels before the source reaches TypeScript so authoring syntax
@@ -1850,6 +1892,8 @@ function lowerNamedModifierCalls(source: string): string {
         // `.font(.system(size: 13, weight: .bold))` / `.font(Font.system(size:))`
         // carry Swift labels inside the member call.
         || (identifier.name === "font" && /^\s*(?:Font)?\.system\s*\([^)]*\bsize\s*:/.test(argumentsSource))
+        // `.transition(.move(edge: .top))`, `.transition(.scale.combined(with: .opacity))`
+        || (identifier.name === "transition" && /^\s*(?:AnyTransition)?\./.test(argumentsSource))
       if ((!swiftUIModifierLowering(identifier.name) && !swiftClosure && !implicitMember)
         || (!swiftClosure && !contentTransitionShorthand && !implicitMember && !argumentsList.some(argument => topLevelColon(argument) >= 0))) {
         cursor = close
@@ -1885,6 +1929,7 @@ function lowerNamedModifierCalls(source: string): string {
     const lowerModifierValue = (value: string, label?: string): string => {
       if (/^\s*\{\s*[A-Za-z_$][A-Za-z0-9_$]*\s+in\b/.test(value)) return lowerCallback(value, true)
       if (candidate.name === "contentTransition") return lowerContentTransitionArgument(value)
+      if (candidate.name === "transition") return lowerTransitionArgument(value)
       if (candidate.name === "onTapGesture" && label === "perform") return lowerCallback(value, false)
       if (candidate.name === "onLongPressGesture" && label === "perform") return lowerCallback(value, false)
       if (candidate.name === "onLongPressGesture" && label === "onPressingChanged") return lowerCallback(value, true)

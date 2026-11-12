@@ -9,7 +9,7 @@ import {
   styleAttribute,
   type DomRenderContext,
 } from "./shared.js"
-import { rememberDomProps, setDomEvent, synchronizeDomSelectValue } from "./props.js"
+import { rememberDomProps, setDomEvent, syncBrowserFeatures, synchronizeDomSelectValue } from "./props.js"
 
 const HTML_NS = "http://www.w3.org/1999/xhtml"
 
@@ -137,6 +137,11 @@ function activateHydratedProps(source: Element, target: Element, context: DomRen
     const Event = target.ownerDocument.defaultView?.Event
     if (Event) target.dispatchEvent(new Event("input", { bubbles: true }))
   }
+  // Prop application skips browser-derived behavior while hydrating, and the
+  // client candidate it would have run on is never connected. Run it for the
+  // adopted server element, or a hydrated page loses what a client mount has:
+  // transformable inline Text, keyboard menus/steppers, fitted text, filters.
+  syncBrowserFeatures(target, context.domProps.get(target))
 }
 
 export function hydrateNode(source: Node, target: Node, context: DomRenderContext): boolean {

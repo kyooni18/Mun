@@ -540,6 +540,7 @@ export interface Modifiers {
   animation(animation: Animation | null): ModifiableViewNode
   animation(animation: Animation | null, value: unknown): ModifiableViewNode
   transition(transition: Transition): ModifiableViewNode
+  transition(name: "identity" | "opacity" | "scale" | "slide" | "blur"): ModifiableViewNode
   contentTransition(transition: ContentTransition): ModifiableViewNode
   style(value: MunStyleProperties): ModifiableViewNode
   className(value: ClassValue): ModifiableViewNode

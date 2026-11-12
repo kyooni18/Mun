@@ -666,7 +666,9 @@ export const Section = defineBuiltinView<{ title?: string; content: ViewValue[] 
     initializer("@ViewBuilder content", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [stackContent]),
     initializer("title, @ViewBuilder content", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ title: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "title", undefined, "string"), stackContent]),
   ],
-  ({ title, content }) => viewElement("section", { "data-mun": "Section" }, [
+  // Rows are a vertical run, like List: bare Text rows are inline spans and
+  // would otherwise flow side by side on one line.
+  ({ title, content }) => viewElement("section", { "data-mun": "Section", style: { display: "flex", flexDirection: "column", alignItems: "stretch" } }, [
     ...(title === undefined ? [] : [Text(title)]),
     ...content,
   ]),
@@ -678,7 +680,7 @@ export const List = defineBuiltinView<{ content: ViewValue[] }>(
     initializer("@ViewBuilder content", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [stackContent]),
     initializer("...children", args => args.every(value => typeof value !== "function"), args => ({ content: args.flatMap(stackChildren) })),
   ],
-  ({ content }) => viewElement("ul", { "data-mun": "List", style: { listStyle: "none", padding: 0, margin: 0 } }, content),
+  ({ content }) => viewElement("ul", { "data-mun": "List", style: { listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", alignItems: "stretch" } }, content),
 )
 
 function lazyStyle(options: LazyOptions): Record<string, string | undefined> {

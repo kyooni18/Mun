@@ -765,7 +765,7 @@ async function run() {
   await test(
     'views.list-group-section',
     ['View:Group', 'View:Box', 'View:List', 'View:Section', 'View:Divider'],
-    'Grouping preserves sibling content and section heading order',
+    'Grouping preserves sibling content and section heading order; List and Section rows are measured one per line at a shared leading edge',
     async () => {
       await show(
         C.Box(
@@ -776,6 +776,20 @@ async function run() {
       eq(root.textContent, 'ABHeadingItem')
       eq(root.querySelectorAll('ul section').length, 1)
       check(root.querySelector('[data-mun="Divider"]'), 'divider')
+      // Rows are one per line at the list's leading edge, in a List and in a Section.
+      await show(
+        C.List(
+          C.Text('one'),
+          C.Text('two'),
+          C.Section('Heading', () => [C.Text('three'), C.Text('four')]),
+        ).frame({ width: 300 }),
+      )
+      const rows = Array.from(root.querySelectorAll('span')).map((row) => rect(row))
+      eq(rows.length, 5, 'rows and heading')
+      for (let index = 1; index < rows.length; index += 1) {
+        check(rows[index].top >= rows[index - 1].bottom - 0.5, `row ${index} must be below row ${index - 1}`)
+        near(rows[index].left, rows[0].left, `row ${index} leading edge`)
+      }
       return 'ABHeadingItem'
     },
   )

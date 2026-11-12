@@ -2,7 +2,7 @@ import { applyEnvironment } from "../observation.js"
 import { lifecycleView, type TaskSignal } from "../lifecycle.js"
 import type { Animation } from "../animation.js"
 import type { FrameOptions } from "../layout.js"
-import type { Transition } from "../transition.js"
+import { Transition } from "../transition.js"
 import type { ContentTransition } from "../content-transition.js"
 import type { MunStyleProperties } from "../html.js"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corners.js"
@@ -28,6 +28,17 @@ function builderLayer(arguments_: readonly unknown[]): { readonly content: unkno
   return {
     content: views.length === 1 ? views[0] : viewFragment(views),
     alignment: arguments_.find(value => typeof value === "string") ?? "center",
+  }
+}
+
+function namedTransition(name: string): Transition | undefined {
+  switch (name) {
+    case "identity": return Transition.identity
+    case "opacity": return Transition.opacity
+    case "scale": return Transition.scale()
+    case "blur": return Transition.blur()
+    case "slide": return Transition.slide
+    default: return undefined
   }
 }
 
@@ -223,7 +234,15 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
     return decorate(this)
   },
   gap(this: ViewNode, value: Length) { return applyModifier(this, "gap", [value]) },
-  frame(this: ViewNode, options: FrameOptions = {}) {
+  frame(this: ViewNode, authored: FrameOptions = {}) {
+    // JavaScript callers write SwiftUI's `.infinity` as the number Infinity.
+    // Left as a number it matched no CSS length and the frame silently did
+    // not expand; normalize it to the value the layout already understands.
+    let options = authored
+    for (const key of ["maxWidth", "maxHeight"] as const) {
+      const descriptor = authored && typeof authored === "object" ? Object.getOwnPropertyDescriptor(authored, key) : undefined
+      if (descriptor && "value" in descriptor && descriptor.value === Number.POSITIVE_INFINITY) options = { ...options, [key]: "infinity" }
+    }
     // A frame with no bound on an axis is as flexible as its content there.
     const proposal = frameProposal(this, options)
     return applyModifier(this, "frame", proposal ? [options, proposal] : [options])
@@ -372,7 +391,14 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
     if (arguments.length === 1) return applyModifier(this, "animation", [animation ?? null])
     return applyModifier(this, "animation", [animation ?? null, value])
   },
-  transition(this: ViewNode, transition: Transition) { return applyModifier(this, "transition", [transition]) },
+  transition(this: ViewNode, transition: Transition | string) {
+    // Implicit-member shorthand reaches the runtime as a name ("opacity"). The
+    // renderers only animate a Transition object, so a name used to be a
+    // transition that silently never ran.
+    const resolved = typeof transition === "string" ? namedTransition(transition) : transition
+    if (!resolved || typeof resolved !== "object" || !("descriptor" in resolved)) throw new TypeError(`.transition(_:) requires a Transition, received ${typeof transition === "string" ? JSON.stringify(transition) : typeof transition}`)
+    return applyModifier(this, "transition", [resolved])
+  },
   contentTransition(this: ViewNode, transition: ContentTransition) { return applyModifier(this, "contentTransition", [transition]) },
   style(this: ViewNode, value: MunStyleProperties) { return applyModifier(this, "style", [value]) },
   className(this: ViewNode, value: ClassValue) { return applyModifier(this, "className", [value]) },

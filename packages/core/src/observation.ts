@@ -55,6 +55,35 @@ export function bindEnvironmentScope<F extends (...args: any[]) => any>(scope: E
   return bound
 }
 
+/**
+ * Renderer bridge: whether two View render functions see the same environment.
+ * A renderer that skips a child whose props did not change must still re-run
+ * it when an ancestor's `.environment(...)` value changed, or the child keeps
+ * showing the old value.
+ */
+export function sameEnvironment(previous: unknown, next: unknown): boolean {
+  const before = typeof previous === "function" ? scopesByFunction.get(previous) : undefined
+  const after = typeof next === "function" ? scopesByFunction.get(next) : undefined
+  if (before === after) return true
+  const flatten = (scope: EnvironmentScope | undefined): Map<unknown, unknown> | undefined => {
+    let values: Map<unknown, unknown> | undefined
+    for (let current = scope; current; current = current.parent) {
+      for (const [key, value] of current.overrides) {
+        if (!(values ??= new Map()).has(key)) values.set(key, value)
+      }
+    }
+    return values
+  }
+  const left = flatten(before)
+  const right = flatten(after)
+  if (!left || !right) return left === right
+  if (left.size !== right.size) return false
+  for (const [key, value] of left) {
+    if (!right.has(key) || !Object.is(right.get(key), value)) return false
+  }
+  return true
+}
+
 function systemColorScheme(): "light" | "dark" {
   try {
     const host = globalThis as { matchMedia?: (query: string) => { matches: boolean } }

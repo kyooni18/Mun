@@ -16,6 +16,7 @@ export { renderViewNodeAt } from "./graph/renderer.js"
 export { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "./internal-layout.js"
 export { mapStateArrayData, reactiveIdentity } from "./state.js"
 export { collectionCount, collectionIsEmpty } from "./collection-members.js"
+export { sameEnvironment } from "./observation.js"
 export { snapshotStateArrayForSubscription } from "./state-internal.js"
 export type {
   CompiledPatchIR,

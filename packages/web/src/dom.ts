@@ -29,6 +29,7 @@ import {
   keyedCollectionEntryKey,
   keyedCollectionEntries,
   reactiveIdentity,
+  sameEnvironment,
   renderViewNodeAt,
   type KeyedCollectionEntry,
   type KeyedCollectionViewNode,
@@ -3795,6 +3796,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       && !boundary.scheduled
       && boundary.host === node.host
       && shallowRecordEqual(boundary.resolvedProps, resolvedProps)
+      && sameEnvironment(boundary.node?.render, node.render)
       && boundary.currentNodes.length > 0
       && boundary.currentNodes.every(current => current.parentNode !== null)
 

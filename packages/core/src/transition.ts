@@ -78,6 +78,11 @@ export class Transition {
     })
   }
 
+  /** SwiftUI's `.slide`: enters from the leading edge and leaves to the trailing edge. */
+  static get slide(): Transition {
+    return Transition.asymmetric(Transition.move("leading"), Transition.move("trailing"))
+  }
+
   /** Blurs the view in from / out to `radius`. */
   static blur(radius = 8): Transition {
     const normalized = finitePositive(radius, 8)
