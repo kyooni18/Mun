@@ -236,6 +236,9 @@ const views = Object.freeze({
     initializers: [
       { signature: "init(_:selection:content:)", parameters: [positional("title", "string"), bound("selection"), content()], contract: "subset", subset: `${localization} Content must be Text views with static .tag(_:) values (optionally .disabled(true)).`, native: "divergent", divergence: "Always renders the radio-group style. .pickerStyle(.radioGroup) is the faithful spelling; other styles are rejected.", web: "approximation" },
     ],
+    compat: { initializers: [
+      { signature: "init(_:selection:content:)", runtimeIndex: 1, parameters: [{ kind: "value", name: "title", required: true, type: "string" }, { ...compatBinding("selection"), name: "value" }, compatBuilder("options", "content", true)] },
+    ] },
   },
   ProgressView: {
     kind: "view",
@@ -577,6 +580,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
     kind: "modifier",
     name: "tag",
     signatures: [{ signature: "tag(_:includeOptional:)", parameters: [positional("tag"), labeled("includeOptional", "boolean", false)], contract: "subset", subset: "Only inside Picker content, with a static string or number.", native: "parity", web: "approximation" }],
+    compat: { signatures: ["tag(_:)"] },
   },
   {
     kind: "modifier",

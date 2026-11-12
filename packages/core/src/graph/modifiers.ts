@@ -309,6 +309,8 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   sheet(this: ViewNode, ...args: unknown[]) { return withSheet(this, args) },
   /** `.alert(_:isPresented:) { actions }`. */
   alert(this: ViewNode, ...args: unknown[]) { return withAlert(this, args) },
+  /** `.tag(_:)` labels a Picker row; it has no effect outside Picker content. */
+  tag(this: ViewNode, value: string | number) { return applyModifier(this, "tag", [value]) },
   opacity(this: ViewNode, value: number) { return applyModifier(this, "opacity", [value]) },
   aspectRatio(this: ViewNode, ratio: unknown, contentMode: unknown) { return applyModifier(this, "aspectRatio", [ratio, contentMode]) },
   scaledToFit(this: ViewNode) { return applyModifier(this, "scaledToFit", []) },

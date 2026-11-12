@@ -12,7 +12,7 @@ Snapshot: 5785 reference symbols of 107536 public symbols (sha256 761859433b7a�
 | Surface | Native semantic parity | Deliberate divergence | Compatibility-only | Unsupported (listed) |
 | --- | --- | --- | --- | --- |
 | View initializers | 19 | 7 | 4 | 28 Views |
-| Modifier overloads | 26 | 2 | 96 | 20 modifiers |
+| Modifier overloads | 26 | 2 | 99 | 18 modifiers |
 | Value members | 48 | 19 | 0 | — |
 
 Native lowering implements 26 View overloads, 28 modifier overloads and 67 value members; `pnpm check:swiftui-manifest` proves these sets equal the native claims above.
@@ -86,7 +86,7 @@ Native lowering implements 26 View overloads, 28 modifier overloads and 67 value
 | View | `.lineLimit(_:reservesSpace:)` | source-contract subset | compatibility-only | web approximation | Compatibility Web graph only, with web-oriented value families. |
 | View | `.multilineTextAlignment(_:)` | source-contract parity | native semantic parity | web approximation |  |
 
-Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; rejected by canonical `.mun`): `.scaleEffect`, `.rotationEffect`, `.contentTransition`, `.mask`, `.aspectRatio`, `.scaledToFit`, `.scaledToFill`, `.fixedSize`, `.position`, `.zIndex`, `.clipShape`, `.clipped`, `.resizable`, `.border`, `.stroke`, `.shadow`, `.blur`, `.brightness`, `.contrast`, `.saturation`, `.grayscale`, `.hueRotation`, `.colorInvert`, `.colorMultiply`, `.blendMode`, `.compositingGroup`, `.drawingGroup`, `.luminanceToAlpha`, `.tint`, `.fontDesign`, `.fontWidth`, `.underline`, `.strikethrough`, `.monospaced`, `.monospacedDigit`, `.kerning`, `.tracking`, `.baselineOffset`, `.lineSpacing`, `.minimumScaleFactor`, `.truncationMode`, `.textCase`, `.allowsTightening`, `.hidden`, `.allowsHitTesting`, `.onTapGesture`, `.onLongPressGesture`, `.onHover`, `.preferredColorScheme`, `.controlSize`, `.scrollDisabled`, `.scrollIndicators`, `.scrollBounceBehavior`, `.scrollClipDisabled`, `.scrollDismissesKeyboard`, `.accessibilityHint`, `.accessibilityValue`, `.accessibilityHidden`, `.accessibilityIdentifier`, `.accessibilityHeading`, `.accessibilitySortPriority`, `.ignoresSafeArea`, `.safeAreaPadding`, `.gridCellColumns`, `.gridCellUnsizedAxes`, `.gridCellAnchor`, `.gridColumnAlignment`, `.transformEffect`, `.projectionEffect`, `.rotation3DEffect`, `.backgroundStyle`, `.dynamicTypeSize`, `.focusable`, `.buttonStyle`, `.toggleStyle`, `.textFieldStyle`, `.textEditorStyle`, `.listStyle`, `.labelStyle`, `.progressViewStyle`, `.listRowInsets`, `.listRowBackground`, `.listRowSeparator`, `.listSectionSeparator`, `.symbolRenderingMode`, `.symbolVariant`, `.draggable`, `.dropDestination`, `.accessibilityElement`, `.accessibilityAction`, `.margin`, `.gap`, `.fontSize`, `.foreground`, `.style`, `.className`, `.withProps`, `.keyed`, `.elementRef`, `.modifier`, `.continuousCorners`.
+Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; rejected by canonical `.mun`): `.scaleEffect`, `.rotationEffect`, `.contentTransition`, `.sheet`, `.alert`, `.mask`, `.aspectRatio`, `.scaledToFit`, `.scaledToFill`, `.fixedSize`, `.position`, `.zIndex`, `.clipShape`, `.clipped`, `.resizable`, `.border`, `.stroke`, `.shadow`, `.blur`, `.brightness`, `.contrast`, `.saturation`, `.grayscale`, `.hueRotation`, `.colorInvert`, `.colorMultiply`, `.blendMode`, `.compositingGroup`, `.drawingGroup`, `.luminanceToAlpha`, `.tint`, `.fontDesign`, `.fontWidth`, `.underline`, `.strikethrough`, `.monospaced`, `.monospacedDigit`, `.kerning`, `.tracking`, `.baselineOffset`, `.lineSpacing`, `.minimumScaleFactor`, `.truncationMode`, `.textCase`, `.allowsTightening`, `.hidden`, `.allowsHitTesting`, `.onTapGesture`, `.onLongPressGesture`, `.onHover`, `.preferredColorScheme`, `.controlSize`, `.scrollDisabled`, `.scrollIndicators`, `.scrollBounceBehavior`, `.scrollClipDisabled`, `.scrollDismissesKeyboard`, `.accessibilityHint`, `.accessibilityValue`, `.accessibilityHidden`, `.accessibilityIdentifier`, `.accessibilityHeading`, `.accessibilitySortPriority`, `.ignoresSafeArea`, `.safeAreaPadding`, `.gridCellColumns`, `.gridCellUnsizedAxes`, `.gridCellAnchor`, `.gridColumnAlignment`, `.transformEffect`, `.projectionEffect`, `.rotation3DEffect`, `.backgroundStyle`, `.dynamicTypeSize`, `.focusable`, `.buttonStyle`, `.toggleStyle`, `.textFieldStyle`, `.textEditorStyle`, `.listStyle`, `.labelStyle`, `.progressViewStyle`, `.listRowInsets`, `.listRowBackground`, `.listRowSeparator`, `.listSectionSeparator`, `.symbolRenderingMode`, `.symbolVariant`, `.draggable`, `.dropDestination`, `.accessibilityElement`, `.accessibilityAction`, `.margin`, `.gap`, `.fontSize`, `.foreground`, `.style`, `.className`, `.withProps`, `.keyed`, `.elementRef`, `.modifier`, `.continuousCorners`.
 
 ## Values
 
@@ -207,9 +207,7 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 | ViewThatFits | layout-dependent View selection is not part of Semantic UI IR |
 | AnyView | Mün Views are lowered statically |
 | EmptyView | use an empty if branch |
-| .sheet | presentation is not yet a runtime semantic |
 | .popover | presentation is not yet a runtime semantic |
-| .alert | presentation is not yet a runtime semantic |
 | .confirmationDialog | presentation is not yet a runtime semantic |
 | .toolbar | toolbars need the window/navigation model first |
 | .navigationTitle | navigation is not yet a runtime semantic |

@@ -139,7 +139,7 @@ export const TextArea = defineBuiltinView<TextAreaProps>(
 ) as TypedViewConstructor<TextAreaProps, TextAreaCall>
 
 export interface PickerOption<T extends string | number> { readonly label: string; readonly value: T; readonly disabled?: boolean }
-export interface PickerProps { readonly value: BindingRef<string | number>; readonly options: readonly PickerOption<string | number>[] }
+export interface PickerProps { readonly value: BindingRef<string | number>; readonly options: readonly PickerOption<string | number>[]; readonly title?: string }
 interface PickerCall { <T extends string | number>(value: BindingRef<T>, options: readonly PickerOption<NoInfer<T>>[]): ModifiableViewNode }
 
 function snapshotPickerOptions(value: unknown): readonly PickerOption<string | number>[] | undefined {
@@ -175,6 +175,29 @@ function snapshotPickerOptions(value: unknown): readonly PickerOption<string | n
   }
 }
 
+/** Visible text of a row: the strings under it, ignoring modifiers. */
+function rowText(node: unknown): string {
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (typeof node !== "object" || node === null) return ""
+  const record = node as { readonly kind?: string; readonly content?: unknown; readonly children?: unknown }
+  if (record.kind === "modified") return rowText(record.content)
+  return arrayCheck(record.children) === true ? (record.children as readonly unknown[]).map(rowText).join("") : ""
+}
+
+/** `Picker { Text("A").tag("a") }`: one option per tagged row. */
+function taggedPickerOptions(rows: readonly unknown[]): readonly PickerOption<string | number>[] {
+  const flat = (value: unknown): unknown[] => {
+    const record = value as { readonly kind?: string; readonly children?: unknown } | null
+    return record && typeof record === "object" && record.kind === "fragment" && arrayCheck(record.children) === true ? (record.children as unknown[]).flatMap(flat) : [value]
+  }
+  return requirePickerOptions(rows.flatMap(flat).map(row => {
+    const modifiers = (row as { readonly kind?: string; readonly modifiers?: readonly { readonly name: string; readonly arguments: readonly unknown[] }[] } | null)?.modifiers ?? []
+    const tag = modifiers.find(modifier => modifier.name === "tag")?.arguments[0]
+    if (typeof tag !== "string" && typeof tag !== "number") throw new TypeError("Picker rows need a .tag(_:) with a string or number")
+    return { label: rowText(row), value: tag, disabled: modifiers.some(modifier => modifier.name === "disabled" && modifier.arguments[0] === true) || undefined }
+  }))
+}
+
 function requirePickerOptions(value: unknown): readonly PickerOption<string | number>[] {
   const options = snapshotPickerOptions(value)
   if (options === undefined) throw new TypeError("Picker options must contain data-only records with finite, uniquely serialized string or number values")
@@ -183,8 +206,20 @@ function requirePickerOptions(value: unknown): readonly PickerOption<string | nu
 
 export const Picker = defineBuiltinView<PickerProps>(
   "Picker",
-  [initializer("Picker(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotPickerOptions(args[1]) !== undefined, args => ({ value: args[0] as BindingRef<string | number>, options: requirePickerOptions(args[1]) }), [initializerKinds.binding(true, "value", "string | number"), initializerKinds.value(true, "options", undefined, "array")])],
-  ({ value, options }) => viewElement("select", { "data-mun": "Picker", value: value.value, onChange(event: { target?: { value?: string } }) { const selectedValue = event.target ? event.target.value : undefined; const option = options.find(item => String(item.value) === selectedValue); if (option) value.value = option.value } }, options.map(option => viewElement("option", { value: option.value, disabled: option.disabled }, [option.label]))),
+  [
+    initializer("Picker(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotPickerOptions(args[1]) !== undefined, args => ({ value: args[0] as BindingRef<string | number>, options: requirePickerOptions(args[1]) }), [initializerKinds.binding(true, "value", "string | number"), initializerKinds.value(true, "options", undefined, "array")]),
+    initializer(
+      "Picker(_ title, selection:, @ViewBuilder content)",
+      args => args.length === 3 && typeof args[0] === "string" && isBinding(args[1]) && typeof args[2] === "function",
+      args => ({ title: args[0] as string, value: args[1] as BindingRef<string | number>, options: taggedPickerOptions(resolveBuilderInput(args[2])) }),
+      [
+        initializerKinds.value(true, undefined, undefined, "string", false, "title"),
+        { ...initializerKinds.binding(true, "selection", "string | number", "value"), labelRequired: true },
+        initializerKinds.viewBuilder(true, "content", undefined, true, "options"),
+      ],
+    ),
+  ],
+  ({ value, options, title }) => viewElement("select", { "data-mun": "Picker", value: value.value, ...(title === undefined ? {} : { "aria-label": title }), onChange(event: { target?: { value?: string } }) { const selectedValue = event.target ? event.target.value : undefined; const option = options.find(item => String(item.value) === selectedValue); if (option) value.value = option.value } }, options.map(option => viewElement("option", { value: option.value, disabled: option.disabled }, [option.label]))),
 ) as TypedViewConstructor<PickerProps, PickerCall>
 
 export type RadioGroupProps = PickerProps
@@ -275,6 +310,21 @@ export const Stepper = defineBuiltinView<StepperProps>(
   [
     initializer("Stepper(value, step?)", args => args.length >= 1 && args.length <= 2 && isBinding(args[0]) && (args[1] === undefined || typeof args[1] === "number"), args => ({ value: args[0] as BindingRef<number>, step: args[1] as number | undefined }), [initializerKinds.binding(true, "value", "number"), initializerKinds.value(false, "step", undefined, "number")]),
     initializer("Stepper(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotOptionRecord(args[1], stepperOptionKeys) !== undefined, args => ({ value: args[0] as BindingRef<number>, ...stepperOptions(args[1]) }), [initializerKinds.binding(true, "value", "number"), initializerKinds.value(true, "options", stepperOptionKeys, "object")]),
+    // SwiftUI `Stepper("Qty", value: $n, in: 0...10, step: 2)`; the compiler lowers `0...10` to a sequence carrying min/max.
+    initializer(
+      "Stepper(_ title?, value:, in:?, step:?)",
+      args => args.length >= 2 && args.length <= 4 && (args[0] === undefined || typeof args[0] === "string") && isBinding(args[1]) && (args[2] === undefined || arrayCheck(args[2]) === true) && (args[3] === undefined || typeof args[3] === "number"),
+      args => {
+        const range = args[2] as { min?: number; max?: number } | undefined
+        return { value: args[1] as BindingRef<number>, label: args[0] as string | undefined, min: range?.min, max: range?.max, step: args[3] as number | undefined }
+      },
+      [
+        initializerKinds.value(false, undefined, undefined, "string", false, "label"),
+        { ...initializerKinds.binding(true, "value", "number"), labelRequired: true },
+        { ...initializerKinds.value(false, "in", undefined, "array", false, "range"), labelRequired: true },
+        { ...initializerKinds.value(false, "step", undefined, "number"), labelRequired: true },
+      ],
+    ),
   ],
   ({ value, step = 1, min = -Infinity, max = Infinity, label = "Value", format = String }) => {
     // Preserve the original numeric-step overload, including a negative step.

@@ -9,6 +9,8 @@ struct SpellingsApp: View {
   @State var on = false
   @State var taps = 0
   @State var level = 5.0
+  @State var qty = 3
+  @State var pick = 'b'
   @State var sheet = false
   @State var alert = false
   var items = ['a', 'b', 'c']
@@ -26,6 +28,10 @@ struct SpellingsApp: View {
       }
       HStack { ForEach(0..<3) { i in Text("n\(i)").accessibilityIdentifier("n\(i)") } }
       Slider(value: $level, in: 0...100, step: 5).accessibilityIdentifier('slider')
+      Stepper('Qty', value: $qty, in: 1...5, step: 2).accessibilityIdentifier('stepper')
+      Text("qty \(qty)").accessibilityIdentifier('qty')
+      Picker('Pick', selection: $pick) { Text('A').tag('a'); Text('B').tag('b') }.accessibilityIdentifier('picker')
+      Text("pick \(pick)").accessibilityIdentifier('pick')
       Text('Turned').rotationEffect(.degrees(45)).accessibilityIdentifier('rotated')
       Text('Padded').padding([.top, .leading], 4).accessibilityIdentifier('padded')
       Button('Sheet') { sheet = true }.accessibilityIdentifier('sheet-open')

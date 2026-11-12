@@ -247,7 +247,7 @@ export async function runInteraction({ root, test, show, settle, check, eq, reac
     return { focus: 'opener' }
   })
 
-  await test('mun.swiftui-spellings', ['View:Toggle', 'View:Button', 'View:Link', 'View:List', 'View:LinearGradient', 'View:ForEach', 'View:Slider', 'modifier:sheet', 'modifier:alert', 'modifier:rotationEffect', 'modifier:padding'], 'A body that is a bare `if` and nested quotes in interpolation compile. SwiftUI spellings that used to compile and then throw when the View was created now work: Toggle(isOn:) { }, Button(action:) { }, Link(destination:), List(data, id:), implicit-member gradient colors, range arguments, .rotationEffect(.degrees), .padding([edges], n), .sheet and .alert.', async () => {
+  await test('mun.swiftui-spellings', ['View:Toggle', 'View:Button', 'View:Link', 'View:List', 'View:LinearGradient', 'View:ForEach', 'View:Slider', 'View:Stepper', 'View:Picker', 'modifier:sheet', 'modifier:alert', 'modifier:rotationEffect', 'modifier:padding'], 'A body that is a bare `if` and nested quotes in interpolation compile. SwiftUI spellings that used to compile and then throw when the View was created now work: Toggle(isOn:) { }, Button(action:) { }, Link(destination:), List(data, id:), implicit-member gradient colors, range arguments, .rotationEffect(.degrees), .padding([edges], n), .sheet and .alert.', async () => {
     await show(SpellingsApp)
     const toggle = find('toggle').querySelector('input') ?? (find('toggle') as HTMLInputElement)
     ;(toggle as HTMLInputElement).click()
@@ -265,6 +265,17 @@ export async function runInteraction({ root, test, show, settle, check, eq, reac
     eq([0, 1, 2].map(i => find(`n${i}`)?.textContent), ['n0', 'n1', 'n2'], 'ForEach(0..<3)')
     const slider = find('slider') as HTMLInputElement
     eq([slider.min, slider.max, slider.step, slider.value], ['0', '100', '5', '5'], 'Slider(value:in:step:)')
+    const increase = find('stepper').querySelector('button[aria-label^="Increase"]') as HTMLButtonElement
+    increase.click()
+    await settle()
+    eq(find('qty').textContent, 'qty 5', 'Stepper(_:value:in:step:) steps and clamps to the range')
+    eq(increase.disabled, true, 'Stepper disables increase at the upper bound')
+    const select = find('picker') as HTMLSelectElement
+    eq([...select.options].map(option => option.value), ['a', 'b'], 'Picker rows come from .tag values')
+    select.value = 'a'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+    eq(find('pick').textContent, 'pick a', 'Picker(_:selection:) { Text.tag } writes its binding')
     eq(getComputedStyle(find('rotated')).rotate, '45deg', '.rotationEffect(.degrees(45))')
     const padded = getComputedStyle(find('padded'))
     eq([padded.paddingTop, padded.paddingLeft, padded.paddingBottom], ['4px', '4px', '0px'], '.padding([.top, .leading], 4)')

@@ -440,6 +440,7 @@ export interface Modifiers {
   overlay(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   sheet(isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, content: ViewBuilderClosure): ModifiableViewNode
   alert(title: string, isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, actions?: ViewBuilderClosure, message?: ViewBuilderClosure): ModifiableViewNode
+  tag(value: string | number): ModifiableViewNode
   opacity(value: number): ModifiableViewNode
   aspectRatio(ratio: number | Size | null, contentMode: ContentMode): ModifiableViewNode
   scaledToFit(): ModifiableViewNode
