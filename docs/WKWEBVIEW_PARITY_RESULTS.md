@@ -4,7 +4,7 @@ Generated evidence from `pnpm test:desktop:parity`. See [scope, fixes and reprod
 
 Same production assets in Chromium and actual Tauri WKWebView. PASS is only the stated contract, not all arguments, visual pixels or SwiftUI parity.
 
-Generated: 2026-11-11T14:48:39.077Z
+Generated: 2026-11-12T01:54:26.424Z
 
 Chromium: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36
 
@@ -110,7 +110,7 @@ WKWebView: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 | layout.layer-alignment | PASS | PASS | PASS | Overlay bottomTrailing shares the content rectangle without enlarging it |
 | graphics.shapes-clipping | PASS | PASS | PASS | Shape dimensions and browser-accepted clipping/masking; not pixel/squircle equivalence |
 | graphics.filter-chain | PASS | PASS | PASS | Multiple filter modifiers compose in order |
-| views.list-group-section | PASS | PASS | PASS | Grouping preserves sibling content and section heading order |
+| views.list-group-section | PASS | PASS | PASS | Grouping preserves sibling content and section heading order; List and Section rows are measured one per line at a shared leading edge |
 | views.link-navigation | PASS | PASS | PASS | Local anchor destinations only; no native navigation-stack claim |
 | input.slider | PASS | PASS | PASS | Range min/max/step and two-way numeric binding |
 | input.file-picker | PASS | PASS | PASS | Accept/multiple and synthetic FileList delivery; native picker UI not exercised |
@@ -122,14 +122,43 @@ WKWebView: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 | identity.id | PASS | PASS | PASS | Sibling reorder preserves each keyed DOM node |
 | identity.keyed | PASS | PASS | PASS | Sibling reorder preserves each keyed DOM node |
 | motion.transaction-animation | PASS | PASS | PASS | Transaction and value-scoped opacity animate through an intermediate value to final state |
+| text-fitting | PASS | PASS | PASS | Measured single-line text fits, restores after resize, and preserves reactive source/identity. |
+| text-truncation | PASS | PASS | PASS | Head/middle keep whole graphemes and full accessible source; tail keeps DOM source, resize restores text, authored labels survive. |
+| dynamic-text-presets | PASS | PASS | PASS | Explicit web font-size presets use root-relative sizes, preserving browser font preferences. |
+| styles.buttons | PASS | PASS | PASS | Inherited browser button themes, nested overrides, action and explicit authored CSS |
+| styles.inputs | PASS | PASS | PASS | Native input identity, binding, focus and selection survive style changes; switch is a styled native checkbox |
+| styles.content | PASS | PASS | PASS | Styled list rows, visually hidden accessible label title and native progress semantics |
+| styles.symbols | PASS | PASS | PASS | Existing SVG paths preserve geometry, identity and none paint across monochrome, ordinal hierarchy, palette and authored modes |
+| effects.inline-transforms | PASS | PASS | PASS | Bare Text is transformable; measured translation, scaling, rotation, and 3D anchor depth preserve layout containers. |
+| motion.transform-animation | PASS | PASS | PASS | Value-scoped and transaction animations interpolate scale, rotation and offset to the exact final value on bare Text and framed views; a document that is not rendering frames receives the final value immediately. |
+| effects.filters-gradient | PASS | PASS | PASS | Mounted filters use SVG color channels and luminance alpha; the browser rasterizes the same definitions; gradient text clips to glyphs; disposal releases definitions. |
+| layout.priority-scroll | PASS | PASS | PASS | Numeric priorities weight flex shrink; size-dependent overscroll observes content; scrolling does not blur editors in another pane. |
+| layout.overlay-hit-testing | PASS | PASS | PASS | A full-size overlay never blocks the base, interactive overlay content still receives input, and a raw block element keeps its width under a layer. |
+| controls.menu-keyboard | PASS | PASS | PASS | Menu arrow/Home/End focus, disabled items, Escape, selection and outside dismissal |
+| controls.radio-keyboard | PASS | PASS | PASS | Independent native radio names, a single tab stop, arrow selection and disabled skipping |
+| controls.stepper-range | PASS | PASS | PASS | Increment/decrement clamp at bounds, disable unavailable actions and format the value |
+| controls.navigation-path | PASS | PASS | PASS | Registered local routes push/pop a Binding path and retain root editor DOM, value, selection and return focus |
+| accessible-grouping | PASS | PASS | PASS | Noninteractive child Views combine or ignore with a name; controls remain accessible/focusable; updates and removal restore owned attributes. |
+| accessible-default-action | PASS | PASS | PASS | Default/activate DOM actions support Enter and Space, retain native button activation, and clean up role/tabindex. |
+| mun.gesture-closures | PASS | PASS | PASS | Compiled SwiftUI trailing-closure gestures fire: long press with default and labeled duration, tap, hover and Return submit; gestures sharing one element and DOM event all keep working and a recognized long press reports no tap. |
+| mun.layer-closures | PASS | PASS | PASS | Builder-closure overlay (with alignment) and background render their content: the badge is placed top-trailing inside the base and a ShapeStyle background paints it. |
+| mun.shapes-and-color | PASS | PASS | PASS | Shapes paint and fill their frame: fill, stroke and foregroundStyle are measured on the painted element; RoundedRectangle(namedArguments({ cornerRadius:  })) keeps its radius; Color is a View that fills a frame and a ZStack behind its content. |
+| mun.conditional-identity | PASS | PASS | PASS | Compiled if/else branches are distinct identities: switching runs onDisappear/onAppear, replaces the element and resets the other branch's @State; withAnimation { } with no argument list applies its mutation. |
+| mun.transition-shorthand | PASS | PASS | PASS | Compiled .transition(.opacity) and .transition(.move(edge:).combined(with:)) interpolate on insertion and on removal (the leaving element keeps animating outside the layout) instead of appearing and vanishing instantly. |
+| state.environment-propagation | PASS | PASS | PASS | Changing an ancestor .environment value re-renders child and grandchild Views whose own props did not change, patching the existing elements. |
+| hydration.browser-features | PASS | PASS | PASS | A hydrated server tree keeps what a client mount has: transformed bare Text stays a transformable box with scaled bounds and a Menu opens from the keyboard; frame(maxWidth: Infinity) fills its container. |
+| hit-testing.zstack-layers | PASS | PASS | PASS | A same-size upper ZStack layer with allowsHitTesting(false) lets a real hit test reach the Button below; a hit-testable upper layer still receives it. |
+| presentation.sheet-focus-return | PASS | PASS | PASS | Dismissing a Sheet through its binding while the modal is still open returns focus to the opener instead of dropping it on body. |
+| mun.swiftui-spellings | PASS | PASS | PASS | A body that is a bare `if` and nested quotes in interpolation compile. SwiftUI spellings that used to compile and then throw when the View was created now work: Toggle(namedArguments({ isOn:  })) { }, Button(namedArguments({ action:  })) { }, Link(namedArguments({ destination:  })), List(data, namedArguments({ id:  })), implicit-member gradient colors, range arguments, .rotationEffect(.degrees), .padding([edges], n), .sheet and .alert. |
+| lazy.resize-observer-quiet | PASS | PASS | PASS | Scrolling a LazyVStack whose rows are measured does not raise a ResizeObserver loop error: row measurement runs on the next frame, not inside the observer callback. |
 | runtime.errors | PASS | PASS | PASS | No uncaught errors, rejections or CSP violations |
 
 ## Complete runtime API inventory
 
 | API | Status | Contracts | Limitation |
 |---|---|---|---|
-| modifier:accessibilityAction | LIMITED |  | Maps one action to click; not native assistive-technology custom actions. |
-| modifier:accessibilityElement | LIMITED | attribute.accessibilityElement | contain maps to role=group; combine/ignore semantics are not implemented. |
+| modifier:accessibilityAction | LIMITED | accessible-default-action | Maps one action to click; not native assistive-technology custom actions. |
+| modifier:accessibilityElement | LIMITED | attribute.accessibilityElement, accessible-grouping | contain maps to role=group; combine/ignore semantics are not implemented. |
 | modifier:accessibilityHeading | PASS (scoped) | attribute.accessibilityHeading | Only the linked contracts. |
 | modifier:accessibilityHidden | PASS (scoped) | attribute.accessibilityHidden | Only the linked contracts. |
 | modifier:accessibilityHint | PASS (scoped) | attribute.accessibilityHint | Only the linked contracts. |
@@ -137,11 +166,12 @@ WKWebView: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 | modifier:accessibilityLabel | PASS (scoped) | attribute.accessibilityLabel | Only the linked contracts. |
 | modifier:accessibilitySortPriority | UNSUPPORTED |  | Data attribute only; does not change screen-reader traversal order. |
 | modifier:accessibilityValue | PASS (scoped) | attribute.accessibilityValue | Only the linked contracts. |
-| modifier:allowsHitTesting | PASS (scoped) | css.allowsHitTesting | Only the linked contracts. |
-| modifier:allowsTightening | UNSUPPORTED |  | Stores a CSS variable; no automatic tightening implementation. |
-| modifier:animation | PASS (scoped) | motion.transaction-animation | Only the linked contracts. |
+| modifier:alert | PASS (scoped) | mun.swiftui-spellings | Only the linked contracts. |
+| modifier:allowsHitTesting | PASS (scoped) | css.allowsHitTesting, hit-testing.zstack-layers | Only the linked contracts. |
+| modifier:allowsTightening | UNSUPPORTED | text-fitting | Stores a CSS variable; no automatic tightening implementation. |
+| modifier:animation | PASS (scoped) | motion.transaction-animation, motion.transform-animation | Only the linked contracts. |
 | modifier:aspectRatio | PASS (scoped) | css.aspectRatio | Only the linked contracts. |
-| modifier:background | PASS (scoped) | css.background, compiler.layers-and-defaults, layout.layer-alignment | Only the linked contracts. |
+| modifier:background | PASS (scoped) | css.background, compiler.layers-and-defaults, layout.layer-alignment, mun.layer-closures | Only the linked contracts. |
 | modifier:backgroundStyle | PASS (scoped) | css.backgroundStyle | Only the linked contracts. |
 | modifier:baselineOffset | PASS (scoped) | css.baselineOffset | Only the linked contracts. |
 | modifier:blendMode | PASS (scoped) | css.blendMode | Only the linked contracts. |
@@ -149,25 +179,26 @@ WKWebView: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 | modifier:bold | PASS (scoped) | css.bold | Only the linked contracts. |
 | modifier:border | PASS (scoped) | css.border | Only the linked contracts. |
 | modifier:brightness | PASS (scoped) | css.brightness, graphics.filter-chain | Only the linked contracts. |
-| modifier:buttonStyle | UNSUPPORTED |  | CSS metadata only; no built-in style implementation. |
+| modifier:buttonStyle | UNSUPPORTED | styles.buttons | CSS metadata only; no built-in style implementation. |
 | modifier:className | PASS (scoped) | attribute.className | Only the linked contracts. |
 | modifier:clipShape | PASS (scoped) | graphics.shapes-clipping | Only the linked contracts. |
 | modifier:clipped | PASS (scoped) | css.clipped | Only the linked contracts. |
 | modifier:colorInvert | PASS (scoped) | css.colorInvert | Only the linked contracts. |
-| modifier:colorMultiply | UNSUPPORTED |  | Stores a CSS variable; no color multiplication implementation. |
+| modifier:colorMultiply | UNSUPPORTED | effects.filters-gradient | Stores a CSS variable; no color multiplication implementation. |
 | modifier:compositingGroup | PASS (scoped) | css.compositingGroup | Only the linked contracts. |
 | modifier:contentTransition | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | modifier:continuousCorners | PASS (scoped) | graphics.shapes-clipping | Only the linked contracts. |
 | modifier:contrast | PASS (scoped) | css.contrast | Only the linked contracts. |
-| modifier:controlSize | UNSUPPORTED |  | CSS metadata only; no built-in size theme consumes it. |
+| modifier:controlSize | UNSUPPORTED | styles.buttons | CSS metadata only; no built-in size theme consumes it. |
 | modifier:cornerRadius | PASS (scoped) | css.cornerRadius | Only the linked contracts. |
 | modifier:disabled | PASS (scoped) | disabled.native-button | Only the linked contracts. |
 | modifier:draggable | PASS (scoped) | events.drag-drop | Only the linked contracts. |
 | modifier:drawingGroup | LIMITED |  | CSS isolation/paint containment, not an offscreen rasterization contract. |
 | modifier:dropDestination | PASS (scoped) | events.drag-drop | Only the linked contracts. |
-| modifier:dynamicTypeSize | LIMITED |  | CSS variable hook; no OS Dynamic Type integration. |
+| modifier:dynamicTypeSize | LIMITED | dynamic-text-presets | CSS variable hook; no OS Dynamic Type integration. |
 | modifier:elementRef | PASS (scoped) | lifecycle.mount-dispose, lifecycle.stable-composed-refs | Only the linked contracts. |
-| modifier:environment | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
+| modifier:environment | PASS (scoped) | state.environment-propagation | Only the linked contracts. |
+| modifier:fill | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | modifier:fixedSize | PASS (scoped) | text.wrapping-clamp | Only the linked contracts. |
 | modifier:focusable | PASS (scoped) | events.focus-hover-tap-submit | Only the linked contracts. |
 | modifier:font | PASS (scoped) | mun.state-binding-identity | Only the linked contracts. |
@@ -176,8 +207,8 @@ WKWebView: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 | modifier:fontWeight | PASS (scoped) | css.fontWeight | Only the linked contracts. |
 | modifier:fontWidth | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | modifier:foreground | PASS (scoped) | css.foreground | Only the linked contracts. |
-| modifier:foregroundStyle | LIMITED | css.foregroundStyle, mun.state-binding-identity | Primary CSS color only; secondary/tertiary are metadata and gradient text is not implemented. |
-| modifier:frame | PASS (scoped) | layout.stacks | Only the linked contracts. |
+| modifier:foregroundStyle | LIMITED | css.foregroundStyle, mun.state-binding-identity, effects.filters-gradient, mun.shapes-and-color | Primary CSS color only; secondary/tertiary are metadata and gradient text is not implemented. |
+| modifier:frame | PASS (scoped) | layout.stacks, mun.shapes-and-color, hydration.browser-features | Only the linked contracts. |
 | modifier:gap | PASS (scoped) | css.gap | Only the linked contracts. |
 | modifier:grayscale | PASS (scoped) | css.grayscale | Only the linked contracts. |
 | modifier:gridCellAnchor | PASS (scoped) | css.gridCellAnchor | Only the linked contracts. |
@@ -191,83 +222,86 @@ WKWebView: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 | modifier:italic | PASS (scoped) | css.italic | Only the linked contracts. |
 | modifier:kerning | PASS (scoped) | css.kerning | Only the linked contracts. |
 | modifier:keyed | PASS (scoped) | identity.keyed | Only the linked contracts. |
-| modifier:labelStyle | UNSUPPORTED |  | CSS metadata only; no built-in style implementation. |
-| modifier:layoutPriority | LIMITED | css.layoutPriority | Positive priority prevents flex shrink; no general numeric SwiftUI priority negotiation. |
+| modifier:labelStyle | UNSUPPORTED | styles.content | CSS metadata only; no built-in style implementation. |
+| modifier:layoutPriority | LIMITED | css.layoutPriority, layout.priority-scroll | Positive priority prevents flex shrink; no general numeric SwiftUI priority negotiation. |
 | modifier:lineLimit | PASS (scoped) | text.wrapping-clamp | Only the linked contracts. |
 | modifier:lineSpacing | PASS (scoped) | css.lineSpacing | Only the linked contracts. |
 | modifier:listRowBackground | PASS (scoped) | css.listRowBackground, compiler.layers-and-defaults | Only the linked contracts. |
 | modifier:listRowInsets | PASS (scoped) | css.listRowInsets | Only the linked contracts. |
 | modifier:listRowSeparator | PASS (scoped) | css.listRowSeparator | Only the linked contracts. |
 | modifier:listSectionSeparator | PASS (scoped) | css.listSectionSeparator | Only the linked contracts. |
-| modifier:listStyle | UNSUPPORTED |  | CSS metadata only; no built-in style implementation. |
-| modifier:luminanceToAlpha | UNSUPPORTED |  | Uses grayscale, which does not convert luminance into alpha. |
+| modifier:listStyle | UNSUPPORTED | styles.content | CSS metadata only; no built-in style implementation. |
+| modifier:luminanceToAlpha | UNSUPPORTED | effects.filters-gradient | Uses grayscale, which does not convert luminance into alpha. |
 | modifier:margin | PASS (scoped) | css.margin | Only the linked contracts. |
 | modifier:mask | PASS (scoped) | graphics.shapes-clipping | Only the linked contracts. |
-| modifier:minimumScaleFactor | UNSUPPORTED |  | Stores a CSS variable; no automatic font-fitting implementation. |
+| modifier:minimumScaleFactor | UNSUPPORTED | text-fitting | Stores a CSS variable; no automatic font-fitting implementation. |
 | modifier:modifier | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | modifier:monospaced | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | modifier:monospacedDigit | PASS (scoped) | css.monospacedDigit | Only the linked contracts. |
 | modifier:multilineTextAlignment | PASS (scoped) | css.multilineTextAlignment | Only the linked contracts. |
-| modifier:offset | LIMITED | css.offset, layout.transforms | Transforms require a transformable CSS box. Framed/block/inline-block content is covered; bare inline Text is not transformed. |
-| modifier:onAppear | PASS (scoped) | lifecycle.mount-dispose, lifecycle.stable-composed-refs | Only the linked contracts. |
+| modifier:offset | PASS (scoped) | css.offset, layout.transforms, effects.inline-transforms, motion.transform-animation | Only the linked contracts. |
+| modifier:onAppear | PASS (scoped) | lifecycle.mount-dispose, lifecycle.stable-composed-refs, mun.conditional-identity | Only the linked contracts. |
 | modifier:onChange | PASS (scoped) | lifecycle.change-task | Only the linked contracts. |
-| modifier:onDisappear | PASS (scoped) | lifecycle.mount-dispose, lifecycle.stable-composed-refs | Only the linked contracts. |
-| modifier:onHover | PASS (scoped) | events.focus-hover-tap-submit | Only the linked contracts. |
-| modifier:onLongPressGesture | PASS (scoped) | events.long-press | Only the linked contracts. |
-| modifier:onSubmit | PASS (scoped) | events.focus-hover-tap-submit | Only the linked contracts. |
-| modifier:onTapGesture | PASS (scoped) | mun.state-binding-identity, events.focus-hover-tap-submit | Only the linked contracts. |
+| modifier:onDisappear | PASS (scoped) | lifecycle.mount-dispose, lifecycle.stable-composed-refs, mun.conditional-identity | Only the linked contracts. |
+| modifier:onHover | PASS (scoped) | events.focus-hover-tap-submit, mun.gesture-closures | Only the linked contracts. |
+| modifier:onLongPressGesture | PASS (scoped) | events.long-press, mun.gesture-closures | Only the linked contracts. |
+| modifier:onSubmit | PASS (scoped) | events.focus-hover-tap-submit, mun.gesture-closures | Only the linked contracts. |
+| modifier:onTapGesture | PASS (scoped) | mun.state-binding-identity, events.focus-hover-tap-submit, mun.gesture-closures | Only the linked contracts. |
 | modifier:opacity | PASS (scoped) | css.opacity | Only the linked contracts. |
-| modifier:overlay | PASS (scoped) | compiler.layers-and-defaults, layout.layer-alignment | Only the linked contracts. |
-| modifier:padding | PASS (scoped) | layout.stacks | Only the linked contracts. |
-| modifier:pickerStyle | UNSUPPORTED |  | CSS metadata only; no built-in style implementation. |
+| modifier:overlay | PASS (scoped) | compiler.layers-and-defaults, layout.layer-alignment, layout.overlay-hit-testing, mun.layer-closures | Only the linked contracts. |
+| modifier:padding | PASS (scoped) | layout.stacks, mun.swiftui-spellings | Only the linked contracts. |
+| modifier:pickerStyle | UNSUPPORTED | styles.inputs | CSS metadata only; no built-in style implementation. |
 | modifier:position | PASS (scoped) | layout.transforms | Only the linked contracts. |
 | modifier:preferredColorScheme | PASS (scoped) | css.preferredColorScheme | Only the linked contracts. |
-| modifier:progressViewStyle | UNSUPPORTED |  | CSS metadata only; no built-in style implementation. |
-| modifier:projectionEffect | LIMITED | css.projectionEffect | Transforms require a transformable CSS box. Framed/block/inline-block content is covered; bare inline Text is not transformed. |
+| modifier:progressViewStyle | UNSUPPORTED | styles.content | CSS metadata only; no built-in style implementation. |
+| modifier:projectionEffect | PASS (scoped) | css.projectionEffect, effects.inline-transforms | Only the linked contracts. |
 | modifier:resizable | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
-| modifier:rotation3DEffect | LIMITED |  | CSS perspective/rotate3d; anchorZ argument is not applied. |
-| modifier:rotationEffect | LIMITED | css.rotationEffect, layout.transforms | Transforms require a transformable CSS box. Framed/block/inline-block content is covered; bare inline Text is not transformed. |
+| modifier:rotation3DEffect | LIMITED | effects.inline-transforms | CSS perspective/rotate3d; anchorZ argument is not applied. |
+| modifier:rotationEffect | PASS (scoped) | css.rotationEffect, layout.transforms, effects.inline-transforms, motion.transform-animation, mun.swiftui-spellings | Only the linked contracts. |
 | modifier:safeAreaPadding | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | modifier:saturation | PASS (scoped) | css.saturation | Only the linked contracts. |
-| modifier:scaleEffect | LIMITED | css.scaleEffect, layout.transforms | Transforms require a transformable CSS box. Framed/block/inline-block content is covered; bare inline Text is not transformed. |
+| modifier:scaleEffect | PASS (scoped) | css.scaleEffect, layout.transforms, effects.inline-transforms, motion.transform-animation, hydration.browser-features | Only the linked contracts. |
 | modifier:scaledToFill | PASS (scoped) | css.scaledToFill | Only the linked contracts. |
 | modifier:scaledToFit | PASS (scoped) | css.scaledToFit | Only the linked contracts. |
-| modifier:scrollBounceBehavior | LIMITED |  | Overscroll CSS approximation; does not implement size-dependent native bounce. |
+| modifier:scrollBounceBehavior | LIMITED | layout.priority-scroll | Overscroll CSS approximation; does not implement size-dependent native bounce. |
 | modifier:scrollClipDisabled | PASS (scoped) | css.scrollClipDisabled | Only the linked contracts. |
 | modifier:scrollDisabled | PASS (scoped) | css.scrollDisabled | Only the linked contracts. |
-| modifier:scrollDismissesKeyboard | LIMITED |  | Blurs active element on scroll; no interactive keyboard dismissal. |
+| modifier:scrollDismissesKeyboard | LIMITED | layout.priority-scroll | Blurs active element on scroll; no interactive keyboard dismissal. |
 | modifier:scrollIndicators | PASS (scoped) | css.scrollIndicators | Only the linked contracts. |
 | modifier:shadow | PASS (scoped) | css.shadow, compiler.layers-and-defaults | Only the linked contracts. |
+| modifier:sheet | PASS (scoped) | mun.swiftui-spellings | Only the linked contracts. |
 | modifier:strikethrough | PASS (scoped) | css.strikethrough | Only the linked contracts. |
+| modifier:stroke | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | modifier:style | PASS (scoped) | css.style | Only the linked contracts. |
-| modifier:symbolRenderingMode | UNSUPPORTED |  | CSS metadata only; symbol rendering variants are not implemented. |
+| modifier:symbolRenderingMode | UNSUPPORTED | styles.symbols | CSS metadata only; symbol rendering variants are not implemented. |
 | modifier:symbolVariant | UNSUPPORTED |  | CSS metadata only; symbol variants are not implemented. |
+| modifier:tag | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | modifier:task | PASS (scoped) | lifecycle.change-task | Only the linked contracts. |
 | modifier:textCase | PASS (scoped) | css.textCase | Only the linked contracts. |
-| modifier:textEditorStyle | UNSUPPORTED |  | CSS metadata only; no built-in style implementation. |
-| modifier:textFieldStyle | UNSUPPORTED |  | CSS metadata only; no built-in style implementation. |
+| modifier:textEditorStyle | UNSUPPORTED | styles.inputs | CSS metadata only; no built-in style implementation. |
+| modifier:textFieldStyle | UNSUPPORTED | styles.inputs | CSS metadata only; no built-in style implementation. |
 | modifier:tint | PASS (scoped) | css.tint | Only the linked contracts. |
-| modifier:toggleStyle | UNSUPPORTED |  | CSS metadata only; no built-in style implementation. |
+| modifier:toggleStyle | UNSUPPORTED | styles.inputs | CSS metadata only; no built-in style implementation. |
 | modifier:tracking | PASS (scoped) | css.tracking | Only the linked contracts. |
-| modifier:transformEffect | LIMITED | css.transformEffect | Transforms require a transformable CSS box. Framed/block/inline-block content is covered; bare inline Text is not transformed. |
-| modifier:transition | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
-| modifier:truncationMode | LIMITED |  | Tail ellipsis approximation. Middle is not implemented; head uses RTL direction and is not reliable bidi truncation. |
+| modifier:transformEffect | PASS (scoped) | css.transformEffect, effects.inline-transforms | Only the linked contracts. |
+| modifier:transition | PASS (scoped) | mun.transition-shorthand | Only the linked contracts. |
+| modifier:truncationMode | LIMITED | text-truncation | Tail ellipsis approximation. Middle is not implemented; head uses RTL direction and is not reliable bidi truncation. |
 | modifier:underline | PASS (scoped) | css.underline | Only the linked contracts. |
 | modifier:withProps | PASS (scoped) | attribute.withProps | Only the linked contracts. |
 | modifier:zIndex | PASS (scoped) | css.zIndex | Only the linked contracts. |
 | View:Alert | PASS (scoped) | presentation.Alert | Only the linked contracts. |
 | View:Audio | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | View:Box | PASS (scoped) | views.list-group-section | Only the linked contracts. |
-| View:Button | PASS (scoped) | mun.state-binding-identity, disabled.native-button | Only the linked contracts. |
+| View:Button | PASS (scoped) | mun.state-binding-identity, disabled.native-button, mun.gesture-closures, mun.swiftui-spellings | Only the linked contracts. |
 | View:Canvas | PASS (scoped) | graphics.canvas-svg | Only the linked contracts. |
-| View:Capsule | PASS (scoped) | graphics.shapes-clipping | Only the linked contracts. |
-| View:Circle | PASS (scoped) | graphics.shapes-clipping | Only the linked contracts. |
+| View:Capsule | LIMITED | graphics.shapes-clipping | A bare Shape in an HStack/VStack without a frame has no intrinsic size on web; give it a frame or use it as a layer. |
+| View:Circle | LIMITED | graphics.shapes-clipping, mun.shapes-and-color | A bare Shape in an HStack/VStack without a frame has no intrinsic size on web; give it a frame or use it as a layer. |
 | View:ContentEditable | PASS (scoped) | input.contenteditable | Only the linked contracts. |
 | View:Divider | PASS (scoped) | views.list-group-section | Only the linked contracts. |
 | View:Element | PASS (scoped) | events.focus-hover-tap-submit | Only the linked contracts. |
 | View:FilePicker | PASS (scoped) | input.file-picker | Only the linked contracts. |
 | View:FocusScope | PASS (scoped) | input.focus-scope | Only the linked contracts. |
-| View:ForEach | PASS (scoped) | mun.state-binding-identity | Only the linked contracts. |
+| View:ForEach | PASS (scoped) | mun.state-binding-identity, mun.conditional-identity, mun.swiftui-spellings | Only the linked contracts. |
 | View:GeometryReader | PASS (scoped) | layout.geometry-resize | Only the linked contracts. |
 | View:Grid | PASS (scoped) | layout.grid | Only the linked contracts. |
 | View:Group | PASS (scoped) | views.list-group-section | Only the linked contracts. |
@@ -277,33 +311,33 @@ WKWebView: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 | View:Label | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | View:LazyGrid | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | View:LazyHStack | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
-| View:LazyVStack | PASS (scoped) | layout.lazy-scroll | Only the linked contracts. |
-| View:Link | PASS (scoped) | views.link-navigation | Only the linked contracts. |
-| View:List | PASS (scoped) | views.list-group-section | Only the linked contracts. |
-| View:Menu | LIMITED | presentation.menu | Browser details disclosure; no roving arrow-key menu navigation or native OS menu. |
-| View:NavigationLink | LIMITED | views.link-navigation | Renders an anchor; no native navigation stack destination semantics. |
-| View:NavigationStack | LIMITED | views.link-navigation | Renders a main container, no navigation path/back stack. |
+| View:LazyVStack | PASS (scoped) | layout.lazy-scroll, lazy.resize-observer-quiet | Only the linked contracts. |
+| View:Link | PASS (scoped) | views.link-navigation, mun.swiftui-spellings | Only the linked contracts. |
+| View:List | PASS (scoped) | views.list-group-section, mun.swiftui-spellings | Only the linked contracts. |
+| View:Menu | LIMITED | presentation.menu, controls.menu-keyboard, hydration.browser-features | Browser details disclosure with arrow/Home/End/Escape keyboard handling; not a native OS menu. |
+| View:NavigationLink | LIMITED | views.link-navigation, controls.navigation-path | Renders an anchor; no native navigation stack destination semantics. |
+| View:NavigationStack | LIMITED | views.link-navigation, controls.navigation-path | Renders a main container, no navigation path/back stack. |
 | View:Path | PASS (scoped) | graphics.canvas-svg | Only the linked contracts. |
-| View:Picker | PASS (scoped) | input.Picker | Only the linked contracts. |
+| View:Picker | PASS (scoped) | input.Picker, mun.swiftui-spellings | Only the linked contracts. |
 | View:Popover | PASS (scoped) | presentation.Popover | Only the linked contracts. |
 | View:ProgressView | PASS (scoped) | input.stepper-progress | Only the linked contracts. |
-| View:RadioGroup | LIMITED | input.RadioGroup | Reactive radio selection works; shared native group name/arrow-key navigation are not implemented. |
-| View:Rectangle | PASS (scoped) | graphics.shapes-clipping | Only the linked contracts. |
-| View:RoundedRectangle | PASS (scoped) | graphics.shapes-clipping | Only the linked contracts. |
+| View:RadioGroup | PASS (scoped) | input.RadioGroup, controls.radio-keyboard | Only the linked contracts. |
+| View:Rectangle | LIMITED | graphics.shapes-clipping, mun.shapes-and-color | A bare Shape in an HStack/VStack without a frame has no intrinsic size on web; give it a frame or use it as a layer. |
+| View:RoundedRectangle | LIMITED | graphics.shapes-clipping, mun.shapes-and-color | A bare Shape in an HStack/VStack without a frame has no intrinsic size on web; give it a frame or use it as a layer. |
 | View:SafeArea | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
 | View:ScrollView | PASS (scoped) | layout.lazy-scroll | Only the linked contracts. |
 | View:Section | PASS (scoped) | views.list-group-section | Only the linked contracts. |
-| View:Sheet | PASS (scoped) | presentation.Sheet | Only the linked contracts. |
-| View:Slider | PASS (scoped) | input.slider | Only the linked contracts. |
+| View:Sheet | PASS (scoped) | presentation.Sheet, presentation.sheet-focus-return | Only the linked contracts. |
+| View:Slider | PASS (scoped) | input.slider, mun.swiftui-spellings | Only the linked contracts. |
 | View:Spacer | PASS (scoped) | layout.stacks | Only the linked contracts. |
-| View:Stepper | LIMITED | input.stepper-progress | Increment-only control; decrement/range/format APIs are not implemented. |
+| View:Stepper | PASS (scoped) | input.stepper-progress, controls.stepper-range, mun.swiftui-spellings | Only the linked contracts. |
 | View:Svg | PASS (scoped) | graphics.canvas-svg | Only the linked contracts. |
 | View:Switch | PASS (scoped) | input.Switch | Only the linked contracts. |
 | View:Text | PASS (scoped) | layout.stacks, text.wrapping-clamp | Only the linked contracts. |
 | View:TextArea | PASS (scoped) | input.TextArea | Only the linked contracts. |
 | View:TextEditor | PASS (scoped) | mun.state-binding-identity, mun.long-document-composition, input.TextEditor | Only the linked contracts. |
-| View:TextField | PASS (scoped) | input.TextField | Only the linked contracts. |
-| View:Toggle | PASS (scoped) | input.Toggle | Only the linked contracts. |
+| View:TextField | PASS (scoped) | input.TextField, mun.gesture-closures | Only the linked contracts. |
+| View:Toggle | PASS (scoped) | input.Toggle, mun.swiftui-spellings | Only the linked contracts. |
 | View:VStack | PASS (scoped) | layout.stacks | Only the linked contracts. |
 | View:Video | NOT RUN |  | No behavioral contract yet; exported API existence is not proof of support. |
-| View:ZStack | PASS (scoped) | layout.stacks | Only the linked contracts. |
+| View:ZStack | LIMITED | layout.stacks, hit-testing.zstack-layers | An upper stack's empty area (for example VStack { Spacer(); Text }) is a hit target on web and blocks controls in a layer below it; allowsHitTesting(false) on the upper layer is the workaround. |

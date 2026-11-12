@@ -39,17 +39,15 @@ export const limitations = {
   'modifier:rotation3DEffect': 'CSS perspective/rotate3d; anchorZ argument is not applied.',
   'View:NavigationStack': 'Renders a main container, no navigation path/back stack.',
   'View:NavigationLink': 'Renders an anchor; no native navigation stack destination semantics.',
-  'View:Stepper': 'Increment-only control; decrement/range/format APIs are not implemented.',
-  'View:Menu': 'Browser details disclosure; no roving arrow-key menu navigation or native OS menu.',
-  'View:RadioGroup':
-    'Reactive radio selection works; shared native group name/arrow-key navigation are not implemented.',
+  'View:Menu':
+    'Browser details disclosure with arrow/Home/End/Escape keyboard handling; not a native OS menu.',
+  'View:ZStack':
+    "An upper stack's empty area (for example VStack { Spacer(); Text }) is a hit target on web and blocks controls in a layer below it; allowsHitTesting(false) on the upper layer is the workaround.",
   ...Object.fromEntries(
-    ['scaleEffect', 'rotationEffect', 'offset', 'transformEffect', 'projectionEffect'].map(
-      (name) => [
-        `modifier:${name}`,
-        'Transforms require a transformable CSS box. Framed/block/inline-block content is covered; bare inline Text is not transformed.',
-      ],
-    ),
+    ['Rectangle', 'Circle', 'Capsule', 'RoundedRectangle'].map((name) => [
+      `View:${name}`,
+      'A bare Shape in an HStack/VStack without a frame has no intrinsic size on web; give it a frame or use it as a layer.',
+    ]),
   ),
 }
 

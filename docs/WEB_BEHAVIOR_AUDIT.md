@@ -30,26 +30,35 @@ it is not a claim that unlisted behavior works.
 | Scrolling | Vertical `ScrollView` with wheel input | Works | PASS |
 | Lifecycle | Listener cleanup on dispose | No leaked document/window listeners | PASS |
 | Animation | Interrupt mid-flight, unmount mid-animation | Retargets, no errors | PASS |
-
-## Compiles, then throws when the View is created (not fixed)
-
-`Toggle(isOn:) { label }`, `Button(action:) { label }`, `Button(_:role:)`,
-`Image(systemName:)`, `Label(_:systemImage:)`, `.sheet(isPresented:) { }`,
-`.alert(_:isPresented:) { }`, `Link(_:destination:)`, `List(data, id:) { }`,
-`LinearGradient(colors:...)` as a builder child.
+| Compiler | `Toggle(isOn:) { label }`, `Button(action:) { label }`, `Link(_:destination:)`, `List(data, id:) { }` | Compiled, then threw `MunInitializerError` when the View was created | Fixed |
+| Compiler | `.sheet(isPresented:) { }`, `.alert(_:isPresented:) { actions }` | `is not a function` | Fixed (modal dialog in a `display: contents` host; an alert's actions dismiss it) |
+| Compiler | `Button(role:)`, `Image(systemName:)`, `Label(_:systemImage:)` | Threw at View creation | Rejected at compile time (no button roles; SF Symbols are not available on web) |
+| Compiler | `LinearGradient(colors: [.red, .blue], ...)` as a builder child | `[.red, .blue]` was a syntax error; the gradient itself already painted | Fixed |
+| Compiler | `.rotationEffect(.degrees(x))`, `.radians(x)`, `.padding([.top, .leading], n)`, `Slider(value:in: 0...100, step:)`, `ForEach(0..<n)` / `1...n` | Syntax errors | Fixed (ranges lower to a sequence carrying `min`/`max`) |
+| Compiler | Nested quotes in string interpolation (`"\(x ? "a" : "b")"`), a `body` that is a bare `if` | "Unclosed ( block" / "Expression expected" | Fixed (bare `if` builds into a `Group`) |
+| Compiler | Other implicit-member calls with arguments (`.thinMaterial(1)`) | TypeScript parse error | LIMITED: still rejected; write the owning type |
+| Controls | `Picker("t", selection: $x) { Text("A").tag("a") }`, `Stepper("t", value: $n, in: 1...5, step: 2)` | Compiled with a misleading "requires a Binding" diagnostic | Fixed |
+| Renderers | React: handlers for one event, long-press state across re-render, tap after a long press, bare `TextField` `onSubmit`, `fill`/`stroke` | Replaced, lost, reported, ignored | Fixed in the React renderer |
+| Renderers | Vue: the same set | Handlers already composed through `cloneVNode`; the rest matched React | Fixed in the Vue renderer |
+| Renderers | React/Vue `.transition(_:)` | Normalized to a Transition in core; neither renderer animates removal | LIMITED: no removal animation in React/Vue |
+| Focus | Tab order skips disabled controls; `focusable(_:_:)` reports focus; `FocusScope` traps Tab and restores focus on removal | Chromium: a, c, d, f | PASS (WebKit skips buttons in Tab traversal by default, as Safari does) |
+| Drag and drop | `draggable` + `dropDestination(_:_:_:)` with a real drag | Payload delivered; `isTargeted` true then false | PASS |
+| Media | `Video(_:true)`, `Audio(_:true)` | `<video controls>` / `<audio controls>` | PASS (element check, no playback) |
+| Media | `Image(dataURL)` with an SVG data URL | No `src` | By design: the URL policy accepts only base64 raster data URLs |
+| Lazy | `LazyVStack` of 200 rows scrolled with the wheel | Windowed to 16 rows; WebKit raised "ResizeObserver loop completed with undelivered notifications" | Fixed (row measuring runs on the next frame) |
+| Lazy | `LazyHStack`, `Grid(columns: 3)` | Laid out as specified | PASS |
+| Safe area | `ignoresSafeArea()`, `safeAreaPadding(10)` | `env(safe-area-inset-*)` margins and padding | PASS (no insets exist in a desktop browser, so only the CSS was observed) |
+| Transitions | `contentTransition(.numericText())` with a State change | Text updated; no visual assertion | PASS (value only; the animation was not inspected) |
+| Controls | `RadioGroup` arrow keys and disabled rows, `TextEditor` and `TextField` input including `é` and external reset, `Menu` arrow/Enter | Worked | PASS |
+| Controls | `Stepper` increment/decrement, bounds, labels | Worked | PASS (the old "increment-only" limitation was stale and is removed) |
+| Transforms | `scaleEffect`, `rotationEffect`, `offset` on bare `Text`, `Link`, `Button`, `Toggle` | Transformed | PASS (the old "bare inline Text is not transformed" limitation was stale and is removed) |
 
 ## Rejected by the compiler (loud, not fixed)
 
-`.rotationEffect(.degrees(x))`, `Slider(value:in:)` and `ForEach(0..<n)`
-ranges, `Picker(_:selection:)`, `Stepper(_:value:)`, `.padding([.top, .leading], n)`,
-`.background(_:in:)`, a top-level `if` in `body`, nested quotes inside string
-interpolation, `Rectangle().fill(.blue)` with implicit-member shorthand
-(`.fill(Color.blue)` works).
+`.background(_:in:)` and implicit-member calls with arguments other than the
+angle forms above.
 
 ## Not probed
 
-Focus/keyboard traversal, drag and drop, `Image`/`Video`/`Audio`,
-`LazyHStack`/`LazyGrid`, safe-area modifiers, `contentTransition`, hot reload,
-devtools, desktop APIs, progressive-blur, and the React/Vue/Astro adapters.
-The React and Vue renderers keep their own modifier tables and did not
-receive the web fixes above.
+Hot reload, devtools, desktop APIs, progressive-blur, the Astro adapter, video
+and audio playback, and the visual quality of `contentTransition`.

@@ -1,20 +1,20 @@
 # Web and WKWebView parity
 
-The 2026-11-11 run passed **109/109 representative contracts in Chromium and
-109/109 in a real packaged Tauri WKWebView**, with matching normalized results.
+The 2026-11-12 run passed **138/138 representative contracts in Chromium and
+138/138 in a real packaged Tauri WKWebView**, with matching normalized results.
 There were no recorded uncaught exceptions, promise rejections or CSP violations.
 The native app loaded its JavaScript from `tauri://localhost` with network access
 denied and the browser preview server stopped.
 
 This is **not** a claim that every View, modifier, argument, or SwiftUI behavior
-is implemented. The runtime inventory contains 52 Views and 127 modifiers:
+is implemented. The runtime inventory contains 52 Views and 132 modifiers:
 
 | API status | Count | Meaning |
 | --- | ---: | --- |
-| PASS (scoped) | 124 | The linked representative contracts passed in both engines |
-| LIMITED | 20 | A useful subset or approximation exists; read the limitation |
+| PASS (scoped) | 130 | The linked representative contracts passed in both engines |
+| LIMITED | 18 | A useful subset or approximation exists; read the limitation |
 | UNSUPPORTED | 16 | The named behavior is absent, even if a CSS metadata hook exists |
-| NOT RUN | 19 | This suite has no behavioral contract for the API |
+| NOT RUN | 20 | This suite has no behavioral contract for the API |
 | FAIL | 0 | No current contract fails |
 
 See the [complete contract and API matrix](WKWEBVIEW_PARITY_RESULTS.md). It lists
