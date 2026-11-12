@@ -1,6 +1,7 @@
 import * as C from '@mun-ui/core'
 import { mount, renderToHTML } from '@mun-ui/web'
 import InteractionApp from './Interaction.mun'
+import SpellingsApp from './Spellings.mun'
 
 type Harness = {
   root: HTMLElement
@@ -244,5 +245,42 @@ export async function runInteraction({ root, test, show, settle, check, eq, reac
     eq(document.querySelector('dialog') === null, true, 'sheet removed')
     eq(document.activeElement === opener, true, 'focus returned to opener')
     return { focus: 'opener' }
+  })
+
+  await test('mun.swiftui-spellings', ['View:Toggle', 'View:Button', 'View:Link', 'View:List', 'View:LinearGradient', 'View:ForEach', 'View:Slider', 'modifier:sheet', 'modifier:alert', 'modifier:rotationEffect', 'modifier:padding'], 'SwiftUI spellings that used to compile and then throw when the View was created now work: Toggle(isOn:) { }, Button(action:) { }, Link(destination:), List(data, id:), implicit-member gradient colors, range arguments, .rotationEffect(.degrees), .padding([edges], n), .sheet and .alert.', async () => {
+    await show(SpellingsApp)
+    const toggle = find('toggle').querySelector('input') ?? (find('toggle') as HTMLInputElement)
+    ;(toggle as HTMLInputElement).click()
+    await settle()
+    eq(find('toggle-state').textContent, 'on', 'Toggle(isOn:) { label } writes its binding')
+    check(find('toggle').textContent?.includes('Wifi'), 'Toggle label content renders')
+    find('labeled-button').click()
+    await settle()
+    eq(find('taps').textContent, 'taps 1', 'Button(action:) { label } runs its action')
+    eq(find('link').closest('a')?.getAttribute('href') ?? find('link').getAttribute('href'), 'https://example.com/docs', 'Link(destination:) href')
+    eq(['a', 'b', 'c'].map(item => find(`row-${item}`)?.textContent), ['a', 'b', 'c'], 'List(data, id:) renders a row per item')
+    const gradient = find('gradient')
+    check([gradient, ...gradient.querySelectorAll('*')].some(element => getComputedStyle(element).backgroundImage.includes('linear-gradient')), `gradient builder child must paint: ${gradient.outerHTML.slice(0, 200)}`)
+    eq([0, 1, 2].map(i => find(`n${i}`)?.textContent), ['n0', 'n1', 'n2'], 'ForEach(0..<3)')
+    const slider = find('slider') as HTMLInputElement
+    eq([slider.min, slider.max, slider.step, slider.value], ['0', '100', '5', '5'], 'Slider(value:in:step:)')
+    eq(getComputedStyle(find('rotated')).rotate, '45deg', '.rotationEffect(.degrees(45))')
+    const padded = getComputedStyle(find('padded'))
+    eq([padded.paddingTop, padded.paddingLeft, padded.paddingBottom], ['4px', '4px', '0px'], '.padding([.top, .leading], 4)')
+    find('sheet-open').focus()
+    find('sheet-open').click()
+    await settle()
+    check(document.querySelector('dialog[open]') && find('sheet-close'), '.sheet(isPresented:) presents its content')
+    find('sheet-close').click()
+    await settle()
+    eq(document.querySelector('dialog') === null, true, '.sheet dismisses through its binding')
+    find('alert-open').click()
+    await settle()
+    check(document.querySelector('dialog[role="alertdialog"][open]'), '.alert(isPresented:) presents')
+    find('alert-ok').click()
+    await settle()
+    eq(document.querySelector('dialog') === null, true, 'alert action dismisses the alert')
+    eq(find('taps').textContent, 'taps 101', 'alert action runs')
+    return { spellings: 10 }
   })
 }

@@ -3,8 +3,8 @@ import type { Animation } from "../animation.js"
 import type { EdgeSet, FrameAlignment, FrameOptions, LayoutEdgeInsets } from "../layout.js"
 import type { MunStyleProperties } from "../html.js"
 import type { ViewIdentity, ViewIdentitySegment } from "../identity.js"
-import type { StateRef } from "../state.js"
-import type { ViewType } from "./initializers.js"
+import type { BindingRef, StateRef } from "../state.js"
+import type { ViewBuilderClosure, ViewType } from "./initializers.js"
 import type { munForeignComponent, munInitializers, munView } from "./symbols.js"
 import type { Transition } from "../transition.js"
 import type { ContentTransition } from "../content-transition.js"
@@ -438,6 +438,8 @@ export interface Modifiers {
   overlay(value: StructuralModifierValue, alignment?: FrameAlignment): ModifiableViewNode
   overlay(content: () => ViewGraphValue): ModifiableViewNode
   overlay(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
+  sheet(isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, content: ViewBuilderClosure): ModifiableViewNode
+  alert(title: string, isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, actions?: ViewBuilderClosure, message?: ViewBuilderClosure): ModifiableViewNode
   opacity(value: number): ModifiableViewNode
   aspectRatio(ratio: number | Size | null, contentMode: ContentMode): ModifiableViewNode
   scaledToFit(): ModifiableViewNode

@@ -6,6 +6,7 @@ import {
   initializerKinds,
   isViewNode,
   lazyView,
+  namedArguments,
   resolveBuilderInput,
   type NamedArguments,
   type ViewValue,
@@ -409,7 +410,7 @@ interface ButtonCall {
 const titleParameter = initializerKinds.value(true, undefined, undefined, "string | number", false, "title")
 const trailingActionParameter = initializerKinds.action(true, undefined, "function", true, "action")
 const labeledActionParameter = initializerKinds.action(true, "action", "function", false, "action")
-const labeledLabelParameter = initializerKinds.viewBuilder(true, "label", undefined, false, "label")
+const labeledLabelParameter = initializerKinds.viewBuilder(true, "label", undefined, true, "label")
 
 export const Button = defineBuiltinView<ButtonProps>(
   "Button",
@@ -692,6 +693,24 @@ export const List = defineBuiltinView<{ content: ViewValue[] }>(
   "List",
   [
     initializer("@ViewBuilder content", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [stackContent]),
+    // SwiftUI `List(data) { item in … }` and `List(data, id: \.key) { item in … }`
+    // are rows from a ForEach over the data.
+    initializer(
+      "List(data, @ViewBuilder rowContent)",
+      args => args.length === 2 && typeof args[1] === "function" && (isStateRef(args[0]) || arrayCheck(args[0]) === true),
+      args => ({ content: [ForEach(args[0] as readonly unknown[], args[1] as (item: unknown, index: number) => ViewValue)] }),
+      [initializerKinds.value(true, "data", undefined, "array"), initializerKinds.viewBuilder(true, "rowContent", "(item: Item, index: number) => View")],
+    ),
+    initializer(
+      "List(data, id: keyPath, @ViewBuilder rowContent)",
+      args => args.length === 3 && typeof args[1] === "string" && typeof args[2] === "function" && (isStateRef(args[0]) || arrayCheck(args[0]) === true),
+      args => ({ content: [ForEach(args[0] as readonly unknown[], namedArguments({ id: args[1] as string }), args[2] as (item: unknown, index: number) => ViewValue)] }),
+      [
+        initializerKinds.value(true, "data", undefined, "array"),
+        initializerKinds.value(true, "id", undefined, "string", false, "id"),
+        initializerKinds.viewBuilder(true, "rowContent", "(item: Item, index: number) => View"),
+      ],
+    ),
     initializer("...children", args => args.every(value => typeof value !== "function"), args => ({ content: args.flatMap(stackChildren) })),
   ],
   ({ content }) => viewElement("ul", { "data-mun": "List", style: { listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", alignItems: "stretch" } }, content),

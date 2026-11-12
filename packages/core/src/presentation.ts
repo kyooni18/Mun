@@ -10,6 +10,7 @@ import {
   viewElement,
   viewFragment,
 } from "./graph.js"
+import { alertDialog, sheetDialog } from "./graph/presentation-dialogs.js"
 import { isBinding, type BindingRef } from "./state.js"
 import { Text } from "./views.js"
 
@@ -91,32 +92,14 @@ export interface SheetProps { readonly isPresented: BindingRef<boolean>; readonl
 interface SheetCall { (isPresented: BindingRef<boolean>, content: ViewBuilderClosure): ModifiableViewNode }
 export const Sheet = defineView<SheetProps>("Sheet", {
   initializers: [initializer("Sheet(isPresented, @ViewBuilder content)", args => args.length === 2 && isBinding(args[0]) && typeof args[1] === "function", args => ({ isPresented: args[0] as BindingRef<boolean>, content: resolveBuilderInput(args[1]) }), [initializerKinds.binding(true, "isPresented", "boolean"), initializerKinds.viewBuilder(true, "content")])],
-  body: ({ isPresented, content }) => isPresented.value
-    ? viewElement("dialog", {
-        role: "dialog",
-        "data-mun": "Sheet",
-        "data-mun-presentation": "modal",
-        "aria-modal": true,
-        onCancel: () => { isPresented.value = false },
-        onClose: () => { if (isPresented.value) isPresented.value = false },
-      }, content)
-    : viewFragment([]),
+  body: ({ isPresented, content }) => sheetDialog(isPresented, content),
 }) as TypedViewConstructor<SheetProps, SheetCall>
 
 export interface AlertProps { readonly isPresented: BindingRef<boolean>; readonly title: string; readonly message?: string }
 interface AlertCall { (isPresented: BindingRef<boolean>, title: string, message?: string): ModifiableViewNode }
 export const Alert = defineView<AlertProps>("Alert", {
   initializers: [initializer("Alert(isPresented, title, message?)", args => args.length >= 2 && args.length <= 3 && isBinding(args[0]) && typeof args[1] === "string" && (args[2] === undefined || typeof args[2] === "string"), args => ({ isPresented: args[0] as BindingRef<boolean>, title: args[1] as string, message: args[2] as string | undefined }), [initializerKinds.binding(true, "isPresented", "boolean"), initializerKinds.value(true, "title", undefined, "string"), initializerKinds.value(false, "message", undefined, "string")])],
-  body: ({ isPresented, title, message }) => isPresented.value
-    ? viewElement("dialog", {
-        role: "alertdialog",
-        "data-mun": "Alert",
-        "data-mun-presentation": "modal",
-        "aria-modal": true,
-        onCancel: () => { isPresented.value = false },
-        onClose: () => { if (isPresented.value) isPresented.value = false },
-      }, [Text(title), ...(message === undefined ? [] : [Text(message)])])
-    : viewFragment([]),
+  body: ({ isPresented, title, message }) => alertDialog(isPresented, title, message),
 }) as TypedViewConstructor<AlertProps, AlertCall>
 
 export interface MenuProps { readonly label: string; readonly content: ViewValue[] }

@@ -91,6 +91,9 @@ class MunInitializerSyntaxError extends SyntaxError {
 
 function buttonInitializerMessage(call: MunCallExpression): string {
   const labels = call.arguments.flatMap(argument => argument.label ? [argument.label] : [])
+  if (labels.includes("role")) {
+    return "Button(role:) is not supported: Mün has no button roles. Style a destructive Button with .foregroundStyle(.red) instead."
+  }
   if (labels.includes("label") && labels.includes("action") && labels.indexOf("label") < labels.indexOf("action")) {
     return "Button arguments must follow declaration order: action:, label:."
   }
@@ -147,9 +150,29 @@ function resolveKnownCall(call: MunCallExpression, registry: InitializerSymbolRe
   return { symbols, initializerIndex: result.resolvedInitializer.index, resolution: result }
 }
 
+/**
+ * SwiftUI spellings that compile as labeled arguments but cannot be realised on
+ * the web: SF Symbols are Apple-licensed artwork Mün does not ship. Reject them
+ * here with a clear diagnostic instead of failing when the View is created.
+ */
+const webUnavailableLabels: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  Image: { systemName: "Image(systemName:) is not supported: SF Symbols are not available on the web. Use Image(\"url\") or a vector symbol." },
+  Label: { systemImage: "Label(_:systemImage:) is not supported: SF Symbols are not available on the web. Use Label(title, icon) with an Image or vector symbol." },
+}
+
+function rejectWebUnavailable(call: MunCallExpression): void {
+  const rejected = webUnavailableLabels[call.callee]
+  if (!rejected) return
+  for (const argument of call.arguments) {
+    const message = argument.label ? rejected[argument.label] : undefined
+    if (message) throw new MunInitializerSyntaxError(message, call.range.start)
+  }
+}
+
 function validateKnownCalls(program: MunBuilderProgram, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): void {
   const visit = (node: MunBuilderNode): void => {
     if (node.kind === "call") {
+      rejectWebUnavailable(node)
       if (node.callee === "Button" || node.trailing) resolveKnownCall(node, registry)
       for (const argument of node.arguments) if (argument.value.kind === "closure") validateKnownCalls(argument.value.body, registry)
       if (node.trailing) validateKnownCalls(node.trailing.body, registry)
@@ -1888,7 +1911,8 @@ function lowerNamedModifierCalls(source: string): string {
       const swiftClosure = argumentsList.some(argument => /^\s*\{\s*[A-Za-z_$][A-Za-z0-9_$]*\s+in\b/.test(argument))
       // A positional implicit member is not valid TypeScript: resolve it
       // before the TypeScript parser sees .font(.title) or .foregroundStyle(.blue).
-      const implicitMember = argumentsList.some(argument => /^\s*\.[A-Za-z_$][A-Za-z0-9_$]*\s*$/.test(argument))
+      // Angle members (`.degrees(45)`) and array literals of members (`[.top, .leading]`) too.
+      const implicitMember = argumentsList.some(argument => /^\s*\.[A-Za-z_$][A-Za-z0-9_$]*\s*$/.test(argument) || /^\s*\.(?:degrees|radians)\s*\(/.test(argument) || /^\s*\[\s*\./.test(argument))
         // `.font(.system(size: 13, weight: .bold))` / `.font(Font.system(size:))`
         // carry Swift labels inside the member call.
         || (identifier.name === "font" && /^\s*(?:Font)?\.system\s*\([^)]*\bsize\s*:/.test(argumentsSource))

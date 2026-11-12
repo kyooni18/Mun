@@ -114,6 +114,13 @@ class ColorValue {
 export type Color = ColorValue
 export const Color = initializable(ColorValue)
 
+/** `[.red, .blue]` lowers to member names; resolve them to the Color members. */
+function namedColor(value: Color | string): Color | string {
+  return typeof value === "string" && Object.hasOwn(ColorValue, value) && (ColorValue as unknown as Record<string, unknown>)[value] instanceof ColorValue
+    ? (ColorValue as unknown as Record<string, Color>)[value]
+    : value
+}
+
 class LinearGradientValue {
   readonly kind = "linearGradient" as const
   readonly start: Color
@@ -132,7 +139,7 @@ class LinearGradientValue {
     if (labeled) {
       const colors = labeled.colors
       if (!Array.isArray(colors) || colors.length !== 2) throw new TypeError("LinearGradient requires exactly two colors")
-      ;[start, end] = colors as [Color | string, Color | string]
+      ;[start, end] = (colors as [Color | string, Color | string]).map(namedColor) as [Color | string, Color | string]
       startPoint = (labeled.startPoint ?? "leading") as UnitPoint
       endPoint = (labeled.endPoint ?? "trailing") as UnitPoint
     }

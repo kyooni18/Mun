@@ -225,7 +225,10 @@ const views = Object.freeze({
       { signature: "init(_:isOn:)", parameters: [positional("title", "string"), bound("isOn", "boolean")], contract: "subset", subset: `${localization} The title must be a string literal.`, native: "divergent", divergence: "Renders the macOS checkbox style; .toggleStyle(.switch) is not implemented.", web: "approximation" },
       { signature: "init(isOn:label:)", parameters: [bound("isOn", "boolean"), content("label")], contract: "subset", subset: "The label must be a single Text with a string literal.", native: "divergent", divergence: "Renders the macOS checkbox style; .toggleStyle(.switch) is not implemented.", web: "approximation" },
     ],
-    compat: { initializers: [{ signature: "init(_:isOn:)", parameters: [{ kind: "value", name: "title", required: true, type: "string" }, compatBinding("isOn", "boolean")] }] },
+    compat: { initializers: [
+      { signature: "init(_:isOn:)", parameters: [{ kind: "value", name: "title", required: true, type: "string" }, compatBinding("isOn", "boolean")] },
+      { signature: "init(isOn:label:)", runtimeIndex: 1, parameters: [compatBinding("isOn", "boolean"), compatBuilder("label", "label", true)] },
+    ] },
   },
   Picker: {
     kind: "view",
@@ -615,6 +618,8 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("scaleEffect", ["scaleEffect(_:anchor:)", "scaleEffect(x:y:anchor:)"], "approximation", { animatable: true, lowering: { kind: "hybrid", objectLabels: ["x", "y"], orderedLabels: ["anchor"] } }),
   compatModifier("rotationEffect", ["rotationEffect(_:anchor:)"], "approximation", { animatable: true, lowering: { kind: "ordered", labels: ["anchor"] } }),
   compatModifier("contentTransition", ["contentTransition(_:)"], "parity", { lowering: { kind: "ordered", labels: [] } }),
+  compatModifier("sheet", ["sheet(isPresented:onDismiss:content:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "onDismiss"] } }),
+  compatModifier("alert", ["alert(_:isPresented:actions:)", "alert(_:isPresented:actions:message:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "actions", "message"] } }),
   compatModifier("mask", ["mask(_:)"], "approximation", { deprecated: "use mask(alignment:_:)." }),
   compatModifier("aspectRatio", ["aspectRatio(_:contentMode:)"], "approximation", { lowering: { kind: "slots", labels: [null, "contentMode"] } }),
   compatModifier("scaledToFit", ["scaledToFit()"], "approximation"),
@@ -800,9 +805,7 @@ const unsupported = Object.freeze({
     { name: "EmptyView", reason: "use an empty if branch" },
   ],
   modifiers: [
-    { name: "sheet", reason: "presentation is not yet a runtime semantic" },
     { name: "popover", reason: "presentation is not yet a runtime semantic" },
-    { name: "alert", reason: "presentation is not yet a runtime semantic" },
     { name: "confirmationDialog", reason: "presentation is not yet a runtime semantic" },
     { name: "toolbar", reason: "toolbars need the window/navigation model first" },
     { name: "navigationTitle", reason: "navigation is not yet a runtime semantic" },

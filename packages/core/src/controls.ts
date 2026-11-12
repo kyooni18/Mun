@@ -2,11 +2,16 @@ import {
   defineBuiltinView,
   initializer,
   initializerKinds,
+  resolveBuilderInput,
   type ModifiableViewNode,
+  type NamedArguments,
   type TypedViewConstructor,
+  type ViewBuilderClosure,
+  type ViewValue,
   viewElement,
 } from "./graph.js"
 import { Animation } from "./animation.js"
+import { arrayCheck } from "./graph/arrays.js"
 import { isBinding, resolveValue, type BindingRef, type Value } from "./state.js"
 import { requireOptionRecord } from "./options.js"
 import { Text } from "./views.js"
@@ -16,8 +21,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-export interface ToggleProps { readonly title: string; readonly isOn: BindingRef<boolean> }
-interface ToggleCall { (title: string, isOn: BindingRef<boolean>): ModifiableViewNode }
+export interface ToggleProps { readonly title?: string; readonly label?: ViewValue[]; readonly isOn: BindingRef<boolean> }
+interface ToggleCall {
+  (title: string, isOn: BindingRef<boolean>): ModifiableViewNode
+  (arguments_: NamedArguments<{ readonly isOn: BindingRef<boolean>; readonly label: ViewBuilderClosure }>): ModifiableViewNode
+}
 
 export const Toggle = defineBuiltinView<ToggleProps>(
   "Toggle",
@@ -26,14 +34,19 @@ export const Toggle = defineBuiltinView<ToggleProps>(
     args => args.length === 2 && typeof args[0] === "string" && isBinding(args[1]),
     args => ({ title: args[0] as string, isOn: args[1] as BindingRef<boolean> }),
     [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "isOn", "boolean")],
+  ), initializer(
+    "Toggle(isOn, @ViewBuilder label)",
+    args => args.length === 2 && isBinding(args[0]) && typeof args[1] === "function",
+    args => ({ isOn: args[0] as BindingRef<boolean>, label: resolveBuilderInput(args[1]) }),
+    [{ ...initializerKinds.binding(true, "isOn", "boolean"), labelRequired: true }, initializerKinds.viewBuilder(true, "label", undefined, true, "label")],
   )],
-  ({ title, isOn }) => viewElement("label", { "data-mun": "Toggle" }, [
+  ({ title, label, isOn }) => viewElement("label", { "data-mun": "Toggle" }, [
     viewElement("input", {
       type: "checkbox",
       checked: Boolean(isOn.value),
       onChange(event: { target?: { checked?: boolean } }) { isOn.value = Boolean(event.target ? event.target.checked : undefined) },
     }),
-    Text(title),
+    ...(label ?? [Text(title ?? "")]),
   ]),
 ) as TypedViewConstructor<ToggleProps, ToggleCall>
 
@@ -239,6 +252,19 @@ export const Slider = defineBuiltinView<SliderProps>(
       }
     },
     [initializerKinds.binding(true, "value", "number"), initializerKinds.value(false, "range", ["min", "max", "step"], "object")],
+  ), initializer(
+    "Slider(value, in:, step:?)",
+    args => args.length >= 2 && args.length <= 3 && isBinding(args[0]) && arrayCheck(args[1]) === true && (args[2] === undefined || typeof args[2] === "number"),
+    args => {
+      // `in:` is a Swift ClosedRange: the compiler lowers `0...100` to a sequence carrying min/max.
+      const range = args[1] as { min?: number; max?: number }
+      return { value: args[0] as BindingRef<number>, min: range.min, max: range.max, step: args[2] as number | undefined }
+    },
+    [
+      initializerKinds.binding(true, "value", "number"),
+      { ...initializerKinds.value(true, "in", undefined, "array", false, "range"), labelRequired: true },
+      { ...initializerKinds.value(false, "step", undefined, "number"), labelRequired: true },
+    ],
   )],
   ({ value, min = 0, max = 1, step }) => {
     const normalizedMin = Number.isFinite(min) ? min : 0
@@ -317,7 +343,10 @@ export const Image = defineBuiltinView<ImageProps>(
 ) as TypedViewConstructor<ImageProps, ImageCall>
 
 export interface LinkProps { readonly label: string; readonly href: string }
-interface LinkCall { (label: string, href: Value<string>): ModifiableViewNode }
+interface LinkCall {
+  (label: string, href: Value<string>): ModifiableViewNode
+  (label: string, arguments_: NamedArguments<{ readonly destination: Value<string> }>): ModifiableViewNode
+}
 
 export const Link = defineBuiltinView<LinkProps>(
   "Link",
@@ -326,6 +355,11 @@ export const Link = defineBuiltinView<LinkProps>(
     args => args.length === 2 && typeof args[0] === "string" && (typeof args[1] === "string" || typeof args[1] === "function"),
     args => ({ label: args[0] as string, href: String(resolveValue(args[1] as Value<string>)) }),
     [initializerKinds.value(true, "label", undefined, "string"), initializerKinds.value(true, "href", undefined, "Value<string>")],
+  ), initializer(
+    "Link(_ title, destination:)",
+    args => args.length === 2 && typeof args[0] === "string" && (typeof args[1] === "string" || typeof args[1] === "function"),
+    args => ({ label: args[0] as string, href: String(resolveValue(args[1] as Value<string>)) }),
+    [initializerKinds.value(true, undefined, undefined, "string", false, "label"), { ...initializerKinds.value(true, "destination", undefined, "Value<string>", false, "href"), labelRequired: true }],
   )],
   ({ label, href }) => viewElement("a", { href }, [Text(label)]),
 ) as TypedViewConstructor<LinkProps, LinkCall>

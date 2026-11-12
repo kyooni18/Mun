@@ -1,0 +1,31 @@
+struct SpellingsApp: View {
+  @State var on = false
+  @State var taps = 0
+  @State var level = 5.0
+  @State var sheet = false
+  @State var alert = false
+  var items = ['a', 'b', 'c']
+  var body: some View {
+    VStack(spacing: 4) {
+      Toggle(isOn: $on) { Text('Wifi') }.accessibilityIdentifier('toggle')
+      Text(on ? 'on' : 'off').accessibilityIdentifier('toggle-state')
+      Button(action: { taps += 1 }) { Text('Tap me') }.accessibilityIdentifier('labeled-button')
+      Text("taps \(taps)").accessibilityIdentifier('taps')
+      Link('Docs', destination: 'https://example.com/docs').accessibilityIdentifier('link')
+      List(items, id: \.self) { item in Text(item).accessibilityIdentifier("row-\(item)") }.accessibilityIdentifier('list')
+      VStack {
+        LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom).frame(width: 40, height: 20).accessibilityIdentifier('gradient')
+      }
+      HStack { ForEach(0..<3) { i in Text("n\(i)").accessibilityIdentifier("n\(i)") } }
+      Slider(value: $level, in: 0...100, step: 5).accessibilityIdentifier('slider')
+      Text('Turned').rotationEffect(.degrees(45)).accessibilityIdentifier('rotated')
+      Text('Padded').padding([.top, .leading], 4).accessibilityIdentifier('padded')
+      Button('Sheet') { sheet = true }.accessibilityIdentifier('sheet-open')
+        .sheet(isPresented: $sheet) { Button('Close') { sheet = false }.accessibilityIdentifier('sheet-close') }
+      Button('Alert') { alert = true }.accessibilityIdentifier('alert-open')
+        .alert('Heads up', isPresented: $alert) { Button('OK') { taps += 100 }.accessibilityIdentifier('alert-ok') }
+    }
+  }
+}
+
+export default SpellingsApp()

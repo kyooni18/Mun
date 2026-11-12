@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import ts from "typescript"
-import { diagnoseMunSource, transformMunSource } from "../packages/compiler/dist/index.js"
+import { compileMunFile, diagnoseMunSource, transformMunSource } from "../packages/compiler/dist/index.js"
 
 function parses(output, name = "Generated.ts") {
   assert.equal(ts.createSourceFile(name, output, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS).parseDiagnostics.length, 0)
@@ -455,4 +455,13 @@ struct Row: View {
   parses(output)
   assert.match(output, /VStack\(\(\) => \[Text\("a"\)\]\)/)
   assert.match(output, /class Model \{ value = 1 \}/)
+})
+
+test("SwiftUI spellings the web cannot realise are rejected at compile time with a clear diagnostic", () => {
+  const view = body => `struct V: View {\n  var body: some View {\n    ${body}\n  }\n}\nexport default V()\n`
+  for (const [body, message] of [
+    ['Button("t", role: .destructive) { }', /Button\(role:\) is not supported/],
+    ['Image(systemName: "star")', /Image\(systemName:\) is not supported.*SF Symbols/],
+    ['Label("t", systemImage: "star")', /Label\(_:systemImage:\) is not supported.*SF Symbols/],
+  ]) assert.throws(() => compileMunFile(view(body), "V.mun"), message)
 })

@@ -45,6 +45,29 @@ const nonBindingDollarNames = new Set([
  * and identifiers containing `$` from being mistaken for projections.
  */
 export function lowerShorthand(source: string): string {
+  return lowerBindingShorthand(lowerRangeOperators(source))
+}
+
+/**
+ * Swift range operators are not TypeScript. `a...b` / `a..<b` lower to an
+ * integer sequence (`ForEach(0..<3)`); a closed range also carries `min`/`max`
+ * for `Slider(value: $v, in: 0...1)`. Operands are literals or member chains,
+ * which covers the SwiftUI spellings without a full parse.
+ */
+const rangeOperand = String.raw`-?(?:\d[\d_]*(?:\.\d+)?|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)`
+function lowerRangeOperators(source: string): string {
+  if (!source.includes("..")) return source
+  const pattern = new RegExp(`(${rangeOperand})(\\.\\.\\.|\\.\\.<)(${rangeOperand})(?![\\w$])`, "g")
+  return replaceOutsideOpaqueSpans(source, pattern, match => {
+    const [, lower, operator, upper] = match as unknown as [string, string, string, string]
+    const closed = operator === "..."
+    const sequence = `Array.from({ length: Math.max(0, (${upper}) - (${lower})${closed ? " + 1" : ""}) }, (_, __index) => (${lower}) + __index)`
+    // Slider(value:in:) reads the bounds, not the elements.
+    return closed ? `Object.assign(${sequence}, { min: ${lower}, max: ${upper} })` : sequence
+  })
+}
+
+function lowerBindingShorthand(source: string): string {
   const file = ts.createSourceFile("mun-shorthand.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const edits: Array<{ start: number; end: number; replacement: string }> = []
   const visit = (node: ts.Node): void => {
@@ -162,7 +185,7 @@ export function lowerImplicitMemberShorthand(source: string, expectedType?: "Sha
   // punctuation (`(`, `,`, `:`, `=`), after a ternary `?` followed by
   // whitespace, and after expression keywords such as `return .red`. A `?`
   // immediately followed by the dot stays optional chaining (`a?.b`).
-  const prefixPattern = "(^|[(:,=]\\s*|\\?\\s+|\\b(?:return|case|throw|await|yield)\\s+)"
+  const prefixPattern = "(^|[(:,=\\[]\\s*|\\?\\s+|\\b(?:return|case|throw|await|yield)\\s+)"
   let result = replaceOutsideOpaqueSpans(
     source,
     new RegExp(prefixPattern + "\\.([A-Za-z_$][A-Za-z0-9_$]*)\\s*(?=\\()", "g"),
@@ -172,6 +195,7 @@ export function lowerImplicitMemberShorthand(source: string, expectedType?: "Sha
     },
   )
   result = lowerNamedAnimationFactoryCalls(result)
+  result = lowerAngleMembers(result, prefixPattern)
   result = replaceOutsideOpaqueSpans(
     result,
     new RegExp(prefixPattern + "\\.([A-Za-z_$][A-Za-z0-9_$]*)(?!\\s*\\()", "g"),
@@ -187,6 +211,31 @@ export function lowerImplicitMemberShorthand(source: string, expectedType?: "Sha
     },
   )
   return result
+}
+
+/**
+ * `.degrees(x)` / `.radians(x)` (SwiftUI `Angle`) lower to the degrees number the
+ * runtime's rotation modifiers take.
+ */
+function lowerAngleMembers(source: string, prefixPattern: string): string {
+  const pattern = new RegExp(prefixPattern + "\\.(degrees|radians)\\s*\\(", "g")
+  let output = source
+  for (let guard = 0; guard <= source.length; guard += 1) {
+    pattern.lastIndex = 0
+    const spans = opaqueSpans(output)
+    let found: RegExpExecArray | undefined
+    for (let match = pattern.exec(output); match; match = pattern.exec(output)) {
+      const start = match.index
+      if (!spans.some(([from, to]) => start < to && from < start + match![0].length)) { found = match; break }
+    }
+    if (!found) return output
+    const open = found.index + found[0].length - 1
+    const close = matching(output, open, "(", ")")
+    const inner = output.slice(open + 1, close)
+    const value = found[2] === "degrees" ? `(${inner})` : `((${inner}) * 180 / Math.PI)`
+    output = output.slice(0, found.index) + found[1] + value + output.slice(close + 1)
+  }
+  return output
 }
 
 export function lowerNamedAnimationFactoryCalls(source: string): string {

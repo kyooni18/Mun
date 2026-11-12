@@ -11,6 +11,7 @@ import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
 import { viewElement, viewFragment } from "./nodes.js"
+import { withAlert, withSheet } from "./presentation-dialogs.js"
 import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
@@ -304,6 +305,10 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
     const layer = builderLayer([value, alignment, trailingContent])
     return applyModifier(this, "overlay", layer ? [layerView(layer.content), layer.alignment, frameProposal(this, {})] : [value, alignment, frameProposal(this, {})])
   },
+  /** `.sheet(isPresented:) { }`: present content in a modal dialog while the binding is true. */
+  sheet(this: ViewNode, ...args: unknown[]) { return withSheet(this, args) },
+  /** `.alert(_:isPresented:) { actions }`. */
+  alert(this: ViewNode, ...args: unknown[]) { return withAlert(this, args) },
   opacity(this: ViewNode, value: number) { return applyModifier(this, "opacity", [value]) },
   aspectRatio(this: ViewNode, ratio: unknown, contentMode: unknown) { return applyModifier(this, "aspectRatio", [ratio, contentMode]) },
   scaledToFit(this: ViewNode) { return applyModifier(this, "scaledToFit", []) },
