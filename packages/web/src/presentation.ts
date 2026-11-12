@@ -158,6 +158,12 @@ export function disposeWebPresentation(element: HTMLElement): void {
   if (!entry) return
   presentationEntries.delete(element)
   entry.cleanup()
+  // A binding that turns false removes the element while it is still an open
+  // modal. Everything outside an open modal is inert, so focus could not be
+  // returned to the opener and was dropped on <body>. Leave the top layer first.
+  if (entry.kind === "modal" && (element as HTMLDialogElement).open && typeof (element as HTMLDialogElement).close === "function") {
+    try { (element as HTMLDialogElement).close() } catch { /* detached or synthetic document */ }
+  }
   const document = element.ownerDocument
   const state = stateFor(document)
   const index = state.entries.indexOf(entry)

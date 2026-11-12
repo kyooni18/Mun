@@ -9,6 +9,7 @@ import { runStyles } from './styles.ts'
 import { runEffects } from './effects.ts'
 import { runControlsParity } from './controls.ts'
 import { runAccessibility } from './accessibility.ts'
+import { runInteraction } from './interaction.ts'
 const root = document.getElementById('root')!
 root.style.cssText = 'width:800px; min-height:400px; font:16px/20px sans-serif; position:relative'
 document.body.style.margin = '0'
@@ -1033,6 +1034,7 @@ async function run() {
   await runEffects({ test, show, settle, check, eq, near, root, reactive, binding })
   await runControlsParity({ test, show, settle, check, eq, root, reactive, binding })
   await runAccessibility({ test, show, settle, check, eq })
+  await runInteraction({ test, show, settle, check, eq, root, reactive, binding })
   await test('runtime.errors', [], 'No uncaught errors, rejections or CSP violations', () => {
     eq(errors, [])
     return []

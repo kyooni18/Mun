@@ -1,0 +1,48 @@
+struct BranchCounter: View {
+  var label: String
+  @State var count = 0
+  var body: some View {
+    Button("\(label) \(count)") { count += 1 }.accessibilityIdentifier('branch-counter')
+  }
+}
+
+struct InteractionApp: View {
+  @State var long = 0
+  @State var taps = 0
+  @State var submits = 0
+  @State var hovering = false
+  @State var name = ''
+  @State var first = true
+  @State var log = ''
+  @State var animated = false
+  var body: some View {
+    VStack(spacing: 4) {
+      Text("default \(long)").frame(width: 120, height: 24).onLongPressGesture { long += 1 }.accessibilityIdentifier('long-default')
+      Text("timed \(long)").frame(width: 120, height: 24).onLongPressGesture(minimumDuration: 0.05) { long += 10 }.accessibilityIdentifier('long-timed')
+      Text("combined \(taps)").frame(width: 120, height: 24)
+        .onTapGesture { taps += 1 }
+        .onHover { inside in hovering = inside }
+        .onLongPressGesture(minimumDuration: 0.05) { long += 100 }
+        .accessibilityIdentifier('combined')
+      Text(hovering ? 'hovering' : 'idle').accessibilityIdentifier('hover-state')
+      Button('Both') { taps += 10 }.onTapGesture { taps += 1000 }.accessibilityIdentifier('button-tap')
+      TextField('Name', text: $name).onSubmit { submits += 1 }.accessibilityIdentifier('submit-field')
+      Text("submits \(submits)").accessibilityIdentifier('submits')
+      Text('Base').frame(width: 120, height: 40)
+        .overlay(alignment: .topTrailing) { Text('Badge').accessibilityIdentifier('badge') }
+        .background { Color.red }
+        .accessibilityIdentifier('layered')
+      Button('Flip') { first.toggle() }.accessibilityIdentifier('flip')
+      if first {
+        BranchCounter(label: 'A').onAppear { log += 'A+' }.onDisappear { log += 'A-' }
+      } else {
+        BranchCounter(label: 'B').onAppear { log += 'B+' }.onDisappear { log += 'B-' }
+      }
+      Text(log).accessibilityIdentifier('branch-log')
+      Button('Animate') { withAnimation { animated.toggle() } }.accessibilityIdentifier('animate')
+      Text(animated ? 'moved' : 'rest').accessibilityIdentifier('animated-state')
+    }
+  }
+}
+
+export default InteractionApp()

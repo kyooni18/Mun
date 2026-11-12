@@ -372,6 +372,9 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
   return style
 }
 
+const longPresses = new WeakMap<object, unknown>()
+const longPressFallbackKey = {}
+
 export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
   const [value] = modifier.arguments
   switch (modifier.name) {
@@ -405,26 +408,70 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
       const action = modifier.arguments[2]
       const changed = modifier.arguments[3]
       if (typeof action !== "function") return {}
-      let timer: ReturnType<typeof setTimeout> | undefined
-      let originX = 0; let originY = 0; let active = false
-      const clear = () => { if (timer !== undefined) clearTimeout(timer); timer = undefined; if (active && typeof changed === "function") changed(false); active = false }
+      // The press outlives the handler closures: any state write during the
+      // press (including the action itself) re-renders and replaces them. Keep
+      // the press on the element so a new render continues the same gesture.
+      type Press = { timer?: ReturnType<typeof setTimeout>; originX: number; originY: number; active: boolean; recognized: boolean; changed?: unknown }
+      const pressOf = (element: unknown): Press => {
+        const key = (element && typeof element === "object" ? element : longPressFallbackKey) as object
+        let press = longPresses.get(key) as Press | undefined
+        if (!press) longPresses.set(key, press = { originX: 0, originY: 0, active: false, recognized: false })
+        press.changed = changed
+        return press
+      }
+      const clear = (press: Press) => {
+        if (press.timer !== undefined) clearTimeout(press.timer)
+        press.timer = undefined
+        if (press.active && typeof press.changed === "function") press.changed(false)
+        press.active = false
+      }
+      const cancel = function (this: unknown) { clear(pressOf(this)) }
       return {
-        onPointerDown(event: { clientX?: number; clientY?: number }) {
-          clear(); active = true; originX = finite(event?.clientX, 0); originY = finite(event?.clientY, 0); if (typeof changed === "function") changed(true)
-          timer = setTimeout(() => { timer = undefined; action() }, duration)
+        onPointerDown(this: unknown, event: { clientX?: number; clientY?: number }) {
+          const press = pressOf(this)
+          clear(press); press.active = true; press.recognized = false
+          press.originX = finite(event?.clientX, 0); press.originY = finite(event?.clientY, 0)
+          if (typeof changed === "function") changed(true)
+          press.timer = setTimeout(() => { press.timer = undefined; press.recognized = true; action() }, duration)
         },
-        onPointerMove(event: { clientX?: number; clientY?: number }) {
-          if (!active) return
-          const dx = finite(event?.clientX, originX) - originX; const dy = finite(event?.clientY, originY) - originY
-          if (Math.hypot(dx, dy) > distance) clear()
+        // Releasing after a recognized long press still produces a browser
+        // click. SwiftUI does not also report a tap for that touch.
+        onClickCapture(this: unknown, event: { stopImmediatePropagation?: () => void; preventDefault?: () => void }) {
+          const press = pressOf(this)
+          if (!press.recognized) return
+          press.recognized = false
+          event?.stopImmediatePropagation?.()
+          event?.preventDefault?.()
         },
-        onPointerUp: clear,
-        onPointerCancel: clear,
-        onPointerLeave: clear,
+        onPointerMove(this: unknown, event: { clientX?: number; clientY?: number }) {
+          const press = pressOf(this)
+          if (!press.active) return
+          const dx = finite(event?.clientX, press.originX) - press.originX; const dy = finite(event?.clientY, press.originY) - press.originY
+          if (Math.hypot(dx, dy) > distance) clear(press)
+        },
+        onPointerUp: cancel,
+        onPointerCancel: cancel,
+        onPointerLeave: cancel,
       }
     }
     case "onHover": return typeof value === "function" ? { onPointerEnter() { value(true) }, onPointerLeave() { value(false) } } : {}
-    case "onSubmit": return typeof value === "function" ? { onSubmit(event: { preventDefault?: () => void }) { event?.preventDefault?.(); value() } } : {}
+    case "onSubmit": {
+      if (typeof value !== "function") return {}
+      return {
+        onSubmit(event: { preventDefault?: () => void }) { event?.preventDefault?.(); value() },
+        // A TextField is a bare input, and browsers only dispatch `submit` for
+        // inputs owned by a form. Return in a single-line field is SwiftUI's
+        // submit trigger, so handle it here; a field inside a form keeps the
+        // browser's implicit submission and is not reported twice.
+        onKeyDown(event: { key?: string; isComposing?: boolean; defaultPrevented?: boolean; shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; target?: unknown }) {
+          if (event?.key !== "Enter" || event.isComposing || event.defaultPrevented || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+          const target = event.target as { localName?: string; type?: string; form?: unknown } | null | undefined
+          if (target?.localName !== "input" || target.form) return
+          if (/^(?:button|submit|reset|checkbox|radio|file|image|color|range)$/.test(String(target.type ?? "text"))) return
+          value()
+        },
+      }
+    }
     case "focusable": {
       const changed = modifier.arguments[1]
       return value === false ? { tabIndex: -1 } : { tabIndex: 0, ...(typeof changed === "function" ? { onFocus() { changed(true) }, onBlur() { changed(false) } } : {}) }

@@ -1282,6 +1282,29 @@ function promoteReusableContent(content: Node, context: DomRenderContext): Node 
   return content
 }
 
+/**
+ * Several modifiers can listen to one DOM event on the same element:
+ * `.onHover` and `.onLongPressGesture` both need pointerleave, and
+ * `.onTapGesture` on a Button shares click with the Button's action. An element
+ * keeps one listener per event, so a later modifier used to replace the earlier
+ * handler silently. Compose them instead, inner (earlier) handler first.
+ */
+function composeModifierEvents(previous: Record<string, unknown> | null | undefined, incoming: Record<string, unknown>): Record<string, unknown> {
+  if (!previous) return incoming
+  let composed: Record<string, unknown> | undefined
+  for (const key in incoming) {
+    const next = incoming[key]
+    const before = previous[key]
+    if (typeof next !== "function" || typeof before !== "function" || before === next || !isEventPropName(key)) continue
+    composed ??= { ...incoming }
+    composed[key] = function (this: unknown, event: unknown) {
+      (before as (event: unknown) => void).call(this, event)
+      ;(next as (event: unknown) => void).call(this, event)
+    }
+  }
+  return composed ?? incoming
+}
+
 function mergeReusableCandidateProps(
   previous: Record<string, unknown> | null,
   incoming: Record<string, unknown>,
@@ -1354,7 +1377,7 @@ function stageReusableModifierPatch(
     const style = baseStyle ? { ...baseStyle } : undefined
     if (style) stackComposableStyles(style, previous?.style)
     const props = { ...extraProps, ...(style ? { style } : {}) }
-    const appliedProps = live.localName.includes("-") ? props : nativeElementProps(props)
+    const appliedProps = composeModifierEvents(previous, live.localName.includes("-") ? props : nativeElementProps(props))
     runtime.reuseCandidateBaseProps.set(candidate, mergeReusableCandidateProps(previous, appliedProps))
   }
   return true
@@ -3705,7 +3728,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       if (style) stackComposableStyles(style, context.domProps.get(element)?.style, element)
       const props: Record<string, unknown> = { ...extraProps, ...(style ? { style } : {}) }
       if (modifier.name === "elementRef") props.ref = combineDomRefs(context.domProps.get(element)?.ref, props.ref)
-      const appliedProps = element.localName.includes("-") ? props : nativeElementProps(props)
+      const appliedProps = composeModifierEvents(context.domProps.get(element), element.localName.includes("-") ? props : nativeElementProps(props))
       if (Object.keys(appliedProps).length > 0) applyDomProps(element, appliedProps, context)
     })
     return content

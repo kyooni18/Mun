@@ -205,8 +205,11 @@ export const ZStack = defineBuiltinView<ZStackProps>(
   }, content.map(child => viewElement("div", {
     // Explicitly share a grid cell. Unpositioned grid children would create
     // successive rows, unlike SwiftUI's overlay-based ZStack sizing.
-    style: { gridArea: "1 / 1", display: "grid", placeItems: zStackPlaceItems(options.alignment) },
-  }, [child]))),
+    // The cell is layout only and never a hit target: only the layer's own
+    // content receives input, so `.allowsHitTesting(false)` on an upper layer
+    // really lets the layers below it be clicked (as in SwiftUI).
+    style: { gridArea: "1 / 1", display: "grid", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none" },
+  }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [child])]))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>
 
