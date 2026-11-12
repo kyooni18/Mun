@@ -141,6 +141,18 @@ function removePendingAttributeWrite(element: Element, name?: string): void {
   if (writes.size === 0) pendingAttributeWrites.delete(element)
 }
 
+/**
+ * Every channel advances on the animation engine's frame clock, and a document
+ * that is not being rendered (background tab, occluded or minimized webview)
+ * receives no requestAnimationFrame callbacks. An animated commit started there
+ * would leave the DOM at the previous value for as long as the page stays
+ * hidden, although the same change without an animation applies at once. With
+ * nothing to present, such a change is committed directly instead.
+ */
+function framesSuspended(element: Element): boolean {
+  return element.ownerDocument?.visibilityState === "hidden" && typeof globalThis.requestAnimationFrame === "function"
+}
+
 function channelsFor(element: Element): Map<string, MotionChannel> {
   let channels = activeChannels.get(element)
   if (!channels) {
@@ -289,6 +301,29 @@ function routeFor(property: string, from: StyleValue, to: StyleValue): MotionRou
   if (left && right && left.unit === right.unit) return { kind: "scalar", value: right.value, unit: right.unit }
   const options = interpolatorOptions(property, from, to)
   return options ? { kind: "interpolated", options } : undefined
+}
+
+/**
+ * `translate` and `scale` take one to three components, and the browser
+ * serializes an inline value in its shortest form (`0px 0px` reads back as
+ * `0px`, `2 2` as `2`). The value read from the element and the authored target
+ * can therefore differ in component count although both are interpolable.
+ * Expand both to the same count so they share one numeric template.
+ */
+function alignTransformComponents(property: string, from: StyleValue, to: StyleValue): readonly [StyleValue, StyleValue] {
+  if ((property !== "translate" && property !== "scale") || typeof from !== "string" || typeof to !== "string") return [from, to]
+  const left = from.trim().split(/\s+/)
+  const right = to.trim().split(/\s+/)
+  const count = Math.max(left.length, right.length)
+  if (left.length === right.length || count > 3 || left[0] === "none" || right[0] === "none") return [from, to]
+  const expand = (parts: string[]) => {
+    const expanded = [...parts]
+    // A single scale factor applies to both axes; every other omitted component is the identity.
+    if (property === "scale" && expanded.length === 1 && count > 1) expanded.push(expanded[0])
+    while (expanded.length < count) expanded.push(property === "scale" ? "1" : "0px")
+    return expanded.join(" ")
+  }
+  return [expand(left), expand(right)]
 }
 
 function startAfterDelay(delayMs: number, start: () => void): ReturnType<typeof setTimeout> | undefined {
@@ -603,7 +638,8 @@ export function animateDomAttribute(
   animation: Animation,
 ): boolean {
   const options = attributeInterpolatorOptions(name, from, to)
-  if (!options) {
+  const plan = compileMotionPlan(animation)
+  if (!options || (plan.repeatCount !== Number.POSITIVE_INFINITY && framesSuspended(element))) {
     dropAttributeChannel(element, name)
     return false
   }
@@ -618,12 +654,12 @@ export function animateDomAttribute(
     channels.delete(name)
     existing = undefined
   }
-  if (existing?.retarget(to, compileMotionPlan(animation), options)) return true
+  if (existing?.retarget(to, plan, options)) return true
   existing?.dispose()
   try {
     const channel = new InterpolatedAttributeMotionChannel(element, name, existing?.currentValue() ?? from, to, options)
     channels.set(name, channel)
-    return channel.retarget(to, compileMotionPlan(animation), options)
+    return channel.retarget(to, plan, options)
   } catch {
     channels.delete(name)
     return false
@@ -655,6 +691,12 @@ function animateDomStyleWithPlan(
   to: StyleValue,
   plan: CompiledMotionPlan,
 ): boolean {
+  // A repeat-forever animation has no final value to commit; it keeps its
+  // channel and starts with the first frame once the document is shown.
+  if (plan.repeatCount !== Number.POSITIVE_INFINITY && framesSuspended(element)) {
+    dropChannel(element, property)
+    return false
+  }
   const channels = channelsFor(element)
   let existing = channels.get(property)
   // While a channel is running, its presentation value is the authoritative
@@ -666,15 +708,15 @@ function animateDomStyleWithPlan(
     channels.delete(property)
     existing = undefined
   }
-  const effectiveFrom = existing?.isActive() ? existing.currentStyleValue() : from
-  const route = routeFor(property, effectiveFrom, to)
+  const [effectiveFrom, target] = alignTransformComponents(property, existing?.isActive() ? existing.currentStyleValue() : from, to)
+  const route = routeFor(property, effectiveFrom, target)
   if (!route) {
     dropChannel(element, property)
     return false
   }
 
   if (route.kind === "scalar") {
-    if (existing?.route === "scalar" && existing.retarget(to, plan)) return true
+    if (existing?.route === "scalar" && existing.retarget(target, plan)) return true
     existing?.dispose()
     const start = parseScalar(effectiveFrom)
     if (!start || start.unit !== route.unit) {
@@ -683,15 +725,15 @@ function animateDomStyleWithPlan(
     }
     const channel = new ScalarMotionChannel(element, property, start.value, start.unit)
     channels.set(property, channel)
-    return channel.retarget(to, plan)
+    return channel.retarget(target, plan)
   }
 
-  if (existing?.route === "interpolated" && existing.retarget(to, plan)) return true
+  if (existing?.route === "interpolated" && existing.retarget(target, plan)) return true
   existing?.dispose()
   try {
-    const channel = new InterpolatedMotionChannel(element, property, effectiveFrom, to, route.options)
+    const channel = new InterpolatedMotionChannel(element, property, effectiveFrom, target, route.options)
     channels.set(property, channel)
-    return channel.retarget(to, plan)
+    return channel.retarget(target, plan)
   } catch {
     channels.delete(property)
     return false
@@ -756,6 +798,8 @@ export function animateDomLayout(
   const moved = Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01
   const resized = Math.abs(sx - 1) >= 0.0001 || Math.abs(sy - 1) >= 0.0001
   if (!moved && !resized) return false
+  // FLIP writes an inverse offset first; without frames it would never converge.
+  if (framesSuspended(element)) return false
 
   const style = (element as Element & { style?: CSSStyleDeclaration }).style
   if (!style) return false

@@ -20,6 +20,38 @@ export async function runEffects({ test, show, settle, check, eq, near, root, re
     return { bareText: true, containerPreserved: true, anchorZ: 12 }
   })
 
+  await test('motion.transform-animation', ['modifier:animation', 'modifier:scaleEffect', 'modifier:rotationEffect', 'modifier:offset'], 'Value-scoped and transaction animations interpolate scale, rotation and offset to the exact final value on bare Text and framed views; a document that is not rendering frames receives the final value immediately.', async () => {
+    const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+    const between = (value: number, low: number, high: number, name: string) => check(value > low && value < high, `${name} not interpolating: ${value}`)
+    const step = C.State(0)
+    const text = await show(reactive(() => C.Text('Spin').scaleEffect(1 + step.value).rotationEffect(step.value * 90).animation(C.Animation.linear(0.3), step.value)))
+    step.value = 1
+    await pause(120)
+    between(Number(getComputedStyle(text).scale), 1, 2, 'bare text scale')
+    between(parseFloat(getComputedStyle(text).rotate), 0, 90, 'bare text rotation')
+    await pause(320)
+    eq([getComputedStyle(text).scale, getComputedStyle(text).rotate], ['2', '90deg'], 'bare text final transform')
+    // No frame can run while the document is hidden, so the committed value must not wait for one.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    try {
+      step.value = 2
+      await pause(40)
+      eq([text.style.scale, text.style.rotate], ['3', '180deg'], 'hidden document transform')
+    } finally {
+      delete (document as any).visibilityState
+    }
+    const moved = C.State(false)
+    const framed = await show(reactive(() => C.Rectangle().frame({ width: 40, height: 20 }).scaleEffect(moved.value ? 2 : 1).rotationEffect(moved.value ? 90 : 0).offset(moved.value ? 50 : 0, 0)))
+    C.withAnimation(C.Animation.linear(0.3), () => { moved.value = true })
+    await pause(120)
+    between(Number(getComputedStyle(framed).scale), 1, 2, 'framed scale')
+    between(parseFloat(getComputedStyle(framed).rotate), 0, 90, 'framed rotation')
+    between(parseFloat(getComputedStyle(framed).translate), 0, 50, 'framed offset')
+    await pause(320)
+    eq([getComputedStyle(framed).scale, getComputedStyle(framed).rotate, parseFloat(getComputedStyle(framed).translate)], ['2', '90deg', 50], 'framed final transform')
+    return { bareText: 'value-scoped', framed: 'transaction', hiddenDocument: 'final value' }
+  })
+
   await test('effects.filters-gradient', ['modifier:colorMultiply', 'modifier:luminanceToAlpha', 'modifier:foregroundStyle'], 'Mounted filters use SVG color channels and luminance alpha; the browser rasterizes the same definitions; gradient text clips to glyphs; disposal releases definitions.', async () => {
     // Use the actual mounted filter definitions to verify pixels in each engine.
     async function pixel(el: HTMLElement, fill: string) {
