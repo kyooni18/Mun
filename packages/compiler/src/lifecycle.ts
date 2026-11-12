@@ -75,3 +75,38 @@ export function lowerLifecycleModifiers(source: string): string {
   }
   return output
 }
+
+const bareClosureCall = /(?:\.(onTapGesture|onLongPressGesture|onHover|onSubmit|overlay|background|mask)|(?<![.\w$])(withAnimation))(?=\s*\{)/y
+
+/**
+ * SwiftUI omits the empty argument list before a trailing closure:
+ * `.onTapGesture { }`, `.overlay { }`, `withAnimation { }`. The builder scanner
+ * only accepts that for capitalized View names, so these known closure-taking
+ * calls gain the explicit `()` the rest of the pipeline already lowers.
+ */
+export function lowerBareClosureCalls(source: string): string {
+  if (!/(?:onTapGesture|onLongPressGesture|onHover|onSubmit|overlay|background|mask|withAnimation)\s*\{/.test(source)) return source
+  let output = ""
+  let cursor = 0
+  while (cursor < source.length) {
+    const character = source[cursor]
+    if (character === "/" && (source[cursor + 1] === "/" || source[cursor + 1] === "*")) {
+      const end = skipComment(source, cursor)
+      output += source.slice(cursor, end)
+      cursor = end
+      continue
+    }
+    if (character === "\"" || character === "'" || character === "`") {
+      const end = skipString(source, cursor)
+      output += source.slice(cursor, end)
+      cursor = end
+      continue
+    }
+    bareClosureCall.lastIndex = cursor
+    const match = bareClosureCall.exec(source)
+    if (!match) { output += character; cursor += 1; continue }
+    output += `${match[0]}()`
+    cursor += match[0].length
+  }
+  return output
+}

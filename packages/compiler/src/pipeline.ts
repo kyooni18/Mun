@@ -27,7 +27,7 @@ import { lowerCompiledCollections } from "./collection-specialization.js"
 import { lowerStateArrayMaps } from "./state-specialization.js"
 import { lowerBoolToggle, lowerCollectionMembers, lowerStructStateAccess, lowerSwiftInterpolation } from "./struct-state.js"
 import { lowerLabeledCalls, lowerObservableClasses, lowerParameters, lowerSwiftKeyPaths } from "./observable.js"
-import { lowerLifecycleModifiers } from "./lifecycle.js"
+import { lowerBareClosureCalls, lowerLifecycleModifiers } from "./lifecycle.js"
 import { validateWebBindings, validateWebLowering } from "./web-analysis.js"
 import { canonicalViewSymbols } from "./semantic.js"
 import { addNamedImports, munBuiltinSymbols, resolveMunBuiltins } from "./builtins.js"
@@ -318,11 +318,22 @@ function lowerViewBuilderAstStatements(source: string, registry: InitializerSymb
       while (new RegExp(`\\b${branchName}\\b`).test(source)) branchName += "_"
       const parentChildrenName = activeChildrenName
       activeChildrenName = branchName
+      // SwiftUI gives the `if` and `else` content distinct identities
+      // (_ConditionalContent). Record which branch produced the children so
+      // switching branches ends one identity (state, onDisappear, removal
+      // transition) and starts another instead of patching one into the other.
+      const takenName = `${branchName}Taken`
+      const mark = (branch: ts.Statement, taken: number): ts.Statement => factory.createBlock([
+        factory.createExpressionStatement(factory.createBinaryExpression(factory.createIdentifier(takenName), ts.SyntaxKind.EqualsToken, factory.createNumericLiteral(taken))),
+        branch,
+      ], true)
+      // An `else if` chain is one nested conditional with its own slot, so the
+      // outer else branch stays one identity and the nested id tells its arms apart.
       const conditional = factory.updateIfStatement(
         statement,
         statement.expression,
-        transformStatement(statement.thenStatement),
-        statement.elseStatement ? transformStatement(statement.elseStatement) : undefined,
+        mark(transformStatement(statement.thenStatement), 1),
+        statement.elseStatement ? mark(transformStatement(statement.elseStatement), 2) : undefined,
       )
       activeChildrenName = parentChildrenName
       const fragment = factory.createCallExpression(factory.createIdentifier("viewFragment"), undefined, [factory.createIdentifier(branchName)])
@@ -330,10 +341,17 @@ function lowerViewBuilderAstStatements(source: string, registry: InitializerSymb
         factory.createVariableStatement(undefined, factory.createVariableDeclarationList([
           factory.createVariableDeclaration(branchName, undefined, undefined, factory.createArrayLiteralExpression()),
         ], ts.NodeFlags.Const)),
+        factory.createVariableStatement(undefined, factory.createVariableDeclarationList([
+          factory.createVariableDeclaration(takenName, undefined, undefined, factory.createNumericLiteral(0)),
+        ], ts.NodeFlags.Let)),
         conditional,
         pushExpression(factory.createCallExpression(factory.createPropertyAccessExpression(fragment, "id"), undefined, [
-          factory.createBinaryExpression(factory.createStringLiteral(`mun:conditional:${index}:`), ts.SyntaxKind.PlusToken,
-            factory.createPropertyAccessExpression(factory.createIdentifier(parentChildrenName), "length")),
+          factory.createBinaryExpression(
+            factory.createBinaryExpression(
+              factory.createBinaryExpression(factory.createStringLiteral(`mun:conditional:${index}:`), ts.SyntaxKind.PlusToken,
+                factory.createPropertyAccessExpression(factory.createIdentifier(parentChildrenName), "length")),
+              ts.SyntaxKind.PlusToken, factory.createStringLiteral(":")),
+            ts.SyntaxKind.PlusToken, factory.createIdentifier(takenName)),
         ])),
       ], true)
     }
@@ -2020,7 +2038,8 @@ export interface MunTransformOptions {
   readonly externalScope?: boolean
 }
 
-export function transformMunSource(source: string, fileName = "mun-source.ts", options: MunTransformOptions = {}): string {
+export function transformMunSource(authoredSource: string, fileName = "mun-source.ts", options: MunTransformOptions = {}): string {
+  const source = /\.mun$/i.test(fileName) ? lowerBareClosureCalls(authoredSource) : authoredSource
   if (/\.mun$/i.test(fileName)) {
     const originalDeclarations = parseMunStructs(source)
     validateWebBindings(originalDeclarations, initializerRegistryFor(originalDeclarations))

@@ -9,9 +9,34 @@ import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corners.js"
 import { Font, Color, LinearGradient, shapeStyleCss, type ShapeStyle } from "../style.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { frameProposal } from "./proposal.js"
+import { resolveBuilderInput } from "./initializers.js"
+import { viewElement, viewFragment } from "./nodes.js"
 import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
+
+/**
+ * `.overlay { }`, `.overlay(alignment: .top) { }`, `.background { }` and
+ * `.mask { }` reach the runtime as a ViewBuilder closure in the first, second
+ * or (after a defaulted leading slot) third position. Returns its resolved
+ * content and the alignment found beside it; undefined for a plain value call.
+ */
+function builderLayer(arguments_: readonly unknown[]): { readonly content: unknown; readonly alignment: unknown } | undefined {
+  const builder = arguments_.find(value => typeof value === "function")
+  if (builder === undefined) return undefined
+  const views = resolveBuilderInput(builder)
+  return {
+    content: views.length === 1 ? views[0] : viewFragment(views),
+    alignment: arguments_.find(value => typeof value === "string") ?? "center",
+  }
+}
+
+/** A ShapeStyle used as layer content fills the layer, as `Color` does as a View in SwiftUI. */
+function layerView(content: unknown): unknown {
+  return content instanceof Color || content instanceof LinearGradient
+    ? viewElement("div", { "data-mun": "ShapeStyle", style: { background: shapeStyleCss(content), width: "100%", height: "100%", placeSelf: "stretch" } }, [])
+    : content
+}
 
 function snapshotStyleRecord(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value
@@ -226,16 +251,22 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   allowsTightening(this: ViewNode, value: boolean) { return applyModifier(this, "allowsTightening", [value]) },
   foreground(this: ViewNode, value: ShapeStyle) { return applyModifier(this, "foreground", [shapeStyleCss(value)]) },
   foregroundStyle(this: ViewNode, primary: ShapeStyle, secondary?: ShapeStyle, tertiary?: ShapeStyle) { return applyModifier(this, "foregroundStyle", [shapeStyleCss(primary), secondary === undefined ? undefined : shapeStyleCss(secondary), tertiary === undefined ? undefined : shapeStyleCss(tertiary)]) },
-  background(this: ViewNode, valueOrAlignment: unknown, contentOrAlignment: unknown = "center") {
-    if (typeof contentOrAlignment === "function") return applyModifier(this, "background", [(contentOrAlignment as () => unknown)(), valueOrAlignment, frameProposal(this, {})])
+  background(this: ViewNode, valueOrAlignment: unknown, contentOrAlignment: unknown = "center", trailingContent?: unknown) {
+    const layer = builderLayer([valueOrAlignment, contentOrAlignment, trailingContent])
+    if (layer) {
+      // A lone ShapeStyle from the builder paints as a CSS background, exactly like `.background(_:)`.
+      const style = layer.content instanceof Color || layer.content instanceof LinearGradient ? shapeStyleCss(layer.content) : layerView(layer.content)
+      return applyModifier(this, "background", [style, layer.alignment, frameProposal(this, {})])
+    }
     const value = valueOrAlignment instanceof Color || valueOrAlignment instanceof LinearGradient
       ? shapeStyleCss(valueOrAlignment)
       : valueOrAlignment
     return applyModifier(this, "background", [value, contentOrAlignment, frameProposal(this, {})])
   },
 
-  overlay(this: ViewNode, value: unknown, alignment = "center") {
-    return applyModifier(this, "overlay", [typeof value === "function" ? (value as () => unknown)() : value, alignment, frameProposal(this, {})])
+  overlay(this: ViewNode, value: unknown, alignment: unknown = "center", trailingContent?: unknown) {
+    const layer = builderLayer([value, alignment, trailingContent])
+    return applyModifier(this, "overlay", layer ? [layerView(layer.content), layer.alignment, frameProposal(this, {})] : [value, alignment, frameProposal(this, {})])
   },
   opacity(this: ViewNode, value: number) { return applyModifier(this, "opacity", [value]) },
   aspectRatio(this: ViewNode, ratio: unknown, contentMode: unknown) { return applyModifier(this, "aspectRatio", [ratio, contentMode]) },
@@ -259,7 +290,10 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   offset(this: ViewNode, valueOrX: OffsetValue | number, y?: number) {
     return applyModifier(this, "offset", typeof valueOrX === "number" ? [valueOrX, y ?? 0] : [valueOrX])
   },
-  mask(this: ViewNode, value: ViewNode | string, alignment = "center") { return applyModifier(this, "mask", [value, alignment]) },
+  mask(this: ViewNode, value: unknown, alignment: unknown = "center", trailingContent?: unknown) {
+    const layer = builderLayer([value, alignment, trailingContent])
+    return applyModifier(this, "mask", layer ? [layerView(layer.content), layer.alignment] : [value, alignment])
+  },
   clipShape(this: ViewNode, value: ViewNode | string, style?: unknown) { return applyModifier(this, "clipShape", [value, style]) },
   clipped(this: ViewNode, antialiased = false) { return applyModifier(this, "clipped", [antialiased]) },
   cornerRadius(this: ViewNode, radius: Length, antialiased = true) { return applyModifier(this, "cornerRadius", [radius, antialiased]) },
@@ -287,8 +321,15 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   onTapGesture(this: ViewNode, countOrAction: number | undefined | (() => void), action?: () => void) {
     return applyModifier(this, "onTapGesture", typeof countOrAction === "function" ? [1, countOrAction] : [countOrAction ?? 1, action])
   },
-  onLongPressGesture(this: ViewNode, minimumDuration: number | undefined, maximumDistance: number | undefined, action: () => void, onPressingChanged?: (pressing: boolean) => void) {
-    return applyModifier(this, "onLongPressGesture", [minimumDuration ?? 0.5, maximumDistance ?? 10, action, onPressingChanged])
+  onLongPressGesture(this: ViewNode, ...arguments_: unknown[]) {
+    // SwiftUI's leading parameters are defaulted, so `.onLongPressGesture { }`
+    // and `.onLongPressGesture(minimumDuration: 1) { }` reach here with the
+    // action in the first or second slot. Reading the action from a fixed
+    // third slot turned those spellings into a gesture that never fired.
+    const first = arguments_.findIndex(value => typeof value === "function")
+    const leading = first < 0 ? arguments_ : arguments_.slice(0, first)
+    const [action, onPressingChanged] = first < 0 ? [] : arguments_.slice(first)
+    return applyModifier(this, "onLongPressGesture", [leading[0] ?? 0.5, leading[1] ?? 10, action, onPressingChanged])
   },
   onHover(this: ViewNode, action: (hovering: boolean) => void) { return applyModifier(this, "onHover", [action]) },
   onSubmit(this: ViewNode, action: () => void) { return applyModifier(this, "onSubmit", [action]) },

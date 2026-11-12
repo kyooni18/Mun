@@ -432,7 +432,10 @@ export interface Modifiers {
   foregroundStyle(primary: ShapeStyle, secondary?: ShapeStyle, tertiary?: ShapeStyle): ModifiableViewNode
   background(value: ShapeStyle | ViewNode, alignment?: FrameAlignment): ModifiableViewNode
   background(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
+  background(content: () => ViewGraphValue): ModifiableViewNode
   overlay(value: StructuralModifierValue, alignment?: FrameAlignment): ModifiableViewNode
+  overlay(content: () => ViewGraphValue): ModifiableViewNode
+  overlay(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   opacity(value: number): ModifiableViewNode
   aspectRatio(ratio: number | Size | null, contentMode: ContentMode): ModifiableViewNode
   scaledToFit(): ModifiableViewNode
@@ -458,6 +461,8 @@ export interface Modifiers {
   offset(value: OffsetValue): ModifiableViewNode
   offset(x: number, y: number): ModifiableViewNode
   mask(value: MaskValue, alignment?: FrameAlignment): ModifiableViewNode
+  mask(content: () => ViewGraphValue): ModifiableViewNode
+  mask(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   clipShape(value: MaskValue, style?: unknown): ModifiableViewNode
   clipped(antialiased?: boolean): ModifiableViewNode
   /** Rounds the View's own box (background, border, image); descendants are not clipped. */
@@ -487,6 +492,8 @@ export interface Modifiers {
   onTapGesture(action: () => void): ModifiableViewNode
   onTapGesture(count: number, action: () => void): ModifiableViewNode
   onTapGesture(count: undefined, action: () => void): ModifiableViewNode
+  onLongPressGesture(action: () => void, onPressingChanged?: (pressing: boolean) => void): ModifiableViewNode
+  onLongPressGesture(minimumDuration: number | undefined, action: () => void, onPressingChanged?: (pressing: boolean) => void): ModifiableViewNode
   onLongPressGesture(minimumDuration: number | undefined, maximumDistance: number | undefined, action: () => void, onPressingChanged?: (pressing: boolean) => void): ModifiableViewNode
   onHover(action: (hovering: boolean) => void): ModifiableViewNode
   onSubmit(action: () => void): ModifiableViewNode

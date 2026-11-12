@@ -189,7 +189,13 @@ export function withTransaction<Result>(transaction: Transaction, body: () => Re
   }
 }
 
-export function withAnimation<Result>(animation: Animation | null = Animation.default, body: () => Result): Result {
+export function withAnimation<Result>(body: () => Result): Result
+export function withAnimation<Result>(animation: Animation | null | undefined, body: () => Result): Result
+export function withAnimation<Result>(animationOrBody: Animation | null | undefined | (() => Result), body?: () => Result): Result {
+  // `withAnimation { }` passes only the body; SwiftUI's animation parameter defaults to `.default`.
+  if (typeof animationOrBody === "function") return withAnimation(Animation.default, animationOrBody)
+  if (typeof body !== "function") throw new TypeError("withAnimation requires a body closure")
+  const animation = animationOrBody === undefined ? Animation.default : animationOrBody
   const transaction = snapshotTransaction(currentTransaction())
   transaction.animation = animation
   return withTransaction(transaction, body)
