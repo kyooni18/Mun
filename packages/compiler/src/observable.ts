@@ -140,11 +140,6 @@ function lowerImplicitSelf(classSource: string): string {
 }
 
 /**
- * `@Observable class Model { var count = 0; func increment() { count += 1 } }`
- * becomes an `Observable(class ...)` whose stored properties are tracked State,
- * plus a same-named instance type so `let model: Model` keeps type-checking.
- */
-/**
  * Swift call sites carry argument labels: `bump(by: 2)` becomes `bump(2)`.
  * With `construct`, a class is also built without `new`: `Model(start: 1)`
  * becomes `new Model(1)`. Member calls (`a.bump(...)`) are left alone.
@@ -170,6 +165,11 @@ export function lowerLabeledCalls(source: string, names: ReadonlySet<string>, co
   return output + source.slice(cursor)
 }
 
+/**
+ * `@Observable class Model { var count = 0; func increment() { count += 1 } }`
+ * becomes an `Observable(class ...)` whose stored properties are tracked State,
+ * plus a same-named instance type so `let model: Model` keeps type-checking.
+ */
 export function lowerObservableClasses(source: string): string {
   if (!source.includes("@Observable")) return source
   const header = new RegExp(`(^|\\n)([ \\t]*)(export\\s+)?@Observable\\s+(?:final\\s+)?class\\s+(${identifier})\\s*\\{`, "g")
