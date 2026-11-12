@@ -1,3 +1,10 @@
+struct Branchy: View {
+  var on: Bool
+  var body: some View {
+    if on { Text("on \(on ? "yes" : "no")").accessibilityIdentifier('branchy') } else { Text("off").accessibilityIdentifier('branchy') }
+  }
+}
+
 struct SpellingsApp: View {
   @State var on = false
   @State var taps = 0
@@ -9,6 +16,7 @@ struct SpellingsApp: View {
     VStack(spacing: 4) {
       Toggle(isOn: $on) { Text('Wifi') }.accessibilityIdentifier('toggle')
       Text(on ? 'on' : 'off').accessibilityIdentifier('toggle-state')
+      Branchy(on: on)
       Button(action: { taps += 1 }) { Text('Tap me') }.accessibilityIdentifier('labeled-button')
       Text("taps \(taps)").accessibilityIdentifier('taps')
       Link('Docs', destination: 'https://example.com/docs').accessibilityIdentifier('link')

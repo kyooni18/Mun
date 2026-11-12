@@ -191,7 +191,11 @@ export function lowerImplicitMemberShorthand(source: string, expectedType?: "Sha
     new RegExp(prefixPattern + "\\.([A-Za-z_$][A-Za-z0-9_$]*)\\s*(?=\\()", "g"),
     match => {
       const [matchText, prefix, name] = match as unknown as [string, string, string]
-      return animationFactories.has(name) ? `${prefix}Animation.${name}` : matchText
+      if (animationFactories.has(name)) return `${prefix}Animation.${name}`
+      // `.degrees(x)` / `.radians(x)` are lowered below; every other implicit-member
+      // call is not valid TypeScript, so name the fix instead of failing in the parser.
+      if (name === "degrees" || name === "radians" || expectedType) return matchText
+      throw syntaxError(`Implicit member call .${name}(...) is not supported here. Write the owning type, for example Type.${name}(...).`, 0)
     },
   )
   result = lowerNamedAnimationFactoryCalls(result)

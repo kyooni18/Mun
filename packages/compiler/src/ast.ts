@@ -78,6 +78,8 @@ function identifierPart(value: string | undefined): boolean {
 function skipQuoted(source: string, index: number): number {
   const quote = source[index]
   for (let cursor = index + 1; cursor < source.length; cursor += 1) {
+    // Swift interpolation `\(…)` may itself contain quotes: `"a \(x ? "y" : "n")"`.
+    if (quote === "\"" && source[cursor] === "\\" && source[cursor + 1] === "(") { cursor = findMatching(source, cursor + 1, "("); continue }
     if (source[cursor] === "\\") { cursor += 1; continue }
     if (source[cursor] === quote) return cursor + 1
   }

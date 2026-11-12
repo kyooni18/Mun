@@ -247,13 +247,14 @@ export async function runInteraction({ root, test, show, settle, check, eq, reac
     return { focus: 'opener' }
   })
 
-  await test('mun.swiftui-spellings', ['View:Toggle', 'View:Button', 'View:Link', 'View:List', 'View:LinearGradient', 'View:ForEach', 'View:Slider', 'modifier:sheet', 'modifier:alert', 'modifier:rotationEffect', 'modifier:padding'], 'SwiftUI spellings that used to compile and then throw when the View was created now work: Toggle(isOn:) { }, Button(action:) { }, Link(destination:), List(data, id:), implicit-member gradient colors, range arguments, .rotationEffect(.degrees), .padding([edges], n), .sheet and .alert.', async () => {
+  await test('mun.swiftui-spellings', ['View:Toggle', 'View:Button', 'View:Link', 'View:List', 'View:LinearGradient', 'View:ForEach', 'View:Slider', 'modifier:sheet', 'modifier:alert', 'modifier:rotationEffect', 'modifier:padding'], 'A body that is a bare `if` and nested quotes in interpolation compile. SwiftUI spellings that used to compile and then throw when the View was created now work: Toggle(isOn:) { }, Button(action:) { }, Link(destination:), List(data, id:), implicit-member gradient colors, range arguments, .rotationEffect(.degrees), .padding([edges], n), .sheet and .alert.', async () => {
     await show(SpellingsApp)
     const toggle = find('toggle').querySelector('input') ?? (find('toggle') as HTMLInputElement)
     ;(toggle as HTMLInputElement).click()
     await settle()
     eq(find('toggle-state').textContent, 'on', 'Toggle(isOn:) { label } writes its binding')
     check(find('toggle').textContent?.includes('Wifi'), 'Toggle label content renders')
+    eq(find('branchy').textContent, 'on yes', 'a View body that is a bare if, with nested quotes in interpolation')
     find('labeled-button').click()
     await settle()
     eq(find('taps').textContent, 'taps 1', 'Button(action:) { label } runs its action')
