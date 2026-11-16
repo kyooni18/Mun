@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__foundation__recall",
+      "Bash(claude mcp *)"
+    ]
+  }
+}
