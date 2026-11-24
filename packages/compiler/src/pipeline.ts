@@ -204,7 +204,7 @@ function validateKnownTypeScriptCalls(
       // The Mun scanner owns trailing closures. TypeScript sees the call
       // prefix as a complete call, so leave that shape to validateKnownCalls.
       const callText = source.slice(node.expression.end, node.end)
-      const hasMunLabels = /(?:^|,)\s*[A-Za-z_$][A-Za-z0-9_$]*\s*:/.test(callText)
+      const hasMunLabels = /(?:^\(|,)\s*[A-Za-z_$][A-Za-z0-9_$]*\s*:/.test(callText)
       if (!hasMunLabels && source[skipTrivia(source, node.end)] !== "{") {
         const callSource = `Button(${node.arguments.map(argument => argument.getText(file)).join(", ")})`
         const parsed = parseMunBuilder(callSource, node.expression.getStart(file)).statements[0]

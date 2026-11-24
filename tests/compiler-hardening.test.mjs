@@ -294,6 +294,24 @@ export struct ToolbarButton: View {
   parses(output)
 })
 
+test("a labeled Button with a member-access action closure parses inside an argumented stack", () => {
+  // TypeScript's error recovery ends the Button call early here; the positional
+  // validator must still see the leading "action:" label and leave the call alone.
+  const source = `import { Button, HStack, Text } from "@mun-ui/core/compat"
+import { open } from "./store.js"
+struct Row: View {
+  let item: Any
+  var body: some View {
+    HStack(spacing: 0) {
+      Button(action: { open(item.id, item.path) }, label: {
+        Text("Open")
+      })
+    }
+  }
+}`
+  parses(transformMunSource(source, "MemberActionButton.mun"))
+})
+
 test("parameterized Swift action closures lower inside struct View bodies", () => {
   const source = `import { Text } from "@mun-ui/core/compat"
 import { save } from "./store.js"
