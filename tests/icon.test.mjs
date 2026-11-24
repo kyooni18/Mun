@@ -26,3 +26,13 @@ test("Icon uses the standard modifier pipeline", () => {
   assert.match(output, /padding:4px/)
   assert.match(output, /opacity:0.5/)
 })
+
+test("Icon width and height on SVG nodes are the rendered size, not geometry", () => {
+  const sized = Icon(nodes, { width: 12, height: 14 })
+  const output = html(sized)
+  assert.match(output, /width="12"/)
+  assert.match(output, /height="14"/)
+  assert.match(output, /viewBox="0 0 24 24"/)
+  assert.match(html(Icon(nodes, { width: 16 })), /height="16"/)
+  assert.doesNotMatch(html(Icon(nodes)), /<svg[^>]* width="/)
+})

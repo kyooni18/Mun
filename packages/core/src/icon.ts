@@ -13,6 +13,10 @@ interface IconCall { (source: Value<IconSource>, options?: IconOptions): Modifia
 /** Raw SVG geometry is authored on a 24-unit grid as outline strokes, matching common icon sets. */
 const svgNodeDefaults: SVGIconOptions = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }
 
+function renderedSize(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
 /** A renderer-independent View: ordinary View modifiers apply just as on Image. */
 export const Icon = defineBuiltinView<IconProps>(
   "Icon",
@@ -33,6 +37,11 @@ export const Icon = defineBuiltinView<IconProps>(
     const symbol = typeof source === "string" || isVectorSymbol(source) ? source
       : Array.isArray(source) ? VectorSymbol.fromSVGNodes(source as readonly SVGIconNode[], { ...svgNodeDefaults, ...options })
       : VectorSymbol.fromLucide(source as LucideIconDataLike, options)
-    return typeof symbol === "string" ? Image(symbol, { alt: options.alt ?? "" }) : Image(symbol, { alt: options.alt ?? "" })
+    const image = Image(symbol, { alt: options.alt ?? "" })
+    // SVG geometry always draws on its viewBox grid, so width/height on SVG nodes are the
+    // rendered size: Icon(nodes, { width: 12 }) is a 12pt glyph, as the call reads.
+    if (!Array.isArray(source)) return image
+    const width = renderedSize(options.width), height = renderedSize(options.height) ?? width
+    return width === undefined ? image : image.withProps({ width, height })
   },
 ) as TypedViewConstructor<IconProps, IconCall>
