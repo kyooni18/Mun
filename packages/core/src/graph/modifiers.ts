@@ -490,7 +490,6 @@ function materializeModifiedContent(content: ViewNode, normalizedIncoming: reado
     kind: "modified" as const,
     content: content.kind === "modified" ? content.content : content,
     modifiers: normalizedModifiers,
-    modifier: finalModifier,
     name: finalModifier.name,
     arguments: finalModifier.arguments,
   }, true)
@@ -567,7 +566,6 @@ export function keyedContent(content: ViewNode, key: string | number): ViewNode 
     kind: "modified" as const,
     content: content.kind === "modified" ? content.content : content,
     modifiers,
-    modifier: keyed,
     name: keyed.name,
     arguments: keyed.arguments,
   })

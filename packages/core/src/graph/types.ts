@@ -381,8 +381,6 @@ export interface ModifiedContent {
   /** The unmodified graph node; modifiers are stored in one flat sequence. */
   readonly content: ViewNode
   readonly modifiers: readonly ViewModifierNode[]
-  /** Compatibility view of the final modifier in the flat sequence. */
-  readonly modifier: ViewModifierNode
   readonly name: string
   readonly arguments: readonly unknown[]
 }

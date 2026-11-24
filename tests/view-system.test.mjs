@@ -602,7 +602,7 @@ test('Binding is a writable lens and modifiers produce an immutable graph', () =
   assert.equal(isViewNode(viewNodeOf(original)), true)
   assert.equal(viewNodeOf(original)?.kind, 'element')
   assert.equal(viewNodeOf(modified)?.kind, 'modified')
-  assert.equal(viewNodeOf(modified)?.modifier.name, 'foreground')
+  assert.equal(viewNodeOf(modified)?.modifiers.at(-1).name, 'foreground')
 })
 
 test('modifier shorthand lowers to an immutable ModifiedContent graph', () => {

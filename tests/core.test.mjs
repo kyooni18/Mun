@@ -94,9 +94,12 @@ test("@mun-ui/core/compat builds a renderer-independent graph with immutable mod
   })
   assert.equal(rendered.modifier, "padding")
   assert.equal(rendered.content.modifier, "font")
-  assert.equal(modifier(original, "test", 1).modifier.name, "test")
+  assert.equal(modifier(original, "test", 1).modifiers.at(-1).name, "test")
   assert.equal(Object.prototype.hasOwnProperty.call(original, "padding"), false)
   assert.equal(modified.modifiers.length, 2)
+  // `.modifier(_:)` stays callable on any modified view, not only the root.
+  const tinted = modified.style({ color: "red" }).modifier(content => content.padding(2))
+  assert.deepEqual(modifierGraphOf(tinted).map(item => item.name), ["font", "padding", "style", "padding"])
   assert.equal(modified.content.kind, "element")
   const batched = modifiedContent(original, [
     { name: "font", arguments: ["title"] },
