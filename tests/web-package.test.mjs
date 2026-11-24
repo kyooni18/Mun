@@ -1608,6 +1608,44 @@ test("@mun-ui/web preserves keyed child State across reorder and resets it after
   dom.window.close()
 })
 
+test("@mun-ui/web keeps a keyed row's element when the row re-renders itself", async () => {
+  // The ForEach key lives on the row's root node and is assigned by the parent pass.
+  // A row's own State update rematerializes the row without that key; a keyed
+  // reconcile must not read that as a different row and swap the live element,
+  // which drops hover, focus and a click whose press and release straddle the swap.
+  const dom = new JSDOM("<div id=app></div>")
+  const container = dom.window.document.querySelector("#app")
+  assert.ok(container)
+  const items = State([{ id: "a" }, { id: "b" }])
+  let lit
+  const Row = defineView("KeyedSelfRenderingRow", {
+    initializers: [initializer("KeyedSelfRenderingRow(id)", args => args.length === 1, args => ({ id: args[0] }))],
+    state: () => ({ hovering: State(false) }),
+    body: ({ id, hovering }) => {
+      if (id === "a") lit = hovering
+      return Element("button", { "data-row": id, "data-lit": String(hovering.value) }, id)
+    },
+  })
+  const App = defineView("KeyedSelfRenderingApp", {
+    initializers: [initializer("KeyedSelfRenderingApp()", args => args.length === 0)],
+    // The compiler keys every conditional branch; a branch holding a ForEach is a
+    // multi-node keyed fragment, so the parent pass stamps each row `[branch, index]`.
+    body: () => Element("section", null, ForEach(items.value, item => item.id, item => Row(item.id).className("row")).id("branch")),
+  })
+  const unmount = mount(App(), container)
+  const before = container.querySelector('[data-row="a"]')
+  assert.ok(before)
+  for (const value of [true, false, true]) {
+    lit.value = value
+    await Promise.resolve()
+    const after = container.querySelector('[data-row="a"]')
+    assert.equal(after?.getAttribute("data-lit"), String(value))
+    assert.equal(after, before, `row element replaced after hovering=${value}`)
+  }
+  unmount()
+  dom.window.close()
+})
+
 test("@mun-ui/web batches synchronous State writes into one View reevaluation", async () => {
   const dom = new JSDOM("<div id=app></div>")
   const container = dom.window.document.querySelector("#app")

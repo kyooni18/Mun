@@ -1425,6 +1425,23 @@ function nodeKey(node: Node, context: DomRenderContext): string | number | undef
   return context.domKeys.get(node)
 }
 
+/**
+ * A local boundary pass re-renders one View in place; it cannot change the identity its
+ * parent gave the View's root nodes. Those keys come from the parent pass (a ForEach item
+ * key, or `[branch, index]` when a keyed conditional branch spans several rows), and the
+ * local pass can recompute them differently: a lone row in a keyed branch gets the plain
+ * branch key. A keyed parent would then read the row as new, insert it, and remove the
+ * live element, dropping hover, focus and any click whose press and release straddled
+ * the swap. Roots that line up one-to-one keep the key they already have.
+ */
+function inheritBoundaryRootKeys(current: readonly Node[], next: readonly Node[], context: DomRenderContext): void {
+  if (current.length !== next.length) return
+  for (let index = 0; index < current.length; index += 1) {
+    const key = nodeKey(current[index], context)
+    if (key !== undefined) context.domKeys.set(next[index], key)
+  }
+}
+
 function rangeHasDomKeys(parent: Node, next: ArrayLike<Node>, context: DomRenderContext): boolean {
   if (!context.hasDomKeys) return false
   if (context.keyedParents.has(parent)) return true
@@ -5094,7 +5111,9 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         return
       }
       precaptureLayout(currentNodes, context)
-      reconcileDomRange(parent, currentNodes, outputNodes(output), context)
+      const nextNodes = outputNodes(output)
+      inheritBoundaryRootKeys(currentNodes, nextNodes, context)
+      reconcileDomRange(parent, currentNodes, nextNodes, context)
       recordMunRuntimeEvent("reconcilePasses")
       flushLayoutMotion(context)
       commitViewPass(false)
