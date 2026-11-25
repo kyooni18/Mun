@@ -553,6 +553,8 @@ export interface Modifiers {
   /** SwiftUI `.modifier(_:)`: apply a reusable modifier, a function of the content or an object with `body(content)`. */
   modifier(value: ContentModifier): ModifiableViewNode
   continuousCorners(smoothing?: number): ModifiableViewNode
+  /** Runs Web-Animations-style keyframes through Mün's motion engine while mounted and active. */
+  keyframeAnimation(keyframes: readonly Record<string, unknown>[] | Record<string, readonly unknown[]>, animation?: unknown, isActive?: boolean): ModifiableViewNode
 }
 
 /** A reusable modifier: maps the modified content to a new View, like SwiftUI's `ViewModifier.body(content:)`. */

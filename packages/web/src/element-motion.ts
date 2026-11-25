@@ -469,3 +469,29 @@ export function animateMunTransition(
   void handle.finished.then(done, done)
   return handle
 }
+
+type KeyframeRef = (element: Element | null) => (() => void) | undefined
+const keyframeRefs = new Map<string, KeyframeRef>()
+const KEYFRAME_REF_LIMIT = 512
+
+/**
+ * Backs the `keyframeAnimation` modifier: a ref that starts the keyframes on
+ * mount and cancels them on unmount. Equal keyframes and timing share one ref
+ * identity, so re-rendering an unchanged view keeps the running animation.
+ */
+export function keyframeAnimationRef(keyframes: unknown, animation: unknown): KeyframeRef | undefined {
+  if (keyframes === null || typeof keyframes !== "object") return undefined
+  const timing = animation instanceof Animation ? animation : null
+  let key: string
+  try { key = JSON.stringify([keyframes, timing?.descriptor ?? null]) } catch { return undefined }
+  const cached = keyframeRefs.get(key)
+  if (cached) return cached
+  const ref: KeyframeRef = element => {
+    if (!element) return undefined
+    const handle = munMotion.animateElement(element, keyframes as Keyframe[] | PropertyIndexedKeyframes, { animation: timing ?? Animation.linear(1), fill: "none" })
+    return () => handle.cancel()
+  }
+  if (keyframeRefs.size >= KEYFRAME_REF_LIMIT) keyframeRefs.delete(keyframeRefs.keys().next().value!)
+  keyframeRefs.set(key, ref)
+  return ref
+}

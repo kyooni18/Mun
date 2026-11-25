@@ -756,6 +756,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   munCompatModifier("elementRef", "elementRef(_:)"),
   munCompatModifier("modifier", "modifier(_:)"),
   munCompatModifier("continuousCorners", "continuousCorners(_:)"),
+  { kind: "modifier", name: "keyframeAnimation", signatures: [], compat: { signatures: [], munExtensions: ["keyframeAnimation(_:animation:isActive:)"], lowering: { kind: "slots", labels: [null, "animation", "isActive"] } } },
 ])
 
 /** Mün APIs with no SwiftUI declaration. */

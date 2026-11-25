@@ -431,6 +431,7 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   elementRef(this: ViewNode, value: unknown) { return applyModifier(this, "elementRef", [value]) },
   modifier(this: ViewNode, value: ContentModifier) { return applyContentModifier(this, value) },
   continuousCorners(this: ViewNode, smoothing = APPLE_CONTINUOUS_CORNER_SMOOTHING) { return applyModifier(this, "continuousCorners", [smoothing]) },
+  keyframeAnimation(this: ViewNode, keyframes: unknown, animation: unknown = null, isActive: unknown = true) { return applyModifier(this, "keyframeAnimation", [keyframes, animation ?? null, isActive !== false]) },
 }) as Modifiers)
 
 // A ShapeStyle value answers View modifiers by first becoming its fill View.

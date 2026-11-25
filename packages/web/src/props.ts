@@ -69,8 +69,10 @@ export function setDomRef(reference: unknown, element: Element): () => void {
     }
   }
   if (typeof reference === "function") {
-    reference(element)
-    return () => reference(null)
+    // A callback ref may return its own cleanup (React 19 semantics); it then
+    // replaces the ref(null) call, which lets one callback serve many elements.
+    const cleanup = reference(element)
+    return typeof cleanup === "function" ? () => { cleanup() } : () => reference(null)
   }
   if (!reference || typeof reference !== "object") return () => undefined
   const target = reference as { current: unknown }

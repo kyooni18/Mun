@@ -2301,6 +2301,42 @@ test("@mun-ui/web commits refs only after live DOM reconciliation and keeps stab
   dom.window.close()
 })
 
+test("@mun-ui/web keyframeAnimation keeps one running animation across renders and cancels when inactive", async () => {
+  const dom = new JSDOM("<div id=app></div>")
+  const container = dom.window.document.querySelector("#app")
+  const started = []
+  let cancelled = 0
+  dom.window.HTMLElement.prototype.animate = function (keyframes, options) {
+    started.push({ element: this, keyframes, options })
+    return { finished: new Promise(() => {}), cancel() { cancelled++ } }
+  }
+  const label = State("one")
+  const active = State(true)
+  const frames = [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }]
+  const App = defineView("KeyframeLoop", {
+    initializers: [initializer("KeyframeLoop()", args => args.length === 0)],
+    body: () => Element("span", null, label.value).keyframeAnimation(frames, Animation.linear(1).repeatForever(false), active.value),
+  })
+  const unmount = mount(App(), container)
+  const span = container.querySelector("span")
+  assert.equal(started.length, 1)
+  assert.equal(started[0].element, span)
+  assert.equal(started[0].options.iterations, Infinity)
+  label.value = "two"
+  await Promise.resolve()
+  assert.equal(started.length, 1)
+  assert.equal(cancelled, 0)
+  active.value = false
+  await Promise.resolve()
+  assert.equal(cancelled, 1)
+  active.value = true
+  await Promise.resolve()
+  assert.equal(started.length, 2)
+  unmount()
+  assert.equal(cancelled, 2)
+  dom.window.close()
+})
+
 test("@mun-ui/web unmount finishes cleanup when one ref callback throws", () => {
   const dom = new JSDOM("<div id=app></div>")
   const container = dom.window.document.querySelector("#app")

@@ -6,6 +6,7 @@ import { controlStyleProps } from "./control-styles.js"
 import { textLayoutStyle } from "./text-layout.js"
 import { symbolRenderingProps } from "./symbols.js"
 import { colorMultiplyStyle } from "./visual-effects.js"
+import { keyframeAnimationRef } from "./element-motion.js"
 
 function alignmentCSSPosition(value: unknown, fallback = "center"): string {
   switch (value) {
@@ -390,6 +391,10 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "scrollBounceBehavior": return { "data-mun-scroll-bounce": String(value), "data-mun-scroll-bounce-axes": String(modifier.arguments[1] ?? "all") }
     case "className": return { class: classNameOf(value) }
     case "elementRef": return { ref: value }
+    case "keyframeAnimation": {
+      const ref = modifier.arguments[2] === false ? undefined : keyframeAnimationRef(value, modifier.arguments[1])
+      return ref ? { ref } : {}
+    }
     case "withProps": {
       const props = value && typeof value === "object" ? value as Record<string, unknown> : {}
       if (Object.prototype.hasOwnProperty.call(props, "unsafeHTML")) throw new TypeError("unsafeHTML must be supplied to Element, not withProps")

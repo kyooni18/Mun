@@ -1359,7 +1359,7 @@ function stageReusableModifierPatch(
   baseStyle: Record<string, unknown> | undefined,
   context: DomRenderContext,
 ): boolean {
-  if (modifier.name === "frame" || modifier.name === "keyed" || modifier.name === "withProps" || modifier.name === "elementRef") return false
+  if (modifier.name === "frame" || modifier.name === "keyed" || modifier.name === "withProps" || modifier.name === "elementRef" || modifier.name === "keyframeAnimation") return false
   const runtime = runtimeFor(context)
   if (!runtime) return false
   const candidates = content.nodeType === 8
@@ -3750,7 +3750,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       const style = baseStyle ? { ...baseStyle } as Record<string, unknown> : undefined
       if (style) stackComposableStyles(style, context.domProps.get(element)?.style, element)
       const props: Record<string, unknown> = { ...extraProps, ...(style ? { style } : {}) }
-      if (modifier.name === "elementRef") props.ref = combineDomRefs(context.domProps.get(element)?.ref, props.ref)
+      if ((modifier.name === "elementRef" || modifier.name === "keyframeAnimation") && props.ref !== undefined) props.ref = combineDomRefs(context.domProps.get(element)?.ref, props.ref)
       const appliedProps = composeModifierEvents(context.domProps.get(element), element.localName.includes("-") ? props : nativeElementProps(props))
       if (Object.keys(appliedProps).length > 0) applyDomProps(element, appliedProps, context)
     })
