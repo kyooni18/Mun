@@ -272,3 +272,51 @@ test('spread-led object arguments stay objects and Animation repeat labels lower
   ts.transpileModule(code, { reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
   assert.doesNotMatch(code, /\bargs => \{ const args\b/)
 })
+
+test('sibling instances of one struct keep their own elements when the parent re-renders', async () => {
+  const source = `const refs = []
+const marker = el => { refs.push(el ? "set" : "cleared") }
+struct Effect: View {
+  let kind
+  let items
+  var body: some View {
+    let label = kind
+    if label === "hidden" {
+      Element("span", {}, "hidden")
+    } else if label === "plain" {
+      Element("span", {}, kind, ...items)
+    } else {
+      Element("span", {}, kind, ...items).elementRef(marker)
+    }
+  }
+}
+struct Row: View {
+  @State var count = 0
+  var body: some View {
+    VStack {
+      Button("Add") { count += 1 }
+      Element("p", {}, Effect(kind: "plain", items: [count]), " ", Effect(kind: "tracked", items: [count]))
+    }
+  }
+}
+export { refs }
+export default Row()`
+  const { code } = compileMunFile(source, 'Siblings.mun')
+  const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+    .replaceAll('"@mun-ui/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
+    .replaceAll('"@mun-ui/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
+  const module = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+  const dom = new JSDOM('<div id="root"></div>')
+  const root = dom.window.document.querySelector('#root')
+  const dispose = mount(module.default, root)
+  try {
+    const [plain, tracked] = root.querySelectorAll('p > span')
+    button(root, 'Add').click()
+    await flush()
+    const after = root.querySelectorAll('p > span')
+    assert.equal(after[0], plain)
+    assert.equal(after[1], tracked)
+    assert.equal(after[1].textContent, 'tracked1')
+    assert.deepEqual(module.refs, ['set'])
+  } finally { dispose(); dom.window.close() }
+})

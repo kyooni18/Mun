@@ -1719,11 +1719,25 @@ function reconcileDomChildren(parent: Node, nextChildren: ArrayLike<Node>, conte
   if (reconcileTailAppend(parent, currentChildren, nextArray, context)) return
   if (reconcilePureKeyedPermutation(parent, currentChildren, nextArray, context)) return
   const runtime = runtimeFor(context)
-  const keyed = new Map<string | number, Node>()
+  // Sibling Views of one type can share a key (the same conditional branch
+  // in each instance), so every key holds its nodes in order and the n-th
+  // candidate with a key claims the n-th live node with it.
+  const keyed = new Map<string | number, Node[]>()
   const used = new Set<Node>()
   for (const child of currentChildren) {
     const key = nodeKey(child, context)
-    if (key !== undefined) keyed.set(key, child)
+    if (key === undefined) continue
+    const nodes = keyed.get(key)
+    if (nodes) nodes.push(child)
+    else keyed.set(key, [child])
+  }
+  const claimKeyed = (key: string | number): Node | undefined => {
+    const nodes = keyed.get(key)
+    while (nodes && nodes.length > 0) {
+      const node = nodes.shift()!
+      if (!used.has(node) && !reserved.has(node)) return node
+    }
+    return undefined
   }
   // A reuse candidate already names its live node. Keep that node out of the
   // positional pool, or an unkeyed sibling claims it first and both are lost.
@@ -1745,7 +1759,7 @@ function reconcileDomChildren(parent: Node, nextChildren: ArrayLike<Node>, conte
     const next = nextArray[index]
     const key = nodeKey(next, context)
     const reusable = runtime?.reuseCandidates.get(next)
-    const current = reusable && reusable.parentNode ? reusable : key === undefined ? unkeyed[nextUnkeyed++] : keyed.get(key)
+    const current = reusable && reusable.parentNode ? reusable : key === undefined ? unkeyed[nextUnkeyed++] : claimKeyed(key)
     // A duplicate key must not claim the same live node twice.
     if (current && !used.has(current)) {
       used.add(current)
