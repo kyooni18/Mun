@@ -297,3 +297,21 @@ test("Mun animates a plain-color background shorthand between a keyword and a va
   assert.ok(await waitUntil(() => values.get("background") === "var(--scrim)", 400))
   cancelDomAnimations(element)
 })
+
+test("Mun hands a repeatForever timing loop on a compositor property to the platform", () => {
+  // A JS loop costs a main-thread frame and style recalc for as long as an ambient animation shows.
+  const element = fakeElement({ opacity: "0.3" })
+  const calls = []
+  const animation = { cancelled: false, cancel() { this.cancelled = true } }
+  element.animate = (keyframes, options) => { calls.push({ keyframes, options }); return animation }
+  assert.equal(animateDomStyle(element, "opacity", "0.3", 1, Animation.easeInOut(2.8).repeatForever(true)), true)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0].keyframes, [{ opacity: "0.3" }, { opacity: "1" }])
+  assert.equal(calls[0].options.iterations, Number.POSITIVE_INFINITY)
+  assert.equal(calls[0].options.direction, "alternate")
+  assert.equal(calls[0].options.duration, 2800)
+  // Leaving the loop cancels the platform animation and hands over to the Mun engine.
+  assert.equal(animateDomStyle(element, "opacity", "0.3", 0, Animation.linear(0.01)), true)
+  assert.equal(animation.cancelled, true)
+  cancelDomAnimations(element)
+})

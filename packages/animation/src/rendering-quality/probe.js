@@ -5,7 +5,28 @@ export const inputEvents = ['pointerdown', 'pointermove', 'keydown', 'wheel', 't
 const cachePrefix = 'mun:backdrop-quality:v1:';
 export const screenKey = owner => JSON.stringify([owner.navigator.userAgent, owner.screen.width, owner.screen.height, owner.screen.colorDepth, owner.devicePixelRatio]);
 const isQuality = value => value === 'full' || value === 'reduced' || value === 'none';
-const requiredAPIs = ['requestIdleCallback', 'cancelIdleCallback', 'requestAnimationFrame', 'cancelAnimationFrame'];
+const requiredAPIs = ['requestAnimationFrame', 'cancelAnimationFrame'];
+
+/**
+ * Idle callbacks, or a timer stand-in where the platform has none (WebKit, so every
+ * iPhone browser). Without it the probe never ran there and blur stayed at full quality
+ * however slow the device was. The stand-in cannot see idle time, so it reports a fixed
+ * budget; the probe's own guards still hold: it waits for a quiet second after load,
+ * cancels on any input, and rejects unstable frame samples.
+ */
+const fallbackBudgetMs = 50;
+export function idleScheduler(owner) {
+  if (typeof owner.requestIdleCallback === 'function' && typeof owner.cancelIdleCallback === 'function') {
+    return { request: callback => owner.requestIdleCallback(callback), cancel: id => owner.cancelIdleCallback(id) };
+  }
+  return {
+    request: callback => owner.setTimeout(() => {
+      const start = owner.performance.now();
+      callback({ didTimeout: false, timeRemaining: () => Math.max(0, fallbackBudgetMs - (owner.performance.now() - start)) });
+    }, 16),
+    cancel: id => owner.clearTimeout(id),
+  };
+}
 
 function classifyFrames(baseline, filtered) {
   if (baseline.length !== 2 || filtered.length !== 2) return undefined;
@@ -32,13 +53,14 @@ export function probeRenderingQuality(owner, { cached = false, signal } = {}) {
     const missing = requiredAPIs.filter(name => typeof owner[name] !== 'function');
     if (missing.length) return resolve({ source: 'unavailable', reason: 'unsupported-api', missing });
     const key = screenKey(owner);
+    const idleCallbacks = idleScheduler(owner);
     let done = false, frame = 0, idle = 0, quiet = 0, watchdog = 0;
     let sample;
     const finish = (result = { source: 'unavailable' }) => {
       if (done) return;
       done = true;
       owner.cancelAnimationFrame(frame);
-      owner.cancelIdleCallback(idle);
+      idleCallbacks.cancel(idle);
       owner.clearTimeout(quiet);
       owner.clearTimeout(watchdog);
       owner.removeEventListener('load', loaded);
@@ -54,7 +76,7 @@ export function probeRenderingQuality(owner, { cached = false, signal } = {}) {
     const safe = work => { try { work(); } catch { finish({ source: 'unavailable', reason: 'exception' }); } };
     const available = () => !done && document.visibilityState === 'visible' && screenKey(owner) === key;
     const whenIdle = work => {
-      idle = owner.requestIdleCallback(deadline => safe(() => {
+      idle = idleCallbacks.request(deadline => safe(() => {
         if (!available()) return finish({ source: 'unavailable', reason: 'not-visible-or-screen-changed' });
         if (deadline.didTimeout || deadline.timeRemaining() < 8) return finish({ source: 'unavailable', reason: 'insufficient-idle-budget' });
         work();
@@ -124,8 +146,7 @@ export function probeRenderingQuality(owner, { cached = false, signal } = {}) {
 
 /** Persist the selected policy, rather than a noisy raw sample, outside input work. */
 export function cacheRenderingQuality(owner, key, quality) {
-  if (typeof owner.requestIdleCallback !== 'function') return;
-  owner.requestIdleCallback(deadline => {
+  idleScheduler(owner).request(deadline => {
     if (deadline.timeRemaining() < 2) return;
     try { owner.localStorage.setItem(cachePrefix + key, quality); } catch { /* blocked or full storage */ }
   });

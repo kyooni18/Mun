@@ -219,12 +219,16 @@ test("development logging is opt-in, reversible, and cannot break quality update
     await recheck(b, [50, 50])
     assert.equal(getRenderingQuality(b.owner).quality, "none")
     b.owner.console.debug = (...args) => logs.push(args)
+    // WebKit has no idle callbacks; the probe falls back to timers instead of never measuring.
     b.owner.requestIdleCallback = b.owner.cancelIdleCallback = undefined
     b.advance(30_000); b.timer(30_000)
+    b.start(); b.timer(16)
+    assert.ok(b.sample(), "the probe runs without requestIdleCallback")
+    b.frame(100); b.frame(150); b.frame(200); b.timer(16)
+    b.frame(250); b.frame(300); b.frame(350)
     await Promise.resolve(); await Promise.resolve()
-    const unsupported = logs.find(log => log[1] === "probe:result" && log[2].reason === "unsupported-api")
-    assert.deepEqual(unsupported[2].missing, ["requestIdleCallback", "cancelIdleCallback"])
-    assert.equal(getRenderingQuality(b.owner).quality, "none", "unsupported runtime samples preserve the current policy")
+    assert.ok(logs.some(log => log[1] === "probe:result" && log[2].source === "probe" && log[2].filtered?.[0] === 50))
+    assert.equal(getRenderingQuality(b.owner).quality, "none")
     setRenderingQualityDebug(true, null)
   } finally { stop(); b.owner.close() }
 })

@@ -62,7 +62,7 @@ interface CompiledMotionPlan {
 }
 
 interface MotionChannel {
-  readonly route: "scalar" | "interpolated"
+  readonly route: "scalar" | "interpolated" | "native"
   currentStyleValue(): string
   isActive(): boolean
   retarget(to: StyleValue, plan: CompiledMotionPlan): boolean
@@ -440,6 +440,66 @@ class ScalarMotionChannel implements MotionChannel {
   }
 }
 
+/**
+ * Compositor properties a native loop may own. The platform animates these off the main
+ * thread; anything that needs layout or paint stays on the Mun engine.
+ */
+const nativeLoopProperties = new Set(["opacity", "transform", "translate", "scale", "rotate"])
+
+/**
+ * A repeatForever timing-curve loop on a compositor property, handed to the Web Animations
+ * API. A JS-driven loop costs a main-thread frame, a style write and a style recalc for as
+ * long as it runs, which is the whole time an ambient animation is on screen. A fixed curve
+ * has no velocity to carry into a retarget, so nothing is lost by letting the platform run
+ * it. Retargeting replaces the loop: the next channel starts from the presented value.
+ */
+class NativeLoopChannel implements MotionChannel {
+  readonly route = "native" as const
+  readonly #animation: globalThis.Animation
+  readonly #fallback: string
+
+  constructor(private readonly element: Element, private readonly property: string, from: string, to: string, plan: CompiledMotionPlan) {
+    const spec = plan.spec as MotionSpec & { readonly duration: number; readonly curve: { readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number } }
+    const { x1, y1, x2, y2 } = spec.curve
+    this.#fallback = from
+    this.#animation = (element as HTMLElement).animate([{ [property]: from }, { [property]: to }], {
+      duration: spec.duration * 1000,
+      delay: plan.delayMs,
+      easing: `cubic-bezier(${x1}, ${y1}, ${x2}, ${y2})`,
+      iterations: Number.POSITIVE_INFINITY,
+      direction: plan.autoreverses ? "alternate" : "normal",
+      fill: "backwards",
+    })
+  }
+
+  currentStyleValue(): string {
+    return computedStyleValue(this.element, this.property) ?? this.#fallback
+  }
+  isActive(): boolean { return true }
+  retarget(): boolean { return false }
+  settleAs(): void {}
+  dispose(): void {
+    this.#animation.cancel()
+    removePendingStyleWrite(this.element, this.property)
+  }
+}
+
+function prefersReducedMotion(element: Element): boolean {
+  const view = element.ownerDocument?.defaultView
+  try { return view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true } catch { return false }
+}
+
+/** The native loop for `plan`, or undefined when the Mun engine must run it. */
+function nativeLoopChannel(element: Element, property: string, from: StyleValue, to: StyleValue, plan: CompiledMotionPlan): NativeLoopChannel | undefined {
+  if (plan.repeatCount !== Number.POSITIVE_INFINITY || plan.spec.kind !== "timing") return undefined
+  if (!nativeLoopProperties.has(property) || typeof (element as HTMLElement).animate !== "function") return undefined
+  if (!((plan.spec as { duration: number }).duration > 0) || (plan.spec as { curve?: { kind?: string } }).curve?.kind !== "bezier") return undefined
+  if ((typeof from !== "string" && typeof from !== "number") || (typeof to !== "string" && typeof to !== "number")) return undefined
+  // Reduced motion settles the loop on its target; the Mun engine already does that.
+  if (prefersReducedMotion(element)) return undefined
+  try { return new NativeLoopChannel(element, property, String(from), String(to), plan) } catch { return undefined }
+}
+
 class InterpolatedMotionChannel implements MotionChannel {
   readonly route = "interpolated" as const
   readonly #progress = motionValue(0)
@@ -788,6 +848,12 @@ function animateDomStyleWithPlan(
     existing = undefined
   }
   const [effectiveFrom, target] = alignTransformComponents(property, existing?.isActive() ? existing.currentStyleValue() : from, to)
+  const native = nativeLoopChannel(element, property, effectiveFrom, target, plan)
+  if (native) {
+    existing?.dispose()
+    channels.set(property, native)
+    return true
+  }
   const route = routeFor(property, effectiveFrom, target)
   if (!route) {
     dropChannel(element, property)
