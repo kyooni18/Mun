@@ -92,3 +92,13 @@ test("SSR serializes cornerRadius on framed content as a CSS property", () => {
   assert.match(html, /border-radius:20px/)
   assert.doesNotMatch(html, /borderRadius/)
 })
+
+test("a sized or flexible frame gives its content one shrinkable track per sized axis", () => {
+  const document = new JSDOM(renderToHTML(core.Image("/tall.png").resizable().frame({ maxWidth: "infinity", maxHeight: "infinity" }))).window.document
+  const frame = document.querySelector("img").parentElement
+  assert.equal(frame.style.gridTemplateColumns, "minmax(0, 1fr)")
+  assert.equal(frame.style.gridTemplateRows, "minmax(0, 1fr)")
+  const free = new JSDOM(renderToHTML(core.Text("a").frame({ width: 40 }))).window.document.querySelector("span").parentElement
+  assert.equal(free.style.gridTemplateColumns, "minmax(0, 1fr)")
+  assert.equal(free.style.gridTemplateRows, "")
+})

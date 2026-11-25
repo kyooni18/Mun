@@ -83,5 +83,10 @@ export function frameStyle(options: FrameOptions, inherited?: unknown): Record<s
     maxWidth: maxWidth === "infinity" ? "100%" : layoutLength(maxWidth),
     minHeight: layoutLength(minHeight) ?? (fillsHeight && height === undefined ? "0px" : undefined),
     maxHeight: maxHeight === "infinity" ? "100%" : layoutLength(maxHeight),
+    // The frame's size is the proposal its content receives: a sized or
+    // flexible axis gets one shrinkable track instead of an auto track that
+    // grows to the content (a resizable Image would overflow the frame).
+    ...(width !== undefined || fillsWidth ? { gridTemplateColumns: "minmax(0, 1fr)" } : {}),
+    ...(height !== undefined || fillsHeight ? { gridTemplateRows: "minmax(0, 1fr)" } : {}),
   }
 }
