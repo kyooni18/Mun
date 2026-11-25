@@ -1,3 +1,4 @@
+import { AnimationControls } from '../core/controls.js';
 import { defaultEngine } from '../core/default-engine.js';
 import { motionValue } from '../core/motion-value.js';
 import { smooth } from '../core/specs.js';
@@ -12,6 +13,18 @@ import {
 
 const activeTransitions = new WeakMap();
 const EPSILON = 1e-6;
+// Layout frames to keep re-measuring while a target is still resizing.
+const SETTLE_FRAME_LIMIT = 10;
+
+/** Same rule as web motion: a hidden document receives no animation frames. */
+function framesSuspendedFor(elements) {
+  const doc = elements[0]?.ownerDocument;
+  return doc?.visibilityState === 'hidden' && typeof globalThis.requestAnimationFrame === 'function';
+}
+
+function completedControls() {
+  return new AnimationControls(() => {}, () => {}, Promise.resolve());
+}
 
 function asElements(elements) {
   if (!elements) return [];
@@ -137,6 +150,9 @@ export class LayoutTransition {
     this.firstByElement = new Map(this.first.map((entry) => [entry.element, entry]));
     this.items = [];
     this.controls = null;
+    this.progress = null;
+    this.unsubscribe = null;
+    this.stopSettle = null;
     this.cancelled = false;
 
     // Capture the currently rendered geometry before cancelling an older projection.
@@ -148,44 +164,20 @@ export class LayoutTransition {
 
   play() {
     if (this.cancelled) return null;
-    const currentScroll = this.measureScroll();
-    const last = captureLayout(this.elements, { measureScroll: () => currentScroll });
-    const lastByElement = new Map(last.map((entry) => [entry.element, entry]));
-    const selected = new Set(this.elements);
-    const desiredWorld = new Map();
-    const localProjection = new Map();
+    // A hidden document gets no animation frames, so a projection would stay
+    // displaced until it is shown. The final layout is already in place: skip.
+    if (framesSuspendedFor(this.elements)) return completedControls();
 
-    // READ phase is complete before any style writes happen.
-    for (const element of this.elements) {
-      const first = this.firstByElement.get(element);
-      const lastEntry = lastByElement.get(element);
-      if (!first || !lastEntry) continue;
-      const adjustedFirst = adjustForScroll(first, currentScroll);
-      desiredWorld.set(element, projectionMatrixForRects(adjustedFirst, lastEntry.rect, { includeSize: this.includeSize }));
-    }
-
-    for (const element of this.elements) {
-      const world = desiredWorld.get(element) ?? [...identityMatrix2D];
-      const parent = nearestSelectedAncestor(element, selected);
-      const parentWorld = parent ? desiredWorld.get(parent) ?? identityMatrix2D : identityMatrix2D;
-      const relativeWorld = multiplyMatrix2D(invertMatrix2D(parentWorld), world);
-      const lastRect = lastByElement.get(element)?.rect;
-      if (!lastRect) continue;
-      localProjection.set(element, matrixInElementSpace(relativeWorld, lastRect));
-    }
-
-    this.items = this.elements.map((element) => {
-      const matrix = localProjection.get(element) ?? [...identityMatrix2D];
-      return {
-        element,
-        projection: decomposeMatrix2D(matrix),
-        originalTransform: getStyleValue(element, 'transform', ''),
-        originalTransformOrigin: getStyleValue(element, 'transformOrigin', ''),
-        originalWillChange: getStyleValue(element, 'willChange', ''),
-        matrixBuffer: new Float64Array(6),
-        baseTransformSuffix: '',
-      };
-    });
+    this.items = this.elements.map((element) => ({
+      element,
+      projection: null,
+      originalTransform: getStyleValue(element, 'transform', ''),
+      originalTransformOrigin: getStyleValue(element, 'transformOrigin', ''),
+      originalWillChange: getStyleValue(element, 'willChange', ''),
+      matrixBuffer: new Float64Array(6),
+      baseTransformSuffix: '',
+    }));
+    this.#applyProjections();
 
     for (const item of this.items) {
       item.baseTransformSuffix = this.preserveTransform && item.originalTransform && item.originalTransform !== 'none'
@@ -203,7 +195,75 @@ export class LayoutTransition {
     for (const item of this.items) activeTransitions.set(item.element, this);
     this.controls = this.engine.animate(progress, 1, this.spec);
     this.controls.finished.then(() => this.#cleanup()).catch(() => this.#cleanup());
+    this.#watchSettle();
     return this.controls;
+  }
+
+  /** READ every rect first, then compute each element's projection in its parent's space. */
+  #applyProjections() {
+    const currentScroll = this.measureScroll();
+    const lastByElement = new Map(
+      captureLayout(this.elements, { measureScroll: () => currentScroll }).map((entry) => [entry.element, entry]),
+    );
+    const selected = new Set(this.elements);
+    const desiredWorld = new Map();
+    for (const element of this.elements) {
+      const first = this.firstByElement.get(element);
+      const lastEntry = lastByElement.get(element);
+      if (!first || !lastEntry) continue;
+      const adjustedFirst = adjustForScroll(first, currentScroll);
+      desiredWorld.set(element, projectionMatrixForRects(adjustedFirst, lastEntry.rect, { includeSize: this.includeSize }));
+    }
+
+    for (const item of this.items) {
+      const element = item.element;
+      const world = desiredWorld.get(element) ?? [...identityMatrix2D];
+      const parent = nearestSelectedAncestor(element, selected);
+      const parentWorld = parent ? desiredWorld.get(parent) ?? identityMatrix2D : identityMatrix2D;
+      const relativeWorld = multiplyMatrix2D(invertMatrix2D(parentWorld), world);
+      const lastRect = lastByElement.get(element)?.rect;
+      const matrix = lastRect ? matrixInElementSpace(relativeWorld, lastRect) : [...identityMatrix2D];
+      item.projection = decomposeMatrix2D(matrix);
+    }
+  }
+
+  /**
+   * Layout can still change after play() (late fonts, content measured later,
+   * a lazy window moving). While a target is resizing, re-measure the last rect
+   * and retarget the projection. The progress animation keeps running.
+   */
+  #watchSettle() {
+    const view = this.elements[0]?.ownerDocument?.defaultView;
+    const ResizeObserverCtor = view?.ResizeObserver ?? globalThis.ResizeObserver;
+    const raf = view?.requestAnimationFrame ?? globalThis.requestAnimationFrame;
+    const cancelRaf = view?.cancelAnimationFrame ?? globalThis.cancelAnimationFrame;
+    if (typeof ResizeObserverCtor !== 'function' || typeof raf !== 'function') return;
+
+    let changed = false;
+    let frames = 0;
+    let frame = 0;
+    const observer = new ResizeObserverCtor(() => { changed = true; });
+    for (const element of this.elements) observer.observe(element);
+    const stop = () => {
+      observer.disconnect();
+      if (frame) cancelRaf?.(frame);
+      frame = 0;
+      this.stopSettle = null;
+    };
+    const tick = () => {
+      frame = 0;
+      frames += 1;
+      const moved = changed;
+      changed = false;
+      if (moved && !this.cancelled && this.progress) {
+        this.#applyProjections();
+        this.#commit(this.progress.get());
+      }
+      if (!moved || frames >= SETTLE_FRAME_LIMIT) return stop();
+      frame = raf(tick);
+    };
+    this.stopSettle = stop;
+    frame = raf(tick);
   }
 
   #commit(progress) {
@@ -215,6 +275,7 @@ export class LayoutTransition {
   }
 
   #cleanup() {
+    this.stopSettle?.();
     if (this.unsubscribe) this.unsubscribe();
     this.unsubscribe = null;
     for (const item of this.items) {
@@ -232,6 +293,7 @@ export class LayoutTransition {
     this.#cleanup();
   }
 }
+
 
 export function createLayoutTransition(elements, options) {
   return new LayoutTransition(elements, options);

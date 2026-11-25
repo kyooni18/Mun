@@ -151,3 +151,44 @@ test('interrupting shared layout captures current target geometry before cancell
   assert.match(target.style.transform, /^matrix\(1, 0, 0, 1, -60, 0\)/);
   second.cancel();
 });
+
+test('layout transition in a hidden document leaves the final layout in place', async () => {
+  const engine = new MotionEngine({ autoStart: false, wasm: false });
+  const element = fakeElement({ left: 0, top: 0, width: 100, height: 50 });
+  element.ownerDocument = { visibilityState: 'hidden', defaultView: null };
+  const originalRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 0;
+  try {
+    const transition = createLayoutTransition(element, { engine, spec: timing({ duration: 0.1, curve: curves.linear }), measureScroll: () => ({ x: 0, y: 0 }) });
+    element.setRect({ left: 100, top: 40, width: 200, height: 100 });
+    const controls = transition.play();
+    assert.equal(element.style.transform, '');
+    await controls.finished;
+  } finally {
+    globalThis.requestAnimationFrame = originalRaf;
+  }
+});
+
+test('layout transition re-measures and retargets while the target is still resizing', async () => {
+  const frames = [];
+  let resizeCallback = null;
+  const view = {
+    requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    cancelAnimationFrame() {},
+    ResizeObserver: class { constructor(callback) { resizeCallback = callback; } observe() {} disconnect() {} },
+  };
+  const runFrame = () => frames.splice(0).forEach((callback) => callback(0));
+  const engine = new MotionEngine({ autoStart: false, wasm: false });
+  const element = fakeElement({ left: 0, top: 0, width: 100, height: 50 });
+  element.ownerDocument = { visibilityState: 'visible', defaultView: view };
+  const transition = createLayoutTransition(element, { engine, spec: timing({ duration: 1, curve: curves.linear }), measureScroll: () => ({ x: 0, y: 0 }) });
+  element.setRect({ left: 100, top: 0, width: 200, height: 100 });
+  transition.play();
+  assert.match(element.style.transform, /^matrix\(0\.5, 0, 0, 0\.5, -100, 0\)/);
+  // Content grows after play(): the layout target changes size mid-flight.
+  element.setRect({ left: 100, top: 0, width: 400, height: 100 });
+  resizeCallback();
+  runFrame();
+  assert.match(element.style.transform, /^matrix\(0\.25, 0, 0, 0\.5, -100, 0\)/);
+  transition.cancel();
+});
