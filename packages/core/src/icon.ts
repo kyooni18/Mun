@@ -37,7 +37,8 @@ export const Icon = defineBuiltinView<IconProps>(
     const symbol = typeof source === "string" || isVectorSymbol(source) ? source
       : Array.isArray(source) ? VectorSymbol.fromSVGNodes(source as readonly SVGIconNode[], { ...svgNodeDefaults, ...options })
       : VectorSymbol.fromLucide(source as LucideIconDataLike, options)
-    const image = Image(symbol, { alt: options.alt ?? "" })
+    const alt = { alt: options.alt ?? "" }
+    const image = typeof symbol === "string" ? Image(symbol, alt) : Image(symbol, alt)
     // SVG geometry always draws on its viewBox grid, so width/height on SVG nodes are the
     // rendered size: Icon(nodes, { width: 12 }) is a 12pt glyph, as the call reads.
     if (!Array.isArray(source)) return image
