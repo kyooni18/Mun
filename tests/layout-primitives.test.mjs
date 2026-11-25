@@ -341,3 +341,11 @@ test("a ZStack layer framed to the offered size gets a cell that spans the stack
   assert.match(cells[0], /align-self:\s*stretch/)
   assert.doesNotMatch(cells[1], /self:\s*stretch/)
 })
+
+test("onAppear does not hide a layer's request for the offered size", () => {
+  const layer = Element("div", {}).frame({ maxWidth: "infinity", maxHeight: "infinity" }).onAppear(() => {})
+  const html = renderToHTML(ZStack(layer))
+  const stack = html.match(/<div data-mun="ZStack" style="([^"]*)"/)[1]
+  assert.match(stack, /height:\s*100%/)
+  assert.match(stack, /width:\s*100%/)
+})
