@@ -9,6 +9,8 @@ interface Effects {
   mutations?: MutationObserver
   transformed?: boolean
   variables?: string[]
+  /** The props the applied effects were derived from; equal props need no new pass. */
+  inputs?: string
 }
 const effects = new WeakMap<Element, Effects>()
 
@@ -100,10 +102,21 @@ export function syncVisualEffects(element: Element, props: Record<string, unknow
   const enabled = transform || bounce || Object.keys(style).some(name => name.startsWith('--mun-color-multiply-color-')) || style['--mun-luminance-to-alpha'] != null
   let state = effects.get(element)
   if (!enabled && !state) return
+  // Commits re-send every prop, and a streaming view commits many times a second. A pass
+  // reads computed style and rebuilds the scroll-bounce observers over the whole subtree
+  // (which measure on creation), so skip it when nothing it reads has changed; the
+  // observers already follow children and size changes.
+  const inputs = JSON.stringify([
+    transform, bounce, props?.['data-mun-scroll-bounce-axes'] ?? 'all', props?.className ?? props?.class ?? null, style.display ?? null,
+    Object.entries(style).filter(([name]) => name.startsWith('--mun-color-multiply-color-') || name === '--mun-luminance-to-alpha'),
+  ])
+  if (state?.inputs === inputs) return
   if (!state) { state = { cancelled: false }; effects.set(element, state) }
   const current = state
+  current.inputs = undefined
   queueMicrotask(() => {
     if (current.cancelled || !element.isConnected) return
+    current.inputs = inputs
     if (current.transformed) element.style.display = String(style.display ?? '')
     current.transformed = false
     if (transform && view.getComputedStyle(element).display === 'inline') {
