@@ -1,29 +1,17 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 export async function discoverMunCommand({ cwd, command, expectedVersion, env = process.env }) {
   let selected
   if (command) selected = { command, args: [] }
   else {
-    let directory = resolve(cwd)
-    while (true) {
-      const installed = resolve(directory, 'node_modules/@mun-ui/ui')
-      // A workspace that is itself the @mun-ui/ui package (e.g. the Mün repository) has no node_modules copy.
-      const own = resolve(directory)
-      const root = existsSync(resolve(installed, 'package.json')) ? installed : isMunPackage(own) ? own : undefined
-      if (root) {
-        const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
-        const cli = resolve(root, 'bin/mun.mjs')
-        if (!existsSync(cli)) throw new Error(`Workspace Mün CLI is missing: ${cli}`)
-        selected = { command: process.execPath, args: [cli], env: { ...env, ELECTRON_RUN_AS_NODE: '1' }, version: manifest.version }
-        break
-      }
-      const parent = dirname(directory)
-      if (parent === directory) break
-      directory = parent
-    }
-    selected ??= { command: 'mun', args: [] }
+    const root = findWorkspaceMun(resolve(cwd))
+    if (root) {
+      const cli = resolve(root, 'bin/mun.mjs')
+      if (!existsSync(cli)) throw new Error(`Workspace Mün CLI is missing: ${cli}`)
+      selected = { command: process.execPath, args: [cli], env: { ...env, ELECTRON_RUN_AS_NODE: '1' } }
+    } else selected = { command: 'mun', args: [] }
   }
   const actual = await commandVersion(selected, cwd, env)
   if (expectedVersion !== undefined && actual !== expectedVersion) throw new Error(`Selected Mün ${actual} does not match expected ${expectedVersion}. Install matching versions or set mun.server.command.`)
@@ -33,6 +21,43 @@ export async function discoverMunCommand({ cwd, command, expectedVersion, env = 
 export async function discoverToolchain(options) {
   const selected = await discoverMunCommand(options)
   return { ...selected, args: [...selected.args, 'lsp', '--stdio'] }
+}
+
+// Search order: the folder and its ancestors (node_modules copy, or the Mün repository itself),
+// then project folders nested under the opened folder (e.g. a Yeet checkout with web/node_modules).
+function findWorkspaceMun(start) {
+  let directory = start
+  while (true) {
+    const root = munRootIn(directory)
+    if (root) return root
+    const parent = dirname(directory)
+    if (parent === directory) break
+    directory = parent
+  }
+  return findNestedMun(start, 2)
+}
+
+function munRootIn(directory) {
+  const installed = resolve(directory, 'node_modules/@mun-ui/ui')
+  if (existsSync(resolve(installed, 'package.json'))) return installed
+  if (isMunPackage(directory)) return directory
+  return undefined
+}
+
+function findNestedMun(directory, depth) {
+  if (depth === 0) return undefined
+  const children = readdirSync(directory, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.'))
+    .map(entry => resolve(directory, entry.name))
+  for (const child of children) {
+    const root = munRootIn(child)
+    if (root) return root
+  }
+  for (const child of children) {
+    const root = findNestedMun(child, depth - 1)
+    if (root) return root
+  }
+  return undefined
 }
 
 function isMunPackage(directory) {
