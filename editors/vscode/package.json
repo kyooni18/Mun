@@ -2,7 +2,7 @@
   "name": "mun-language-support",
   "displayName": "Mün Language Support",
   "description": "Mün language tooling plus native dev, runtime inspection, diagnostics, and source navigation.",
-  "version": "0.1.20",
+  "version": "0.2.1",
   "publisher": "mun",
   "repository": {
     "type": "git",
