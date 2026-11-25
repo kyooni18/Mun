@@ -86,3 +86,9 @@ test("Swift modifier callbacks execute with their parameter and animation helper
   assert.doesNotMatch(explicit, /import \{[^}]*\b(?:Transition|withAnimation|Animation)\b[^}]*\} from "@mun-ui\/core\/compat"/)
 
 })
+
+test("SSR serializes cornerRadius on framed content as a CSS property", () => {
+  const html = renderToHTML(core.Text("x").frame({ width: 40, height: 40 }).cornerRadius(20))
+  assert.match(html, /border-radius:20px/)
+  assert.doesNotMatch(html, /borderRadius/)
+})

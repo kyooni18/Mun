@@ -300,7 +300,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     // CSS has no centered stroke; an inset border follows the shape's corner radius.
     case "stroke": style = { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, "box-sizing": "border-box" }; break
     case "clipped": style = { overflow: "hidden" }; break
-    case "cornerRadius": style = { borderRadius: layoutLength(value) ?? "" }; break
+    case "cornerRadius": style = { "border-radius": layoutLength(value) ?? "" }; break
     case "resizable": style = { width: "100%", height: "100%" }; break
     case "border": style = { border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}` }; break
     case "shadow": style = { "box-shadow": `${finite(modifier.arguments[2], 0)}px ${finite(modifier.arguments[3], 0)}px ${Math.max(0, finite(modifier.arguments[1], 0))}px ${String(value)}` }; break
