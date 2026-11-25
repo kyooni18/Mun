@@ -8,8 +8,11 @@ export async function discoverMunCommand({ cwd, command, expectedVersion, env = 
   else {
     let directory = resolve(cwd)
     while (true) {
-      const root = resolve(directory, 'node_modules/@mun-ui/ui')
-      if (existsSync(resolve(root, 'package.json'))) {
+      const installed = resolve(directory, 'node_modules/@mun-ui/ui')
+      // A workspace that is itself the @mun-ui/ui package (e.g. the Mün repository) has no node_modules copy.
+      const own = resolve(directory)
+      const root = existsSync(resolve(installed, 'package.json')) ? installed : isMunPackage(own) ? own : undefined
+      if (root) {
         const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
         if (manifest.version !== expectedVersion) throw new Error(`Workspace Mün ${manifest.version} does not match extension ${expectedVersion}. Install matching versions; refusing a global fallback.`)
         const cli = resolve(root, 'bin/mun.mjs')
@@ -31,6 +34,12 @@ export async function discoverMunCommand({ cwd, command, expectedVersion, env = 
 export async function discoverToolchain(options) {
   const selected = await discoverMunCommand(options)
   return { ...selected, args: [...selected.args, 'lsp', '--stdio'] }
+}
+
+function isMunPackage(directory) {
+  const manifestPath = resolve(directory, 'package.json')
+  if (!existsSync(manifestPath)) return false
+  return JSON.parse(readFileSync(manifestPath, 'utf8')).name === '@mun-ui/ui'
 }
 
 function commandVersion(selected, cwd, env) {
