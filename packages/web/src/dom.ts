@@ -1080,7 +1080,7 @@ function canExitWithTransition(node: Node, context: DomRenderContext): boolean {
   if (node.nodeType !== 1) return false
   const runtime = runtimeFor(context)
   const state = runtime?.transitionStates.get(node)
-  return Boolean(runtime && !runtime.animationsDisabled() && state && state.transition.descriptor.removal.length > 0 && context.document.body)
+  return Boolean(runtime && !runtime.animationsDisabled() && !context.activeTransaction?.disablesAnimations && state && state.transition.descriptor.removal.length > 0 && context.document.body)
 }
 
 function beginExitTransition(parent: Node, node: Node, context: DomRenderContext): boolean {
@@ -1119,7 +1119,9 @@ function beginExitTransition(parent: Node, node: Node, context: DomRenderContext
 		transitionElement.style.boxSizing = "border-box"
   }
 
-	const playback = playWebTransition(transitionElement, state.transition, false, state.animation, () => {
+	// The exit belongs to the transaction that removes the view (SwiftUI semantics), not to
+	// the one captured when it last rendered.
+	const playback = playWebTransition(transitionElement, state.transition, false, context.activeTransaction?.animation ?? state.animation, () => {
     runtime.exitTransitions.delete(node)
 		try {
 			if (!isPresentation) releaseDomSubtree(node, context)

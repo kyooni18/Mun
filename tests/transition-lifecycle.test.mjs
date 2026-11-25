@@ -151,3 +151,29 @@ test("blur and modifier transitions emit keyframes, and critically damped spring
   assert.ok(Math.max(...curve(Animation.smooth(0.28))) <= 1)
   assert.ok(Math.max(...curve(Animation.bouncy())) > 1)
 })
+
+test("an exit plays the removing transaction's animation, not the one captured at insertion", { skip: jsdomModule == null }, async () => {
+  const { withAnimation, withTransaction, Transaction } = await import("../packages/core/dist/index.js")
+  const dom = new jsdomModule.JSDOM("<body><div id=app></div></body>", { pretendToBeVisual: true })
+  const target = dom.window.document.querySelector("#app")
+  const visible = State(true)
+  const Host = defineView("ExitTransactionHost", {
+    initializers: [initializer("ExitTransactionHost()", args => args.length === 0)],
+    body: () => visible.value ? Text("leaving").transition(Transition.opacity) : viewFragment([]),
+  })
+  const layer = () => dom.window.document.querySelector("[data-mun-transition-layer]")
+  const unmount = mount(Host(), target)
+  // Inserted with no transaction; removed under a zero-length animation: the exit is instant.
+  withAnimation(Animation.linear(0), () => { visible.value = false })
+  await Promise.resolve()
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(layer(), null)
+  // A transaction that disables animations removes the view without an exit at all.
+  visible.value = true
+  await Promise.resolve()
+  withTransaction(new Transaction({ disablesAnimations: true }), () => { visible.value = false })
+  await Promise.resolve()
+  assert.equal(layer(), null)
+  unmount()
+  dom.window.close()
+})
