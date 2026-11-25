@@ -1015,10 +1015,10 @@ function delegatedStructInitializer(
   const checks = parameters.map((parameter, parameterIndex) => parameter.kind === "value"
     ? "true"
     : parameter.kind === "binding"
-      ? `(args[${parameterIndex}] && typeof args[${parameterIndex}] === "object" && (Object.getOwnPropertyDescriptor(args[${parameterIndex}], "value")?.get || Object.getOwnPropertyDescriptor(args[${parameterIndex}], "value")?.set))`
+      ? `(__munArgs[${parameterIndex}] && typeof __munArgs[${parameterIndex}] === "object" && (Object.getOwnPropertyDescriptor(__munArgs[${parameterIndex}], "value")?.get || Object.getOwnPropertyDescriptor(__munArgs[${parameterIndex}], "value")?.set))`
       : parameter.required
-        ? `typeof args[${parameterIndex}] === "function"`
-        : `(args[${parameterIndex}] === undefined || typeof args[${parameterIndex}] === "function")`)
+        ? `typeof __munArgs[${parameterIndex}] === "function"`
+        : `(__munArgs[${parameterIndex}] === undefined || typeof __munArgs[${parameterIndex}] === "function")`)
   const values = fields.map(field => {
     const expression = assignments.get(field.name) ?? "undefined"
     const parameter = parameters.find(item => item.name === field.name)
@@ -1031,7 +1031,7 @@ function delegatedStructInitializer(
   const metadata = `[${parameters.map(parameter => `{ name: ${JSON.stringify(parameter.name)}, kind: ${JSON.stringify(parameter.kind)}, label: ${parameter.label ? JSON.stringify(parameter.label) : "undefined"}, labelRequired: ${parameter.labelRequired === true}, required: ${parameter.required}, trailing: ${parameter.trailing === true}, type: ${parameter.type ? JSON.stringify(parameter.type) : "undefined"} }`).join(", ")}]`
   const required = parameters.filter(parameter => parameter.required).length
   const maximum = parameters.length
-  return `initializer(${JSON.stringify(signature)}, args => args.length >= ${required} && args.length <= ${maximum}${checks.length ? ` && ${checks.join(" && ")}` : ""}, args => { ${parameters.map((parameter, parameterIndex) => `const ${parameter.name} = args[${parameterIndex}]${parameter.defaultValue ? ` === undefined ? (${parameter.defaultValue}) : args[${parameterIndex}]` : ""}` ).join("; ")}; return { ${values.join(", ")} } }, ${metadata})`
+  return `initializer(${JSON.stringify(signature)}, __munArgs => __munArgs.length >= ${required} && __munArgs.length <= ${maximum}${checks.length ? ` && ${checks.join(" && ")}` : ""}, __munArgs => { ${parameters.map((parameter, parameterIndex) => `const ${parameter.name} = __munArgs[${parameterIndex}]${parameter.defaultValue ? ` === undefined ? (${parameter.defaultValue}) : __munArgs[${parameterIndex}]` : ""}` ).join("; ")}; return { ${values.join(", ")} } }, ${metadata})`
 }
 
 interface StructStateProofContext {

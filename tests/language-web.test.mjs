@@ -256,6 +256,7 @@ export function chip(count) { return Chip(count: count) }`
 test('spread-led object arguments stay objects and Animation repeat labels lower', () => {
   const source = `struct Linked: View {
   let base
+  let args = null
   @State var on = false
   var body: some View {
     Element("a", { ...base, ref: null }) {
@@ -267,4 +268,7 @@ test('spread-led object arguments stay objects and Animation repeat labels lower
   const { code } = compileMunFile(source, 'Linked.mun')
   assert.match(code, /Element\("a", \{ \.\.\.base, ref: null \}/)
   assert.match(code, /repeatForever\(false\)/)
+  // A field may be named like the generated initializer parameter.
+  ts.transpileModule(code, { reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } })
+  assert.doesNotMatch(code, /\bargs => \{ const args\b/)
 })
