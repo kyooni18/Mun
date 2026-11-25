@@ -1064,9 +1064,11 @@ function lowerStructDefinition(
     ? ""
     : `, state: () => ({ ${stateFields.map(field => `${field.name}: ${field.defaultValue !== undefined && /^State\s*\(/.test(field.defaultValue) ? field.defaultValue : `State(${field.defaultValue ?? "undefined"})`}`).join(", ")} })`
   const rawBody = declaration.bodyExpressionSource.trim().replace(/^return\s+/, "").replace(/;\s*$/, "")
-  // A body that is a bare `if`/`else` is a ViewBuilder statement list, not an
-  // expression: give it a Group to build into, as SwiftUI's implicit container does.
-  const bodySource = /^if\b/.test(rawBody) ? `Group { ${rawBody} }` : rawBody
+  // A body that is a bare `if`/`else`, or that starts with local declarations
+  // (`let x = ...` before its Views, as Swift result builders allow), is a
+  // ViewBuilder statement list, not an expression: give it a Group to build
+  // into, as SwiftUI's implicit container does.
+  const bodySource = /^(?:if|let|const|var)\b/.test(rawBody) ? `Group { ${rawBody} }` : rawBody
   // Struct bodies are lowered before the module-wide named-call pass. Keep
   // SwiftUI-style labels intact by lowering them here as well; otherwise a
   // call such as Button(action: ..., label: { ... }) is consumed by the

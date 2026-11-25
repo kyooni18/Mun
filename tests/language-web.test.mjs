@@ -201,3 +201,34 @@ export default AsyncElement()`
     assert.match(root.textContent, /Loaded/)
   } finally { dispose(); dom.window.close() }
 })
+
+test('struct bodies may declare locals before their Views, as Swift result builders allow', async () => {
+  const source = `struct Badge: View {
+  let name
+  @State var count = 1
+  var body: some View {
+    let label = name.toUpperCase()
+    const total = count + label.length
+    HStack(spacing: 4) {
+      Text(label)
+      Button("Add") { count += 1 }
+      Text(String(total))
+    }
+  }
+}
+export default Badge(name: "mün")`
+  const { code } = compileMunFile(source, 'Badge.mun')
+  const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+    .replaceAll('"@mun-ui/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
+    .replaceAll('"@mun-ui/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
+  const App = (await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)).default
+  assert.match(renderToHTML(App), /MÜN<\/span>.*>4<\/span>/s)
+  const dom = new JSDOM('<div id="root"></div>')
+  const root = dom.window.document.querySelector('#root')
+  const dispose = mount(App, root)
+  try {
+    button(root, 'Add').click()
+    await flush()
+    assert.match(root.textContent, /MÜNAdd5/)
+  } finally { dispose(); dom.window.close() }
+})
