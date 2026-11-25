@@ -252,3 +252,19 @@ export function chip(count) { return Chip(count: count) }`
   assert.match(code, /Element\("b", [^\n]*?\(\) => \{ const __munChildren = \[\];/)
   assert.doesNotMatch(code, /if count != null \{/)
 })
+
+test('spread-led object arguments stay objects and Animation repeat labels lower', () => {
+  const source = `struct Linked: View {
+  let base
+  @State var on = false
+  var body: some View {
+    Element("a", { ...base, ref: null }) {
+      Text("go")
+    }
+      .animation(Animation.linear(duration: 1).repeatForever(autoreverses: false), value: on)
+  }
+}`
+  const { code } = compileMunFile(source, 'Linked.mun')
+  assert.match(code, /Element\("a", \{ \.\.\.base, ref: null \}/)
+  assert.match(code, /repeatForever\(false\)/)
+})

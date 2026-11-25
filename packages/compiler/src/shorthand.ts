@@ -261,7 +261,7 @@ export function lowerNamedAnimationFactoryCalls(source: string): string {
       if (splitTopLevel(argumentsSource).some(argument => topLevelColon(argument) >= 0)) candidate = { name: name.name, open, close, labels }
       cursor = close
     }
-    if (!candidate) return output
+    if (!candidate) return lowerAnimationRepeatLabels(output)
 
     const entries = splitTopLevel(output.slice(candidate.open + 1, candidate.close)).map(value => {
       const colon = topLevelColon(value)
@@ -287,4 +287,25 @@ export function lowerNamedAnimationFactoryCalls(source: string): string {
     const lowered = Array.from({ length: end }, (_value, index) => slots[index] ?? "undefined").join(", ")
     output = output.slice(0, candidate.open + 1) + lowered + output.slice(candidate.close)
   }
+}
+
+// `.repeatForever(autoreverses: false)` / `.repeatCount(3, autoreverses: false)`:
+// Animation's repeat methods take `autoreverses` positionally at runtime.
+function lowerAnimationRepeatLabels(source: string): string {
+  let output = source
+  for (let cursor = 0; cursor < output.length; cursor += 1) {
+    const match = /\.(repeatForever|repeatCount)\s*\(/.exec(output.slice(cursor))
+    if (!match) break
+    const open = cursor + match.index + match[0].length - 1
+    const close = matching(output, open, "(", ")")
+    const entries = splitTopLevel(output.slice(open + 1, close)).map(value => {
+      const colon = topLevelColon(value)
+      const label = colon < 0 ? undefined : value.slice(skipTrivia(value, 0), colon).trim()
+      return label === "autoreverses" ? value.slice(colon + 1).trim() : value.trim()
+    })
+    const lowered = entries.join(", ")
+    output = output.slice(0, open + 1) + lowered + output.slice(close)
+    cursor = open + 1 + lowered.length
+  }
+  return output
 }

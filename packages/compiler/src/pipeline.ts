@@ -489,7 +489,7 @@ function lowerArguments(source: string, calleeName?: string, registry: Initializ
 
 function lowerClosureOrExpression(source: string, role?: "value" | "viewBuilder" | "action", registry: InitializerSymbolRegistry = canonicalInitializerSymbols): string {
   const value = source.trim()
-  if (value.startsWith("{") && matching(value, 0, "{", "}") === value.length - 1 && !/^(?:\s*(?:[A-Za-z_$][A-Za-z0-9_$]*|["'][^"']*["']|-?\d+(?:\.\d+)?)\s*:)/.test(value.slice(1, -1))) return lowerClosure(value, role, registry)
+  if (value.startsWith("{") && matching(value, 0, "{", "}") === value.length - 1 && !/^(?:\s*(?:\.\.\.|(?:[A-Za-z_$][A-Za-z0-9_$]*|["'][^"']*["']|-?\d+(?:\.\d+)?)\s*:))/.test(value.slice(1, -1))) return lowerClosure(value, role, registry)
   // Named Mun calls can be nested inside an argument expression. Lower them
   // from the already-isolated argument rather than restarting a global scan
   // over the whole module for each inner call.

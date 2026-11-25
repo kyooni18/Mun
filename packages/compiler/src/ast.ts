@@ -232,7 +232,7 @@ function parseClosure(slice: Slice): MunClosureExpression | undefined {
   const parameter = /^\s*([A-Za-z_$][A-Za-z0-9_$]*)\s+in\s+/.exec(inner)
   // A direct object argument is not a Mun closure. Check the first member
   // rather than any colon: closure bodies legitimately contain ternaries.
-  if (!parameter && /^(?:\s*(?:[A-Za-z_$][A-Za-z0-9_$]*|["'][^"']*["']|-?\d+(?:\.\d+)?)\s*:)/.test(inner)) return undefined
+  if (!parameter && /^(?:\s*(?:\.\.\.|(?:[A-Za-z_$][A-Za-z0-9_$]*|["'][^"']*["']|-?\d+(?:\.\d+)?)\s*:))/.test(inner)) return undefined
   const bodySource = parameter ? inner.slice(parameter[0].length) : inner
   const bodyOffset = value.start + 1 + (parameter ? parameter[0].length : 0)
   return {
