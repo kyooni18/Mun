@@ -320,3 +320,23 @@ export default Row()`
     assert.deepEqual(module.refs, ['set'])
   } finally { dispose(); dom.window.close() }
 })
+
+test('a block after a call in an if condition is the statement body, not a trailing closure', async () => {
+  const source = `const ready = () => true
+struct Gate: View {
+  var body: some View {
+    if ready() {
+      Text("shown")
+    } else if ready() && false {
+      Text("never")
+    }
+  }
+}
+export default Gate()`
+  const { code } = compileMunFile(source, 'Gate.mun')
+  const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+    .replaceAll('"@mun-ui/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
+    .replaceAll('"@mun-ui/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
+  const App = (await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)).default
+  assert.match(renderToHTML(App), />shown<\/span>/)
+})

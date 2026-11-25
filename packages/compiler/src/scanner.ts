@@ -261,6 +261,36 @@ function isBareTrailingClosure(source: string, start: number, name: string): boo
   return word === undefined || !bareClosureDeclarationWords.has(word) || previous !== word.at(-1)
 }
 
+const conditionKeywords = new Set(["if", "while", "guard", "for"])
+
+/**
+ * Swift never attaches a trailing closure inside a statement condition:
+ * in `if ready() {` the block is the statement body. Walk back from the call
+ * through the condition (outside any parentheses) to the keyword that opens
+ * it; a brace or semicolon first means the call is not in a condition.
+ */
+function inStatementCondition(source: string, start: number): boolean {
+  let depth = 0
+  for (let cursor = start - 1, limit = Math.max(0, start - 400); cursor >= limit; cursor -= 1) {
+    const character = source[cursor]
+    if (character === ")" || character === "]") { depth += 1; continue }
+    if (character === "(" || character === "[") {
+      if (depth === 0) return false
+      depth -= 1
+      continue
+    }
+    if (depth > 0) continue
+    if (character === "{" || character === "}" || character === ";") return false
+    // A line break ends the condition unless the previous line continues it.
+    if (character === "\n" && !/[&|,!=<>+\-*/?:%^~]$/.test(source.slice(Math.max(0, cursor - 80), cursor).trimEnd())) return false
+    if (!/[A-Za-z0-9_$]/.test(character)) continue
+    const end = cursor + 1
+    while (cursor > 0 && /[A-Za-z0-9_$]/.test(source[cursor - 1])) cursor -= 1
+    if (conditionKeywords.has(source.slice(cursor, end)) && !/[.$\w]/.test(source[cursor - 1] ?? "")) return true
+  }
+  return false
+}
+
 function findBuilder(source: string, from = 0, uppercaseOnly = false): BuilderCall | undefined {
   // Keep scanning all identifiers so lowercase user-defined builder helpers
   // remain supported. lowerBuilder preserves a call-shaped block that the AST
@@ -299,6 +329,7 @@ function findBuilder(source: string, from = 0, uppercaseOnly = false): BuilderCa
     else continue
     const brace = skipTrivia(source, close + 1)
     if (source[brace] !== "{") continue
+    if (inStatementCondition(source, start)) continue
 
     // A call-shaped token at member position inside a class/object is a
     // JavaScript/TypeScript method declaration, not Mun trailing-closure
