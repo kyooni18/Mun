@@ -197,6 +197,14 @@ function zStackPlaceItems(alignment: ZStackOptions["alignment"]): string {
   }
 }
 
+function zStackCellStretch(child: ViewValue): Record<string, string> {
+  if (fillsOfferedSpace(child)) return { placeSelf: "stretch" }
+  return {
+    ...(acceptsProposal(child, "width", "overlay", true) ? { justifySelf: "stretch" } : {}),
+    ...(acceptsProposal(child, "height", "overlay", true) ? { alignSelf: "stretch" } : {}),
+  }
+}
+
 export const ZStack = defineBuiltinView<ZStackProps>(
   "ZStack",
   [
@@ -223,7 +231,10 @@ export const ZStack = defineBuiltinView<ZStackProps>(
     // The cell is layout only and never a hit target: only the layer's own
     // content receives input, so `.allowsHitTesting(false)` on an upper layer
     // really lets the layers below it be clicked (as in SwiftUI).
-    style: { gridArea: "1 / 1", display: "grid", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...(fillsOfferedSpace(child) ? { placeSelf: "stretch" } : {}) },
+    // A layer framed to take the offered size (`.frame(maxWidth: .infinity)`) gets a cell
+    // that spans the stack on that axis, as SwiftUI proposes the stack's size to it;
+    // otherwise its 100% frame resolved against a shrink-wrapped cell and drew nothing.
+    style: { gridArea: "1 / 1", display: "grid", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
   }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [child])]))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>

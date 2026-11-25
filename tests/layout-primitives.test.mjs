@@ -329,3 +329,15 @@ test("custom View modifiers reach the rendered root in every renderer", async ()
     assert.match(html, /data-card="root"/)
   }
 })
+
+test("a ZStack layer framed to the offered size gets a cell that spans the stack", () => {
+  const html = renderToHTML(ZStack({ alignment: "bottom" },
+    Element("div", {}).frame({ maxWidth: "infinity", maxHeight: "infinity" }),
+    Text("Hugging"),
+  ))
+  const cells = [...html.matchAll(/<div style="([^"]*grid-area[^"]*)"/g)].map(match => match[1])
+  assert.equal(cells.length, 2)
+  assert.match(cells[0], /justify-self:\s*stretch/)
+  assert.match(cells[0], /align-self:\s*stretch/)
+  assert.doesNotMatch(cells[1], /self:\s*stretch/)
+})
