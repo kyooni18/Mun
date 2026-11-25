@@ -44,7 +44,6 @@ async function activate(context) {
   const { discoverMunCommand } = await import('./discovery.mjs')
   const { LspClient } = await import('./client.mjs')
   const { inspectDevSession, runtimeTree } = await import('./dev-client.mjs')
-  const version = context.extension?.packageJSON?.version ?? require('./package.json').version
   const folders = vscode.workspace.workspaceFolders ?? []
   const diagnostics = vscode.languages.createDiagnosticCollection('mun')
   const runtimeDiagnostics = vscode.languages.createDiagnosticCollection('mun-runtime')
@@ -60,7 +59,7 @@ async function activate(context) {
     folderStates.set(folder.uri.toString(), state)
     const config = vscode.workspace.getConfiguration('mun', folder.uri)
     try {
-      state.toolchain = await discoverMunCommand({ cwd: folder.uri.fsPath, command: config.get('server.command'), expectedVersion: version })
+      state.toolchain = await discoverMunCommand({ cwd: folder.uri.fsPath, command: config.get('server.command') })
       const server = { ...state.toolchain, args: [...state.toolchain.args, 'lsp', '--stdio'] }
       const client = new LspClient(server, (method, params) => {
         if (method === 'textDocument/publishDiagnostics') diagnostics.set(vscode.Uri.parse(params.uri), params.diagnostics.map(d => {
@@ -71,7 +70,7 @@ async function activate(context) {
       }, error => { output.appendLine(error.message); vscode.window.showErrorMessage(error.message) })
       clients.push(client)
       const initialization = await client.request('initialize', { processId: process.pid, rootUri: folder.uri.toString(), workspaceFolders: [{ uri: folder.uri.toString(), name: folder.name ?? 'Mün' }], capabilities: { general: { positionEncodings: ['utf-16'] } } })
-      if (initialization.serverInfo?.version !== version) throw new Error(`Mün LSP ${initialization.serverInfo?.version} does not match extension ${version}.`)
+      if (initialization.serverInfo?.version !== state.toolchain.version) throw new Error(`Mün LSP ${initialization.serverInfo?.version} does not match the project's Mün ${state.toolchain.version}.`)
       client.notify('initialized', {})
       const belongs = document => document.languageId === 'mun' && document.uri.scheme === 'file' && (!folders.length || vscode.workspace.getWorkspaceFolder(document.uri)?.uri.toString() === folder.uri.toString())
       const selector = { language: 'mun', scheme: 'file', pattern: `${folder.uri.fsPath.replaceAll('\\', '/')}/**/*.mun` }
@@ -178,7 +177,7 @@ async function activate(context) {
     if (state.child && state.child.exitCode === null) { vscode.window.showInformationMessage('Mün dev is already running for this project.'); return }
     if (!state.toolchain) {
       const config = vscode.workspace.getConfiguration('mun', state.folder.uri)
-      state.toolchain = await discoverMunCommand({ cwd: state.root, command: config.get('server.command'), expectedVersion: version })
+      state.toolchain = await discoverMunCommand({ cwd: state.root, command: config.get('server.command') })
     }
     clearRuntimeDiagnostics(state)
     devOutput.show(true)

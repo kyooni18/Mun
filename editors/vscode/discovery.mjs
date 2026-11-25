@@ -14,10 +14,9 @@ export async function discoverMunCommand({ cwd, command, expectedVersion, env = 
       const root = existsSync(resolve(installed, 'package.json')) ? installed : isMunPackage(own) ? own : undefined
       if (root) {
         const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
-        if (manifest.version !== expectedVersion) throw new Error(`Workspace Mün ${manifest.version} does not match extension ${expectedVersion}. Install matching versions; refusing a global fallback.`)
         const cli = resolve(root, 'bin/mun.mjs')
         if (!existsSync(cli)) throw new Error(`Workspace Mün CLI is missing: ${cli}`)
-        selected = { command: process.execPath, args: [cli], env: { ...env, ELECTRON_RUN_AS_NODE: '1' } }
+        selected = { command: process.execPath, args: [cli], env: { ...env, ELECTRON_RUN_AS_NODE: '1' }, version: manifest.version }
         break
       }
       const parent = dirname(directory)
@@ -27,8 +26,8 @@ export async function discoverMunCommand({ cwd, command, expectedVersion, env = 
     selected ??= { command: 'mun', args: [] }
   }
   const actual = await commandVersion(selected, cwd, env)
-  if (actual !== expectedVersion) throw new Error(`Selected Mün ${actual} does not match extension ${expectedVersion}. Install matching versions or set mun.server.command.`)
-  return { ...selected, cwd, env: selected.env ?? env }
+  if (expectedVersion !== undefined && actual !== expectedVersion) throw new Error(`Selected Mün ${actual} does not match expected ${expectedVersion}. Install matching versions or set mun.server.command.`)
+  return { ...selected, version: actual, cwd, env: selected.env ?? env }
 }
 
 export async function discoverToolchain(options) {

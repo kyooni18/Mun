@@ -142,7 +142,7 @@ test('workspace-local toolchain discovery launches the actual LSP with version v
     const server = await discoverToolchain({ cwd: directory, expectedVersion: version })
     assert.equal(server.args[0], resolve(local, 'bin/mun.mjs'))
     assert.deepEqual(server.args.slice(-2), ['lsp', '--stdio'])
-    await assert.rejects(discoverToolchain({ cwd: directory, expectedVersion: '99.0.0' }), /refusing a global fallback/)
+    await assert.rejects(discoverToolchain({ cwd: directory, expectedVersion: '99.0.0' }), /does not match expected 99.0.0/)
     client = new LspClient(server, () => {}, () => {})
     const result = await client.request('initialize', { capabilities: {} })
     assert.equal(result.serverInfo.version, version)
