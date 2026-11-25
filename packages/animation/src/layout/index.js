@@ -132,6 +132,46 @@ function setStyleValue(element, property, value) {
   element.style[property] = value;
 }
 
+/**
+ * Layout can still change after play() (late fonts, content measured later, a
+ * lazy window moving). While a target is resizing, call onChange on the next
+ * frame so the projection can be re-measured. Stops after SETTLE_FRAME_LIMIT
+ * frames or once sizes stop changing. Returns a stop function, or null when the
+ * environment has no ResizeObserver or animation frames.
+ */
+function watchSettle(elements, onChange) {
+  const view = elements[0]?.ownerDocument?.defaultView;
+  const ResizeObserverCtor = view?.ResizeObserver ?? globalThis.ResizeObserver;
+  const raf = view?.requestAnimationFrame ?? globalThis.requestAnimationFrame;
+  const cancelRaf = view?.cancelAnimationFrame ?? globalThis.cancelAnimationFrame;
+  if (typeof ResizeObserverCtor !== 'function' || typeof raf !== 'function') return null;
+
+  let changed = false;
+  let frames = 0;
+  let frame = 0;
+  const observer = new ResizeObserverCtor(() => { changed = true; });
+  for (const element of elements) observer.observe(element);
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    observer.disconnect();
+    if (frame) cancelRaf?.(frame);
+    frame = 0;
+  };
+  const tick = () => {
+    frame = 0;
+    frames += 1;
+    const moved = changed;
+    changed = false;
+    if (moved) onChange();
+    if (!moved || frames >= SETTLE_FRAME_LIMIT) return stop();
+    frame = raf(tick);
+  };
+  frame = raf(tick);
+  return stop;
+}
+
 export class LayoutTransition {
   constructor(elements, {
     engine = defaultEngine,
@@ -195,7 +235,7 @@ export class LayoutTransition {
     for (const item of this.items) activeTransitions.set(item.element, this);
     this.controls = this.engine.animate(progress, 1, this.spec);
     this.controls.finished.then(() => this.#cleanup()).catch(() => this.#cleanup());
-    this.#watchSettle();
+    this.stopSettle = watchSettle(this.elements, () => this.#retarget());
     return this.controls;
   }
 
@@ -227,43 +267,10 @@ export class LayoutTransition {
     }
   }
 
-  /**
-   * Layout can still change after play() (late fonts, content measured later,
-   * a lazy window moving). While a target is resizing, re-measure the last rect
-   * and retarget the projection. The progress animation keeps running.
-   */
-  #watchSettle() {
-    const view = this.elements[0]?.ownerDocument?.defaultView;
-    const ResizeObserverCtor = view?.ResizeObserver ?? globalThis.ResizeObserver;
-    const raf = view?.requestAnimationFrame ?? globalThis.requestAnimationFrame;
-    const cancelRaf = view?.cancelAnimationFrame ?? globalThis.cancelAnimationFrame;
-    if (typeof ResizeObserverCtor !== 'function' || typeof raf !== 'function') return;
-
-    let changed = false;
-    let frames = 0;
-    let frame = 0;
-    const observer = new ResizeObserverCtor(() => { changed = true; });
-    for (const element of this.elements) observer.observe(element);
-    const stop = () => {
-      observer.disconnect();
-      if (frame) cancelRaf?.(frame);
-      frame = 0;
-      this.stopSettle = null;
-    };
-    const tick = () => {
-      frame = 0;
-      frames += 1;
-      const moved = changed;
-      changed = false;
-      if (moved && !this.cancelled && this.progress) {
-        this.#applyProjections();
-        this.#commit(this.progress.get());
-      }
-      if (!moved || frames >= SETTLE_FRAME_LIMIT) return stop();
-      frame = raf(tick);
-    };
-    this.stopSettle = stop;
-    frame = raf(tick);
+  #retarget() {
+    if (this.cancelled || !this.progress) return;
+    this.#applyProjections();
+    this.#commit(this.progress.get());
   }
 
   #commit(progress) {
@@ -411,38 +418,9 @@ export class SharedLayoutTransition {
 
   play() {
     if (this.cancelled) return null;
-    const currentScroll = this.measureScroll();
-    const selected = new Set();
-    const desiredWorld = new Map();
-    const lastByElement = new Map();
-    const sourceByElement = new Map();
-
-    // READ phase: collect every target rect and desired viewport projection.
-    const seenTargetKeys = new Set();
-    for (const element of this.elements) {
-      const identity = this.getKey(element);
-      if (identity != null && identity !== '') {
-        if (seenTargetKeys.has(identity)) throw new Error(`Duplicate shared-layout target key: ${String(identity)}`);
-        seenTargetKeys.add(identity);
-      }
-      const source = identity == null ? null : (this.interruptedVisual.get(identity) ?? this.snapshot.get(identity));
-      if (!source) continue;
-      const lastRect = copyRect(element.getBoundingClientRect());
-      const adjustedFirst = adjustForScroll(source, currentScroll);
-      selected.add(element);
-      sourceByElement.set(element, source);
-      lastByElement.set(element, lastRect);
-      desiredWorld.set(element, projectionMatrixForRects(adjustedFirst, lastRect, { includeSize: this.includeSize }));
-    }
-
-    // Remove projection already supplied by a matched target ancestor.
-    const localProjection = new Map();
-    for (const element of selected) {
-      const parent = nearestSelectedAncestor(element, selected);
-      const parentWorld = parent ? desiredWorld.get(parent) ?? identityMatrix2D : identityMatrix2D;
-      const relativeWorld = multiplyMatrix2D(invertMatrix2D(parentWorld), desiredWorld.get(element) ?? identityMatrix2D);
-      localProjection.set(element, matrixInElementSpace(relativeWorld, lastByElement.get(element)));
-    }
+    // Same rule as LayoutTransition: no frames in a hidden document, so the final layout stays.
+    if (framesSuspendedFor(this.elements)) return completedControls();
+    const { selected, sourceByElement, projections } = this.#measure();
 
     this.items = [];
     for (const element of selected) {
@@ -451,7 +429,8 @@ export class SharedLayoutTransition {
       this.items.push({
         element,
         sourceElement: sourceByElement.get(element)?.element ?? null,
-        projection: decomposeMatrix2D(localProjection.get(element) ?? identityMatrix2D),
+        projection: projections.get(element),
+        detached: false,
         originalTransform: getStyleValue(element, 'transform', ''),
         originalTransformOrigin: getStyleValue(element, 'transformOrigin', ''),
         originalWillChange: getStyleValue(element, 'willChange', ''),
@@ -476,11 +455,66 @@ export class SharedLayoutTransition {
     for (const item of this.items) activeTransitions.set(item.element, this);
     this.controls = this.engine.animate(progress, 1, this.spec);
     this.controls.finished.then(() => this.#cleanup()).catch(() => this.#cleanup());
+    this.stopSettle = watchSettle(this.elements, () => this.#retarget());
     return this.controls;
+  }
+
+  /**
+   * READ phase: every target rect and its projection in the nearest selected
+   * ancestor's space. Targets without a source, or detached from the document,
+   * are not projected.
+   */
+  #measure() {
+    const currentScroll = this.measureScroll();
+    const selected = new Set();
+    const desiredWorld = new Map();
+    const lastByElement = new Map();
+    const sourceByElement = new Map();
+
+    const seenTargetKeys = new Set();
+    for (const element of this.elements) {
+      const identity = this.getKey(element);
+      if (identity != null && identity !== '') {
+        if (seenTargetKeys.has(identity)) throw new Error(`Duplicate shared-layout target key: ${String(identity)}`);
+        seenTargetKeys.add(identity);
+      }
+      if (element.isConnected === false) continue;
+      const source = identity == null ? null : (this.interruptedVisual.get(identity) ?? this.snapshot.get(identity));
+      if (!source) continue;
+      const lastRect = copyRect(element.getBoundingClientRect());
+      const adjustedFirst = adjustForScroll(source, currentScroll);
+      selected.add(element);
+      sourceByElement.set(element, source);
+      lastByElement.set(element, lastRect);
+      desiredWorld.set(element, projectionMatrixForRects(adjustedFirst, lastRect, { includeSize: this.includeSize }));
+    }
+
+    // Remove projection already supplied by a matched target ancestor.
+    const projections = new Map();
+    for (const element of selected) {
+      const parent = nearestSelectedAncestor(element, selected);
+      const parentWorld = parent ? desiredWorld.get(parent) ?? identityMatrix2D : identityMatrix2D;
+      const relativeWorld = multiplyMatrix2D(invertMatrix2D(parentWorld), desiredWorld.get(element) ?? identityMatrix2D);
+      projections.set(element, decomposeMatrix2D(matrixInElementSpace(relativeWorld, lastByElement.get(element))));
+    }
+    return { selected, sourceByElement, projections };
+  }
+
+  #retarget() {
+    if (this.cancelled || !this.progress) return;
+    const { projections } = this.#measure();
+    // Targets that left the document (for example, rows scrolled out of a lazy window) stop moving.
+    for (const item of this.items) {
+      const projection = projections.get(item.element);
+      item.detached = !projection;
+      if (projection) item.projection = projection;
+    }
+    this.#commit(this.progress.get());
   }
 
   #commit(progress) {
     for (const item of this.items) {
+      if (item.detached) continue;
       const matrix = matrixAtProgress(item.projection, progress, item.matrixBuffer);
       setStyleValue(item.element, 'transform', `${formatMatrix(matrix)}${item.baseTransformSuffix}`);
       if (this.fadeTarget && item.sourceElement !== item.element) {
@@ -490,6 +524,7 @@ export class SharedLayoutTransition {
   }
 
   #cleanup() {
+    this.stopSettle?.();
     this.unsubscribe?.();
     this.unsubscribe = null;
     for (const item of this.items) {
