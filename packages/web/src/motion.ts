@@ -66,6 +66,8 @@ interface MotionChannel {
   currentStyleValue(): string
   isActive(): boolean
   retarget(to: StyleValue, plan: CompiledMotionPlan): boolean
+  /** The value written once the current motion completes (the authored `var()` form of a resolved target). */
+  settleAs(value: string | undefined): void
   dispose(): void
 }
 
@@ -370,8 +372,10 @@ class ScalarMotionChannel implements MotionChannel {
     }, { emitCurrent: false })
   }
 
+  #settled: string | undefined
   currentStyleValue(): string { return this.#currentStyle }
   isActive(): boolean { return this.#active }
+  settleAs(value: string | undefined): void { this.#settled = value }
 
   retarget(to: StyleValue, plan: CompiledMotionPlan): boolean {
     const target = parseScalar(to)
@@ -386,6 +390,7 @@ class ScalarMotionChannel implements MotionChannel {
       const origin = this.#value.get()
       let cycle = 0
       let stopped = false
+      let completed = false
       try {
         while (generation === this.#generation && (plan.repeatCount === Number.POSITIVE_INFINITY || cycle < plan.repeatCount)) {
           const reverse = plan.autoreverses && cycle % 2 === 1
@@ -403,8 +408,12 @@ class ScalarMotionChannel implements MotionChannel {
             this.#value.set(origin, 0)
           }
         }
+        completed = true
       } finally {
-        if (generation === this.#generation && (stopped || plan.repeatCount !== Number.POSITIVE_INFINITY)) this.#active = false
+        if (generation === this.#generation && (stopped || plan.repeatCount !== Number.POSITIVE_INFINITY)) {
+          this.#active = false
+          if (completed && this.#settled !== undefined) queueStyleWrite(this.element, this.property, this.#settled)
+        }
       }
     }
 
@@ -464,8 +473,10 @@ class InterpolatedMotionChannel implements MotionChannel {
     }, { emitCurrent: false })
   }
 
+  #settled: string | undefined
   currentStyleValue(): string { return this.#currentStyle }
   isActive(): boolean { return this.#active }
+  settleAs(value: string | undefined): void { this.#settled = value }
 
   retarget(to: StyleValue, plan: CompiledMotionPlan): boolean {
     const options = interpolatorOptions(this.property, this.#currentStyle, to)
@@ -490,6 +501,7 @@ class InterpolatedMotionChannel implements MotionChannel {
       this.#progress.set(0, 0)
       let cycle = 0
       let stopped = false
+      let completed = false
       try {
         while (generation === this.#generation && (plan.repeatCount === Number.POSITIVE_INFINITY || cycle < plan.repeatCount)) {
           const reverse = plan.autoreverses && cycle % 2 === 1
@@ -501,8 +513,12 @@ class InterpolatedMotionChannel implements MotionChannel {
           cycle += 1
           if (repeatsInstantly(plan, started)) { stopped = true; break }
         }
+        completed = true
       } finally {
-        if (generation === this.#generation && (stopped || plan.repeatCount !== Number.POSITIVE_INFINITY)) this.#active = false
+        if (generation === this.#generation && (stopped || plan.repeatCount !== Number.POSITIVE_INFINITY)) {
+          this.#active = false
+          if (completed && this.#settled !== undefined) queueStyleWrite(this.element, this.property, this.#settled)
+        }
       }
     }
 
@@ -699,6 +715,37 @@ export function cancelDomStyleAnimation(element: Element, property: string): voi
   dropChannel(element, property)
 }
 
+function hasCssVariable(value: StyleValue): boolean {
+  return typeof value === "string" && value.includes("var(")
+}
+
+function computedStyleValue(element: Element, property: string): string | undefined {
+  const view = element.ownerDocument?.defaultView
+  if (!view?.getComputedStyle) return undefined
+  const style = view.getComputedStyle(element)
+  // `background` computes to a whole shorthand the color interpolator cannot read. A plain
+  // color background is its background-color; an image or gradient has no color motion.
+  if (property === "background") {
+    const image = style.getPropertyValue("background-image")
+    if (image && image !== "none") return undefined
+    return style.getPropertyValue("background-color") || undefined
+  }
+  return style.getPropertyValue(property) || undefined
+}
+
+/** The computed form of `value` for `property` on `element`: applied inline for one style read, then restored. */
+function resolvedStyleValue(element: Element, property: string, value: string): string | undefined {
+  const style = (element as HTMLElement).style
+  if (!style?.setProperty) return undefined
+  const previous = style.getPropertyValue(property)
+  const priority = style.getPropertyPriority(property)
+  style.setProperty(property, value)
+  const resolved = computedStyleValue(element, property)
+  if (previous) style.setProperty(property, previous, priority)
+  else style.removeProperty(property)
+  return resolved && !resolved.includes("var(") ? resolved : undefined
+}
+
 /**
  * Animate one DOM style value with a precompiled motion plan and a persistent
  * per-property channel. Returns false when the value cannot be interpolated
@@ -716,6 +763,18 @@ function animateDomStyleWithPlan(
   if (plan.repeatCount !== Number.POSITIVE_INFINITY && framesSuspended(element)) {
     dropChannel(element, property)
     return false
+  }
+  // A `var()` value has no numeric form to interpolate. Animate between the computed
+  // values instead and write the authored value once the motion settles, so a later
+  // change to the variable (a theme switch) still applies.
+  // Both ends go through computed style so they share one serialization
+  // (`transparent` and `var(--scrim)` on `background` both become full shorthands).
+  const authored = hasCssVariable(from) || hasCssVariable(to) ? String(to) : undefined
+  if (authored !== undefined) {
+    const resolved = resolvedStyleValue(element, property, authored)
+    if (resolved === undefined) return false
+    from = computedStyleValue(element, property) ?? from
+    to = resolved
   }
   const channels = channelsFor(element)
   let existing = channels.get(property)
@@ -735,8 +794,9 @@ function animateDomStyleWithPlan(
     return false
   }
 
+  const started = (channel: MotionChannel) => { channel.settleAs(authored); return true }
   if (route.kind === "scalar") {
-    if (existing?.route === "scalar" && existing.retarget(target, plan)) return true
+    if (existing?.route === "scalar" && existing.retarget(target, plan)) return started(existing)
     existing?.dispose()
     const start = parseScalar(effectiveFrom)
     if (!start || start.unit !== route.unit) {
@@ -745,15 +805,15 @@ function animateDomStyleWithPlan(
     }
     const channel = new ScalarMotionChannel(element, property, start.value, start.unit)
     channels.set(property, channel)
-    return channel.retarget(target, plan)
+    return channel.retarget(target, plan) && started(channel)
   }
 
-  if (existing?.route === "interpolated" && existing.retarget(target, plan)) return true
+  if (existing?.route === "interpolated" && existing.retarget(target, plan)) return started(existing)
   existing?.dispose()
   try {
     const channel = new InterpolatedMotionChannel(element, property, effectiveFrom, target, route.options)
     channels.set(property, channel)
-    return channel.retarget(target, plan)
+    return channel.retarget(target, plan) && started(channel)
   } catch {
     channels.delete(property)
     return false

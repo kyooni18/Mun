@@ -253,3 +253,47 @@ test("Mun settles a repeatForever animation whose cycles take no time instead of
   assert.equal(Number(element.value("opacity")), 1)
   cancelDomAnimations(element)
 })
+
+test("Mun animates to a var() value through its computed form and settles on the authored value", async () => {
+  // A var() has no numeric form: it used to snap. The motion runs on computed values and the
+  // authored var() is written last, so a later theme change to the variable still applies.
+  const values = new Map([["background-color", "rgba(0, 0, 0, 0)"]])
+  const resolve = value => value === "var(--scrim)" ? "rgba(0, 0, 0, 0.5)" : value
+  const element = {
+    style: {
+      setProperty(name, value) { values.set(name, String(value)) },
+      getPropertyValue(name) { return values.get(name) ?? "" },
+      getPropertyPriority() { return "" },
+      removeProperty(name) { values.delete(name) },
+    },
+    ownerDocument: { defaultView: { getComputedStyle: () => ({ getPropertyValue: name => resolve(values.get(name) ?? "") }) } },
+  }
+  assert.equal(animateDomStyle(element, "background-color", "rgba(0, 0, 0, 0)", "var(--scrim)", Animation.linear(0.06)), true)
+  await sleep(25)
+  const midway = values.get("background-color")
+  assert.doesNotMatch(midway, /var\(/)
+  assert.notEqual(midway, "rgba(0, 0, 0, 0)")
+  assert.ok(await waitUntil(() => values.get("background-color") === "var(--scrim)", 400))
+  cancelDomAnimations(element)
+})
+
+test("Mun animates a plain-color background shorthand between a keyword and a var()", async () => {
+  // `background` computes to a whole shorthand; a plain color background moves as its background-color.
+  const values = new Map([["background", "transparent"]])
+  const color = value => value === "var(--scrim)" ? "rgba(0, 0, 0, 0.5)" : value === "transparent" ? "rgba(0, 0, 0, 0)" : value
+  const element = {
+    style: {
+      setProperty(name, value) { values.set(name, String(value)) },
+      getPropertyValue(name) { return values.get(name) ?? "" },
+      getPropertyPriority() { return "" },
+      removeProperty(name) { values.delete(name) },
+    },
+    ownerDocument: { defaultView: { getComputedStyle: () => ({ getPropertyValue: name =>
+      name === "background-image" ? "none" : name === "background-color" ? color(values.get("background") ?? "") : `${color(values.get("background") ?? "")} none repeat scroll 0% 0%` }) } },
+  }
+  assert.equal(animateDomStyle(element, "background", "transparent", "var(--scrim)", Animation.linear(0.06)), true)
+  await sleep(25)
+  assert.match(values.get("background"), /^rgba\(0, 0, 0, 0\.\d+\)$/)
+  assert.ok(await waitUntil(() => values.get("background") === "var(--scrim)", 400))
+  cancelDomAnimations(element)
+})
