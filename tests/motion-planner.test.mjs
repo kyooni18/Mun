@@ -243,3 +243,13 @@ test("shared element motion interpolates multi-keyframe fallback tracks", async 
   assert.ok(Math.abs(Number(values.get("opacity"))) < 0.001)
   engine.cancelAll()
 })
+
+test("Mun settles a repeatForever animation whose cycles take no time instead of looping forever", async () => {
+  // Reduced motion finishes every cycle at once; repeating those never yields and froze pages.
+  const element = fakeElement({ opacity: "0" })
+  const animation = Animation.linear(0).repeatForever(true)
+  assert.equal(animateDomStyle(element, "opacity", "0", 1, animation), true)
+  await sleep(20)
+  assert.equal(Number(element.value("opacity")), 1)
+  cancelDomAnimations(element)
+})

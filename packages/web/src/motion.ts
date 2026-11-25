@@ -334,6 +334,16 @@ function startAfterDelay(delayMs: number, start: () => void): ReturnType<typeof 
   return setTimeout(start, delayMs)
 }
 
+/**
+ * A cycle that finished without time passing (reduced motion, a zero duration) must not
+ * start another one: a repeatForever loop of instant cycles never yields, and the page
+ * freezes. Such a loop stops at its first cycle's end value instead.
+ */
+const motionClock = () => (typeof performance !== "undefined" ? performance.now() : Date.now())
+function repeatsInstantly(plan: { repeatCount: number }, started: number): boolean {
+  return plan.repeatCount === Number.POSITIVE_INFINITY && motionClock() - started < 1
+}
+
 class ScalarMotionChannel implements MotionChannel {
   readonly route = "scalar" as const
   readonly #value: MotionValue
@@ -375,23 +385,26 @@ class ScalarMotionChannel implements MotionChannel {
       if (generation !== this.#generation) return
       const origin = this.#value.get()
       let cycle = 0
+      let stopped = false
       try {
         while (generation === this.#generation && (plan.repeatCount === Number.POSITIVE_INFINITY || cycle < plan.repeatCount)) {
           const reverse = plan.autoreverses && cycle % 2 === 1
           // Calling animate() on the same MotionValue deliberately avoids a
           // pre-cancel here: @mun-ui/animation retargets a live spring in-place and carries
           // its velocity into the new target.
+          const started = motionClock()
           this.#control = animate(this.#value, reverse ? origin : target.value, plan.spec)
           const result = await this.#control.finished
           if (generation !== this.#generation || result.status !== "finished") return
           cycle += 1
+          if (repeatsInstantly(plan, started)) { stopped = true; break }
           if (!plan.autoreverses
             && (plan.repeatCount === Number.POSITIVE_INFINITY || cycle < plan.repeatCount)) {
             this.#value.set(origin, 0)
           }
         }
       } finally {
-        if (generation === this.#generation && plan.repeatCount !== Number.POSITIVE_INFINITY) this.#active = false
+        if (generation === this.#generation && (stopped || plan.repeatCount !== Number.POSITIVE_INFINITY)) this.#active = false
       }
     }
 
@@ -476,17 +489,20 @@ class InterpolatedMotionChannel implements MotionChannel {
       }
       this.#progress.set(0, 0)
       let cycle = 0
+      let stopped = false
       try {
         while (generation === this.#generation && (plan.repeatCount === Number.POSITIVE_INFINITY || cycle < plan.repeatCount)) {
           const reverse = plan.autoreverses && cycle % 2 === 1
           this.#progress.set(reverse ? 1 : 0, 0)
+          const started = motionClock()
           this.#control = animate(this.#progress, reverse ? 0 : 1, plan.spec)
           const result = await this.#control.finished
           if (generation !== this.#generation || result.status !== "finished") return
           cycle += 1
+          if (repeatsInstantly(plan, started)) { stopped = true; break }
         }
       } finally {
-        if (generation === this.#generation && plan.repeatCount !== Number.POSITIVE_INFINITY) this.#active = false
+        if (generation === this.#generation && (stopped || plan.repeatCount !== Number.POSITIVE_INFINITY)) this.#active = false
       }
     }
 
@@ -561,17 +577,20 @@ class InterpolatedAttributeMotionChannel implements AttributeMotionChannel {
       this.#interpolate = interpolate
       this.#progress.set(0, 0)
       let cycle = 0
+      let stopped = false
       try {
         while (generation === this.#generation && (plan.repeatCount === Number.POSITIVE_INFINITY || cycle < plan.repeatCount)) {
           const reverse = plan.autoreverses && cycle % 2 === 1
           this.#progress.set(reverse ? 1 : 0, 0)
+          const started = motionClock()
           this.#control = animate(this.#progress, reverse ? 0 : 1, plan.spec)
           const result = await this.#control.finished
           if (generation !== this.#generation || result.status !== "finished") return
           cycle += 1
+          if (repeatsInstantly(plan, started)) { stopped = true; break }
         }
       } finally {
-        if (generation === this.#generation && plan.repeatCount !== Number.POSITIVE_INFINITY) {
+        if (generation === this.#generation && (stopped || plan.repeatCount !== Number.POSITIVE_INFINITY)) {
           this.#active = false
           const finishesAtOrigin = plan.autoreverses && plan.repeatCount > 1 && plan.repeatCount % 2 === 0
           this.#current = finishesAtOrigin ? origin : target
