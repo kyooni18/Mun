@@ -222,6 +222,9 @@ function closureRoleForKnownCall(
   registry: InitializerSymbolRegistry = canonicalInitializerSymbols,
 ): "value" | "viewBuilder" | "action" | undefined {
   if ((call.callee === "withAnimation" || call.callee === "withTransaction") && context.position === "trailing") return "action"
+  // Element has no initializer symbols, but its trailing closure is always its
+  // children: lower it as a ViewBuilder so Swift `if cond { }` works there too.
+  if (call.callee === "Element" && context.position === "trailing") return "viewBuilder"
   // This helper is also called while lowering the argument list of a call
   // whose trailing closure has already been split off by the scanner. Such a
   // synthetic prefix can be incomplete (notably Button(action:) before its

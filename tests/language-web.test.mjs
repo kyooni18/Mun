@@ -232,3 +232,23 @@ export default Badge(name: "mün")`
     assert.match(root.textContent, /MÜNAdd5/)
   } finally { dispose(); dom.window.close() }
 })
+
+test('Element children accept Swift if statements like other ViewBuilders', () => {
+  const source = `struct Chip: View {
+  let count
+  var body: some View {
+    Element("b", {}) {
+      Text("n")
+      if count != null {
+        Text(String(count))
+      } else {
+        Text("none")
+      }
+    }
+  }
+}
+export function chip(count) { return Chip(count: count) }`
+  const { code } = compileMunFile(source, 'Chip.mun')
+  assert.match(code, /Element\("b", [^\n]*?\(\) => \{ const __munChildren = \[\];/)
+  assert.doesNotMatch(code, /if count != null \{/)
+})
