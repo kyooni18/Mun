@@ -192,3 +192,56 @@ test('layout transition re-measures and retargets while the target is still resi
   assert.match(element.style.transform, /^matrix\(0\.25, 0, 0, 0\.5, -100, 0\)/);
   transition.cancel();
 });
+
+test('shared layout in a hidden document leaves the target untouched', async () => {
+  const engine = new MotionEngine({ autoStart: false, wasm: false, respectReducedMotion: false });
+  const source = fakeElement({ left: 0, top: 0, width: 20, height: 20 }); source.id = 'hero';
+  const snapshot = captureSharedLayout(source, { measureScroll: () => ({ x: 0, y: 0 }) });
+  const target = fakeElement({ left: 100, top: 0, width: 20, height: 20 }); target.id = 'hero';
+  target.ownerDocument = { visibilityState: 'hidden', defaultView: null };
+  const originalRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 0;
+  try {
+    const transition = createSharedLayoutTransition(snapshot, target, {
+      engine,
+      spec: timing({ duration: 0.1, curve: curves.linear }),
+      measureScroll: () => ({ x: 0, y: 0 }),
+    });
+    const controls = transition.play();
+    assert.equal(target.style.transform, '');
+    await controls.finished;
+  } finally {
+    globalThis.requestAnimationFrame = originalRaf;
+  }
+});
+
+test('shared layout stops retargeting a target that has left the document', () => {
+  const frames = [];
+  let resizeCallback = null;
+  const view = {
+    requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    cancelAnimationFrame() {},
+    ResizeObserver: class { constructor(callback) { resizeCallback = callback; } observe() {} disconnect() {} },
+  };
+  const runFrame = () => frames.splice(0).forEach((callback) => callback(0));
+  const engine = new MotionEngine({ autoStart: false, wasm: false, respectReducedMotion: false });
+  const source = fakeElement({ left: 0, top: 0, width: 20, height: 20 }); source.id = 'hero';
+  const snapshot = captureSharedLayout(source, { measureScroll: () => ({ x: 0, y: 0 }) });
+  const target = fakeElement({ left: 100, top: 0, width: 20, height: 20 }); target.id = 'hero';
+  target.ownerDocument = { visibilityState: 'visible', defaultView: view };
+  const transition = createSharedLayoutTransition(snapshot, target, {
+    engine,
+    spec: timing({ duration: 1, curve: curves.linear }),
+    measureScroll: () => ({ x: 0, y: 0 }),
+  });
+  transition.play();
+  const projected = target.style.transform;
+  assert.notEqual(projected, '');
+  // The row leaves the lazy window: the element is detached from the document.
+  target.isConnected = false;
+  target.setRect({ left: 500, top: 0, width: 20, height: 20 });
+  resizeCallback();
+  runFrame();
+  assert.equal(target.style.transform, projected);
+  transition.cancel();
+});
