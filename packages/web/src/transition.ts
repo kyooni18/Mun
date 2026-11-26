@@ -138,7 +138,7 @@ export function playWebTransition(
     return { durationMs: 0, cancel: finish }
   }
 
-  const chosen = transition.descriptor.animation ?? fallbackAnimation ?? Animation.default
+  const chosen = (entering ? transition.descriptor.insertionAnimation : transition.descriptor.removalAnimation) ?? transition.descriptor.animation ?? fallbackAnimation ?? Animation.default
   const css = animationCSSStyle(chosen)
   const duration = Math.max(0, Number.parseFloat(css?.transitionDuration ?? "0") * 1000 || 0)
   const delay = Math.max(0, Number.parseFloat(css?.transitionDelay ?? "0") * 1000 || 0)

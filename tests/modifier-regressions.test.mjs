@@ -102,3 +102,12 @@ test("a sized or flexible frame gives its content one shrinkable track per sized
   assert.equal(free.style.gridTemplateColumns, "minmax(0, 1fr)")
   assert.equal(free.style.gridTemplateRows, "")
 })
+
+test("timingCurve sets a cubic-bezier and asymmetric keeps each side's animation", () => {
+  const enter = core.Animation.timingCurve(0.23, 1, 0.32, 1, 0.7)
+  assert.equal(core.animationCSSStyle(enter).transitionTimingFunction, "cubic-bezier(0.23, 1, 0.32, 1)")
+  const leave = core.Animation.easeOut(0.2)
+  const t = core.Transition.asymmetric(core.Transition.opacity.animation(enter), core.Transition.opacity.animation(leave))
+  assert.equal(t.descriptor.insertionAnimation, enter)
+  assert.equal(t.descriptor.removalAnimation, leave)
+})

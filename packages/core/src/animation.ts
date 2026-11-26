@@ -29,6 +29,8 @@ export interface AnimationDescriptor {
   readonly response?: number
   readonly dampingFraction?: number
   readonly blendDuration?: number
+  /** Control points of a custom cubic Bézier timing curve (timingCurve). */
+  readonly curve?: readonly [number, number, number, number]
 }
 
 function finiteNonNegative(value: number, fallback: number): number {
@@ -76,6 +78,18 @@ export class Animation {
 
   static easeInOut(duration = 0.35): Animation {
     return new Animation({ kind: "easeInOut", duration: finiteNonNegative(duration, 0.35), delay: 0, speed: 1 })
+  }
+
+  /** A cubic Bézier timing curve through (c0x, c0y) and (c1x, c1y), as in SwiftUI. */
+  static timingCurve(c0x: number, c0y: number, c1x: number, c1y: number, duration = 0.35): Animation {
+    const point = (value: number, fallback: number) => Number.isFinite(value) ? value : fallback
+    return new Animation({
+      kind: "easeInOut",
+      duration: finiteNonNegative(duration, 0.35),
+      delay: 0,
+      speed: 1,
+      curve: Object.freeze([Math.min(1, Math.max(0, point(c0x, 0.42))), point(c0y, 0), Math.min(1, Math.max(0, point(c1x, 0.58))), point(c1y, 1)]) as unknown as readonly [number, number, number, number],
+    })
   }
 
   static spring(response = 0.55, dampingFraction = 0.825, blendDuration = 0): Animation {
@@ -278,7 +292,8 @@ export function animationCSSStyle(animation: Animation | null | undefined): Anim
   const spring = descriptor.kind === "spring" ? springCSSCurve(descriptor) : undefined
   const duration = (spring?.duration ?? finiteNonNegative(descriptor.duration, 0.35)) / speed
   const delay = finiteNonNegative(descriptor.delay, 0) / speed
-  const timing = descriptor.kind === "linear" ? "linear"
+  const timing = descriptor.curve ? `cubic-bezier(${descriptor.curve.join(", ")})`
+    : descriptor.kind === "linear" ? "linear"
     : descriptor.kind === "easeIn" ? "cubic-bezier(0.42, 0, 1, 1)"
       : descriptor.kind === "easeOut" ? "cubic-bezier(0, 0, 0.58, 1)"
         : spring ? spring.timing

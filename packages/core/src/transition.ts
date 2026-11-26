@@ -19,6 +19,9 @@ export interface TransitionDescriptor {
   readonly insertion: readonly TransitionEffect[]
   readonly removal: readonly TransitionEffect[]
   readonly animation?: Animation
+  /** Per-side animations kept by `asymmetric`; they win over `animation`. */
+  readonly insertionAnimation?: Animation
+  readonly removalAnimation?: Animation
 }
 
 function finitePositive(value: number, fallback: number): number {
@@ -55,6 +58,8 @@ export class Transition {
       insertion: normalizedEffects(descriptor.insertion),
       removal: normalizedEffects(descriptor.removal),
       ...(descriptor.animation ? { animation: descriptor.animation } : {}),
+      ...(descriptor.insertionAnimation ? { insertionAnimation: descriptor.insertionAnimation } : {}),
+      ...(descriptor.removalAnimation ? { removalAnimation: descriptor.removalAnimation } : {}),
     })
     Object.freeze(this)
   }
@@ -106,6 +111,8 @@ export class Transition {
       insertion: insertion.descriptor.insertion,
       removal: removal.descriptor.removal,
       animation: insertion.descriptor.animation ?? removal.descriptor.animation,
+      insertionAnimation: insertion.descriptor.insertionAnimation ?? insertion.descriptor.animation,
+      removalAnimation: removal.descriptor.removalAnimation ?? removal.descriptor.animation,
     })
   }
 

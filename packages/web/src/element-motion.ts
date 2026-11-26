@@ -104,6 +104,8 @@ function animationTiming(animation: Animation): AnimationTiming {
 }
 
 function easingFor(animation: Animation): string {
+  const curve = animation.descriptor.curve
+  if (curve) return `cubic-bezier(${curve.join(", ")})`
   switch (animation.descriptor.kind) {
     case "linear": return "linear"
     case "easeIn": return "cubic-bezier(0.42, 0, 1, 1)"
