@@ -72,11 +72,15 @@ test("input, visibility, starvation and exceptions abort safely; blocked storage
       const pending = prepareProgressiveBlur(b.owner)
       b.start()
       if (reason === "budget") b.flushIdle(0)
+      else if (reason === "unsupported") {
+        // Without idle callbacks the probe falls back to a 16ms timer and runs to completion.
+        b.timer(16); b.frame(0); b.frame(16); b.frame(32); b.timer(16); b.frame(50); b.frame(66); b.frame(82)
+      }
       else if (reason === "watchdog") b.timer(5000)
       else if (reason === "exception") {
         b.owner.document.body.append = () => { throw Error("DOM unavailable") }
         b.flushIdle()
-      } else if (reason !== "unsupported") {
+      } else {
         b.flushIdle()
         if (reason === "storage") {
           b.frame(0); b.frame(16); b.frame(32); b.flushIdle()
