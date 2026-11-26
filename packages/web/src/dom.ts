@@ -1061,6 +1061,12 @@ function activateDomPresentation(node: Node): void {
   })
 }
 
+// SwiftUI only animates an insertion relative to an earlier state of the
+// hierarchy, so the views that make up a container's first tree appear in
+// place. Skipping playback here also avoids a forced style read, a Web
+// Animation, two listeners and a timer per transitioned element on mount.
+let mountingInitialTree = false
+
 function activateDomTransition(node: Node, context: DomRenderContext): void {
   if (node.nodeType !== 1) return
   const runtime = runtimeFor(context)
@@ -1068,7 +1074,7 @@ function activateDomTransition(node: Node, context: DomRenderContext): void {
   const state = runtime.transitionStates.get(node)
   if (!state) return
   runtime.enteredTransitions.add(node)
-  if (runtime.animationsDisabled()) return
+  if (mountingInitialTree || runtime.animationsDisabled()) return
   if (state.transition.descriptor.insertion.length === 0) return
   playWebTransition(node as Element, state.transition, true, state.animation)
 }
@@ -1185,6 +1191,16 @@ function bindInsertedSubtree(node: Node, context: DomRenderContext): void {
   }
   activateDomPresentation(node)
   activateDomTransition(node, context)
+}
+
+function bindInitialTree(nodes: readonly Node[], context: DomRenderContext): void {
+  const previous = mountingInitialTree
+  mountingInitialTree = true
+  try {
+    for (const node of nodes) bindInsertedSubtree(node, context)
+  } finally {
+    mountingInitialTree = previous
+  }
 }
 
 function bindHydratedSubtree(candidate: Node, live: Node, context: DomRenderContext): void {
@@ -5319,10 +5335,10 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           for (const child of outputChildren) commitStagedSubtree(child, context)
           removeNodeBatch(container, [...container.childNodes], context)
           appendNodeBatch(container, outputChildren)
-          for (const child of outputChildren) bindInsertedSubtree(child, context)
+          bindInitialTree(outputChildren, context)
         } else if (directInitialMount) {
           appendNodeBatch(container, outputChildren)
-          for (const child of outputChildren) bindInsertedSubtree(child, context)
+          bindInitialTree(outputChildren, context)
         } else {
           precaptureLayout(container.childNodes, context)
           reconcileDomChildren(container, outputChildren, context)

@@ -177,3 +177,29 @@ test("an exit plays the removing transaction's animation, not the one captured a
   unmount()
   dom.window.close()
 })
+
+test("insertion transitions play for later insertions but not for the first mounted tree", { skip: jsdomModule == null }, async () => {
+  const dom = new jsdomModule.JSDOM("<body><div id=app></div></body>", { pretendToBeVisual: true })
+  const target = dom.window.document.querySelector("#app")
+  let played = 0
+  dom.window.Element.prototype.animate = function () {
+    played += 1
+    return { addEventListener() {}, removeEventListener() {}, cancel() {} }
+  }
+  const extra = State(false)
+  const Host = defineView("InitialTransitionHost", {
+    initializers: [initializer("InitialTransitionHost()", args => args.length === 0)],
+    body: () => viewFragment([
+      Text("first").transition(Transition.opacity),
+      ...(extra.value ? [Text("later").transition(Transition.opacity)] : []),
+    ]),
+  })
+  const unmount = mount(Host(), target)
+  assert.equal(played, 0)
+  extra.value = true
+  await Promise.resolve()
+  assert.equal(target.textContent, "firstlater")
+  assert.equal(played, 1)
+  unmount()
+  dom.window.close()
+})
