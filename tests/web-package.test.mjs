@@ -873,6 +873,29 @@ test("@mun-ui/web serializes, hydrates, and patches controlled textarea values a
   dom.window.close()
 })
 
+test("@mun-ui/web hydrates server markup surrounded by formatting whitespace", () => {
+  let bodyRuns = 0
+  const App = defineView("WhitespaceHydration", {
+    initializers: [initializer("WhitespaceHydration()", args => args.length === 0)],
+    body: () => {
+      bodyRuns += 1
+      return Element("div", { class: "row" }, Text("a"), Text("b"))
+    },
+  })
+  const html = renderToHTML(App())
+  bodyRuns = 0
+  const dom = new JSDOM(`<div id=app>\n    ${html}\n  </div>`)
+  const container = dom.window.document.querySelector("#app")
+  assert.ok(container)
+  const server = container.querySelector(".row")
+  const unmount = mount(App(), container, { hydrate: true })
+  assert.equal(container.querySelector(".row"), server)
+  assert.equal(container.childNodes.length, 1)
+  assert.equal(bodyRuns, 1)
+  unmount()
+  dom.window.close()
+})
+
 test("@mun-ui/web applies controlled select values after options exist in SSR, mount, and hydration", async () => {
   const selection = State("b")
   const Select = () => Element("select", { value: selection.value },

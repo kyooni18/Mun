@@ -900,6 +900,18 @@ function directChildNodes(parent: Node): Node[] {
   return nodes
 }
 
+// Server markup is usually embedded with formatting around it
+// (`<div id="app">\n  ${html}\n</div>`). Those edge text nodes are not part of
+// the rendered output, and leaving them makes the first hydration attempt
+// fail and replace the whole server tree. Only whitespace-only text at the
+// container's edges is dropped; a genuine mismatch still falls back to a
+// clean client render.
+function trimHydrationContainerWhitespace(container: Node): void {
+  const isBlank = (node: Node | null): node is Text => node !== null && node.nodeType === 3 && !/\S/.test(node.nodeValue ?? "")
+  while (isBlank(container.firstChild)) container.removeChild(container.firstChild)
+  while (isBlank(container.lastChild)) container.removeChild(container.lastChild)
+}
+
 function descendHydrationPostorder(node: Node, reuse: DomHydrationReuseState): Node {
   let current = node
   while (true) {
@@ -5191,7 +5203,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       const dependencies = new Set<StateRef<unknown>>()
       context.hydrating = Boolean(options.hydrate && !hasMounted)
       const attemptedHydration = context.hydrating
-      const existingChildren = attemptedHydration ? directChildNodes(container) : directChildNodes(container)
+      if (attemptedHydration) trimHydrationContainerWhitespace(container)
+      const existingChildren = directChildNodes(container)
       if (attemptedHydration) {
         context.hydrationLiveNodes = new WeakSet<Node>()
         const hydrationReuse: DomHydrationReuseState = {
