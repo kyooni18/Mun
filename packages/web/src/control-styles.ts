@@ -140,10 +140,18 @@ export const controlStylesCSS = [
 ].join('\n')
 
 const installed = new WeakSet<Document>()
+// Runs for every element until a control style first appears, so keep the
+// marker names precomputed instead of rebuilding them per call.
+const styleAttributes = Object.keys(supportedStyles).map(attribute)
+function hasStyleAttribute(element: Element): boolean {
+  if (!element.hasAttributes()) return false
+  for (const name of styleAttributes) if (element.hasAttribute(name)) return true
+  return false
+}
 /** A single scoped sheet; no observers, layout reads, or extra input/reconciliation layer. */
 export function syncControlStyles(element: Element): void {
   const document = element.ownerDocument
-  if (installed.has(document) || !Object.keys(supportedStyles).some(name => element.hasAttribute(attribute(name)))) return
+  if (installed.has(document) || !hasStyleAttribute(element)) return
   if (!document.querySelector('style[data-mun-control-styles]')) {
     const style = document.createElement('style')
     style.setAttribute('data-mun-control-styles', '')
