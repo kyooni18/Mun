@@ -315,3 +315,29 @@ test("Mun hands a repeatForever timing loop on a compositor property to the plat
   assert.equal(animation.cancelled, true)
   cancelDomAnimations(element)
 })
+
+test("Mun parks a repeatForever engine loop while its element is not rendered", async () => {
+  // Offscreen, display:none and detached loops kept writing styles every frame.
+  let notify
+  const observed = new Set()
+  class FakeObserver {
+    constructor(callback) { notify = callback }
+    observe(target) { observed.add(target) }
+    unobserve(target) { observed.delete(target) }
+  }
+  const element = fakeElement({ width: "10px" })
+  element.ownerDocument = { defaultView: { IntersectionObserver: FakeObserver } }
+  assert.equal(animateDomStyle(element, "width", "10px", "20px", Animation.spring(0.2, 0.6).repeatForever(true)), true)
+  assert.ok(await waitUntil(() => element.value("width") !== "10px"))
+
+  notify([{ target: element, isIntersecting: false }])
+  await sleep(5)
+  assert.equal(element.value("width"), "10px")
+  await sleep(40)
+  assert.equal(element.value("width"), "10px")
+
+  notify([{ target: element, isIntersecting: true }])
+  assert.ok(await waitUntil(() => element.value("width") !== "10px"))
+  cancelDomAnimations(element)
+  assert.equal(observed.size, 0)
+})

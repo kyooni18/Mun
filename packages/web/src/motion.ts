@@ -155,6 +155,98 @@ function framesSuspended(element: Element): boolean {
   return element.ownerDocument?.visibilityState === "hidden" && typeof globalThis.requestAnimationFrame === "function"
 }
 
+/**
+ * A repeatForever loop on the Mun engine costs a frame callback, a style write and a style
+ * recalc for as long as it runs. While its element is not rendered (scrolled well out of
+ * view, inside `display: none`, or detached without being unmounted) nobody can see it, so
+ * the loop is parked at its origin and started again when the element is rendered. One
+ * IntersectionObserver per window watches every looping element; without one, loops run.
+ */
+type RenderedListener = (rendered: boolean) => void
+const renderedListeners = new WeakMap<Element, Set<RenderedListener>>()
+const renderedState = new WeakMap<Element, boolean>()
+const renderObservers = new WeakMap<object, IntersectionObserver>()
+
+function observeRendered(element: Element, listener: RenderedListener): (() => void) | undefined {
+  const view = element.ownerDocument?.defaultView as (Window & typeof globalThis) | null | undefined
+  const Observer = view?.IntersectionObserver
+  if (!view || typeof Observer !== "function") return undefined
+  let observer = renderObservers.get(view)
+  if (!observer) {
+    try {
+      observer = new Observer(entries => {
+        for (const entry of entries) {
+          renderedState.set(entry.target, entry.isIntersecting)
+          const listeners = renderedListeners.get(entry.target)
+          if (listeners) for (const notify of [...listeners]) notify(entry.isIntersecting)
+        }
+      }, { rootMargin: "50%" })
+    } catch {
+      return undefined
+    }
+    renderObservers.set(view, observer)
+  }
+  let listeners = renderedListeners.get(element)
+  if (!listeners) {
+    listeners = new Set()
+    renderedListeners.set(element, listeners)
+    observer.observe(element)
+  }
+  listeners.add(listener)
+  const watching = listeners
+  const watcher = observer
+  return () => {
+    watching.delete(listener)
+    if (watching.size > 0 || renderedListeners.get(element) !== watching) return
+    renderedListeners.delete(element)
+    renderedState.delete(element)
+    watcher.unobserve(element)
+  }
+}
+
+class LoopVisibility {
+  #loop: { readonly to: StyleValue; readonly plan: CompiledMotionPlan } | undefined
+  #stop: (() => void) | undefined
+  #parked = false
+
+  constructor(
+    private readonly element: Element,
+    private readonly park: () => void,
+    private readonly resume: (to: StyleValue, plan: CompiledMotionPlan) => void,
+  ) {}
+
+  /** Records the motion; true when it is a loop whose element is not rendered, so it should wait. */
+  track(to: StyleValue, plan: CompiledMotionPlan): boolean {
+    if (plan.repeatCount !== Number.POSITIVE_INFINITY) {
+      this.release()
+      return false
+    }
+    this.#loop = { to, plan }
+    this.#stop ??= observeRendered(this.element, rendered => this.#changed(rendered))
+    this.#parked = this.#stop !== undefined && renderedState.get(this.element) === false
+    return this.#parked
+  }
+
+  #changed(rendered: boolean): void {
+    const loop = this.#loop
+    if (!loop) return
+    if (!rendered && !this.#parked) {
+      this.#parked = true
+      this.park()
+    } else if (rendered && this.#parked) {
+      this.#parked = false
+      this.resume(loop.to, loop.plan)
+    }
+  }
+
+  release(): void {
+    this.#loop = undefined
+    this.#parked = false
+    this.#stop?.()
+    this.#stop = undefined
+  }
+}
+
 function channelsFor(element: Element): Map<string, MotionChannel> {
   let channels = activeChannels.get(element)
   if (!channels) {
@@ -356,6 +448,8 @@ class ScalarMotionChannel implements MotionChannel {
   #active = false
   #unit: string
   #currentStyle: string
+  #loopOrigin: number | undefined
+  readonly #visibility: LoopVisibility
 
   constructor(
     private readonly element: Element,
@@ -363,6 +457,7 @@ class ScalarMotionChannel implements MotionChannel {
     start: number,
     unit: string,
   ) {
+    this.#visibility = new LoopVisibility(element, () => this.#park(), (to, plan) => { this.retarget(to, plan) })
     this.#unit = unit
     this.#currentStyle = `${start}${unit}`
     this.#value = motionValue(start)
@@ -384,10 +479,17 @@ class ScalarMotionChannel implements MotionChannel {
     this.#active = true
     if (this.#timer !== undefined) clearTimeout(this.#timer)
     this.#timer = undefined
+    this.#loopOrigin = undefined
+    if (this.#visibility.track(to, plan)) {
+      this.#control?.cancel()
+      this.#control = undefined
+      return true
+    }
 
     const run = async () => {
       if (generation !== this.#generation) return
       const origin = this.#value.get()
+      this.#loopOrigin = origin
       let cycle = 0
       let stopped = false
       let completed = false
@@ -428,9 +530,20 @@ class ScalarMotionChannel implements MotionChannel {
     return true
   }
 
+  /** Stops a loop whose element is no longer rendered and leaves it at the loop's origin. */
+  #park(): void {
+    this.#generation += 1
+    if (this.#timer !== undefined) clearTimeout(this.#timer)
+    this.#timer = undefined
+    this.#control?.cancel()
+    this.#control = undefined
+    if (this.#loopOrigin !== undefined) this.#value.set(this.#loopOrigin, 0)
+  }
+
   dispose(): void {
     this.#generation += 1
     this.#active = false
+    this.#visibility.release()
     if (this.#timer !== undefined) clearTimeout(this.#timer)
     this.#timer = undefined
     this.#control?.cancel()
@@ -513,6 +626,8 @@ class InterpolatedMotionChannel implements MotionChannel {
   #origin: StyleValue
   #target: StyleValue
   #options: InterpolatorOptions
+  #loopOrigin: string | undefined
+  readonly #visibility: LoopVisibility
 
   constructor(
     private readonly element: Element,
@@ -521,6 +636,7 @@ class InterpolatedMotionChannel implements MotionChannel {
     to: StyleValue,
     options: InterpolatorOptions,
   ) {
+    this.#visibility = new LoopVisibility(element, () => this.#park(), (to, plan) => { this.retarget(to, plan) })
     this.#origin = from
     this.#target = to
     this.#options = options
@@ -545,11 +661,18 @@ class InterpolatedMotionChannel implements MotionChannel {
     this.#active = true
     if (this.#timer !== undefined) clearTimeout(this.#timer)
     this.#timer = undefined
+    this.#loopOrigin = undefined
+    if (this.#visibility.track(to, plan)) {
+      this.#control?.cancel()
+      this.#control = undefined
+      return true
+    }
 
     const run = async () => {
       if (generation !== this.#generation) return
       this.#control?.cancel()
       this.#origin = this.#currentStyle
+      this.#loopOrigin = this.#currentStyle
       this.#target = to
       this.#options = options
       try {
@@ -589,9 +712,23 @@ class InterpolatedMotionChannel implements MotionChannel {
     return true
   }
 
+  /** Stops a loop whose element is no longer rendered and leaves it at the loop's origin. */
+  #park(): void {
+    this.#generation += 1
+    if (this.#timer !== undefined) clearTimeout(this.#timer)
+    this.#timer = undefined
+    this.#control?.cancel()
+    this.#control = undefined
+    const origin = this.#loopOrigin
+    if (origin === undefined) return
+    this.#currentStyle = origin
+    queueStyleWrite(this.element, this.property, origin)
+  }
+
   dispose(): void {
     this.#generation += 1
     this.#active = false
+    this.#visibility.release()
     if (this.#timer !== undefined) clearTimeout(this.#timer)
     this.#timer = undefined
     this.#control?.cancel()
