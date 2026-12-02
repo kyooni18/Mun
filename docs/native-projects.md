@@ -280,7 +280,10 @@ Operating-system access from Mün source goes through the host-services contract
 `.join(base, name)` and `Workspace.open(target)` / `.reveal(path)`, callable only
 inside action closures (positional arguments; a value-returning call may be
 assigned to `@State`). The native host backs them with the real file system
-(`~` and relative paths resolve against the home directory); `@mun-ui/web` backs
+(`~` and relative paths resolve against the home directory). Native file
+access is limited to the home directory, excluding hidden entries, `Library` and
+`AppData`; `Workspace.open` accepts `http`, `https` and `mailto` links, plain
+folders and common document or media files; `@mun-ui/web` backs
 the same names with a per-origin sandboxed store so one source runs on both
 targets. `examples/FileBrowser.mun` is the reference program. Bundled fonts are
 still rejected explicitly until the renderer supports them.

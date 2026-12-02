@@ -1,10 +1,19 @@
 //! Desktop implementation of the Mün `HostServices` contract: a small,
 //! path-based file-system service and a workspace service that hands paths
 //! and URLs to the operating system. The runtime only sees JSON values.
+//!
+//! Paths and targets often come from data the app did not author, so file
+//! access is confined to the home directory (minus hidden and system settings
+//! folders) and only inert targets are handed to the system opener. This limits
+//! damage; it is not a per-app permission system.
 
 use mun_runtime::HostServices;
 use serde_json::{Value, json};
-use std::{fs, path::PathBuf, process::Command};
+use std::{
+    fs,
+    path::{Component, Path, PathBuf},
+    process::Command,
+};
 
 #[derive(Default)]
 pub struct DesktopHostServices;
@@ -47,6 +56,75 @@ fn resolve(path: &str) -> Result<PathBuf, String> {
     } else {
         Ok(home()?.join(path))
     }
+}
+
+/// Reject paths outside `home`, or inside a hidden, `Library` or `AppData`
+/// entry, both as written and after symlinks are followed.
+fn confine(home: &Path, path: &Path) -> Result<(), String> {
+    let denied = || format!("access to {} is not allowed", path.display());
+    let allowed = |root: &Path, candidate: &Path| {
+        candidate.strip_prefix(root).is_ok_and(|rest| {
+            rest.components().all(|component| match component {
+                Component::Normal(name) => {
+                    let name = name.to_string_lossy();
+                    !name.starts_with('.')
+                        && !name.eq_ignore_ascii_case("library")
+                        && !name.eq_ignore_ascii_case("appdata")
+                }
+                _ => false,
+            })
+        })
+    };
+    if !allowed(home, path) {
+        return Err(denied());
+    }
+    // A dangling symlink counts as existing, so canonicalize fails closed.
+    let existing = path
+        .ancestors()
+        .find(|ancestor| ancestor.symlink_metadata().is_ok())
+        .ok_or_else(denied)?;
+    let real_home = home.canonicalize().map_err(|_| denied())?;
+    let real = existing.canonicalize().map_err(|_| denied())?;
+    if allowed(&real_home, &real) {
+        Ok(())
+    } else {
+        Err(denied())
+    }
+}
+
+fn confined(path: &str) -> Result<PathBuf, String> {
+    let path = resolve(path)?;
+    confine(&home()?, &path)?;
+    Ok(path)
+}
+
+/// Whether the system opener may be given this local path: a plain folder (not
+/// an application bundle) or a document or media file that does not execute.
+fn is_inert(path: &Path) -> bool {
+    const EXTENSIONS: &[&str] = &[
+        "txt", "md", "csv", "json", "log", "pdf", "png", "jpg", "jpeg", "gif", "webp", "heic",
+        "bmp", "tiff", "mp3", "m4a", "wav", "flac", "mp4", "mov", "webm",
+    ];
+    // Judge the file a symlink points at, not the link's own name.
+    let Ok(real) = path.canonicalize() else {
+        return false;
+    };
+    match real.extension() {
+        None => real.is_dir(),
+        Some(extension) => {
+            real.is_file()
+                && EXTENSIONS
+                    .iter()
+                    .any(|known| extension.eq_ignore_ascii_case(known))
+        }
+    }
+}
+
+fn is_link(target: &str) -> bool {
+    let lower = target.to_ascii_lowercase();
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
 }
 
 fn path_string(path: &std::path::Path) -> String {
@@ -133,18 +211,18 @@ impl HostServices for DesktopHostServices {
     ) -> Result<Value, String> {
         match (service, operation) {
             ("files", "homeDirectory") => home().map(|path| Value::String(path_string(&path))),
-            ("files", "list") => list(&resolve(&text(arguments, 0, "a directory path")?)?),
+            ("files", "list") => list(&confined(&text(arguments, 0, "a directory path")?)?),
             ("files", "exists") => Ok(Value::Bool(
-                resolve(&text(arguments, 0, "a path")?)?.exists(),
+                confined(&text(arguments, 0, "a path")?)?.exists(),
             )),
             ("files", "readText") => {
-                let path = resolve(&text(arguments, 0, "a file path")?)?;
+                let path = confined(&text(arguments, 0, "a file path")?)?;
                 fs::read_to_string(&path)
                     .map(Value::String)
                     .map_err(|error| io("cannot read", &path, error))
             }
             ("files", "writeText") => {
-                let path = resolve(&text(arguments, 0, "a file path")?)?;
+                let path = confined(&text(arguments, 0, "a file path")?)?;
                 let contents = text(arguments, 1, "text to write")?;
                 if let Some(parent) = path.parent() {
                     fs::create_dir_all(parent)
@@ -155,13 +233,13 @@ impl HostServices for DesktopHostServices {
                     .map_err(|error| io("cannot write", &path, error))
             }
             ("files", "createDirectory") => {
-                let path = resolve(&text(arguments, 0, "a directory path")?)?;
+                let path = confined(&text(arguments, 0, "a directory path")?)?;
                 fs::create_dir_all(&path)
                     .map(|_| Value::Null)
                     .map_err(|error| io("cannot create", &path, error))
             }
             ("files", "remove") => {
-                let path = resolve(&text(arguments, 0, "a path")?)?;
+                let path = confined(&text(arguments, 0, "a path")?)?;
                 let result = if path.is_dir() {
                     fs::remove_dir(&path)
                 } else {
@@ -184,19 +262,54 @@ impl HostServices for DesktopHostServices {
                 )?))))
             }
             ("workspace", "reveal") => {
-                let path = resolve(&text(arguments, 0, "a path")?)?;
+                let path = confined(&text(arguments, 0, "a path")?)?;
                 open_with_system(&path_string(&path), true)
             }
             ("workspace", "open") => {
                 let target = text(arguments, 0, "a path or URL")?;
-                let target = if target.contains("://") {
+                let target = if is_link(&target) {
                     target
                 } else {
-                    path_string(&resolve(&target)?)
+                    let path = confined(&target)?;
+                    if !is_inert(&path) {
+                        return Err(format!("opening {} is not allowed", path.display()));
+                    }
+                    path_string(&path)
                 };
                 open_with_system(&target, false)
             }
             _ => Err(format!("unknown host service {service}.{operation}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_access_stays_in_the_visible_part_of_home() {
+        let home = std::env::temp_dir().join(format!("mun-confine-{}", std::process::id()));
+        fs::create_dir_all(home.join("notes")).unwrap();
+        assert!(confine(&home, &home.join("notes/new.txt")).is_ok());
+        for denied in ["../outside", ".ssh/key", "Library/LaunchAgents/a.plist"] {
+            assert!(confine(&home, &home.join(denied)).is_err(), "{denied}");
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/", home.join("notes/escape")).unwrap();
+            assert!(confine(&home, &home.join("notes/escape/etc")).is_err());
+        }
+        fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn only_inert_targets_reach_the_system_opener() {
+        assert!(is_link("HTTPS://example.com"));
+        assert!(!is_link("file:///bin/sh") && !is_link("smb://host/share"));
+        let script = std::env::temp_dir().join(format!("mun-open-{}.command", std::process::id()));
+        fs::write(&script, "").unwrap();
+        assert!(!is_inert(&script));
+        fs::remove_file(&script).unwrap();
     }
 }
