@@ -1,6 +1,6 @@
 {
   "name": "@mun-ui/legacy-react",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Legacy React and compiler compatibility layer for Mün.",
   "type": "module",
   "files": [

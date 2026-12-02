@@ -1,6 +1,6 @@
 {
   "name": "@mun-ui/desktop",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Optional Tauri 2 system WebView host and scoped native services for Mün.",
   "type": "module",
   "sideEffects": false,
