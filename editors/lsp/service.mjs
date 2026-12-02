@@ -170,6 +170,14 @@ export class LanguageService {
     }
     return result
   }
+  // Same-document occurrences of the symbol; the declaration is marked as a write.
+  documentHighlight(uri, position) {
+    const snapshot = this.snapshot(uri)
+    const symbol = snapshot && this.resolve(snapshot, tokenAt(snapshot, offsetAt(snapshot.source, position)))
+    if (!symbol) return []
+    return snapshot.tokens.filter(token => token.text === symbol.name && this.resolve(snapshot, token)?.id === symbol.id)
+      .map(token => ({ range: rangeAt(snapshot.source, token.start, token.end), kind: token.start === symbol.token.start && symbol.id.startsWith(`${uri}#`) ? 3 : 2 }))
+  }
   definition(uri, position) {
     const snapshot = this.snapshot(uri)
     const symbol = snapshot && this.resolve(snapshot, tokenAt(snapshot, offsetAt(snapshot.source, position)))
@@ -201,10 +209,15 @@ export class LanguageService {
     const shared = this.sharesCompilation(snapshot.project)
     const native = shared || /@main\b/.test(snapshot.source)
     const source = shared ? [snapshot, ...this.peers(snapshot.project).filter(s => s !== snapshot)].map(document => document.source).join('\n') : snapshot.source
+    const lines = positionAt(snapshot.source, snapshot.source.length).line + 1
     snapshot.diagnostics = diagnoseMunSource(source, uri, { target: native ? 'native' : 'web', loweringCache: this.loweringCache }).flatMap(d => {
+      // Peer documents follow this one in a shared unit, so later lines belong to them.
+      if ((d.line ?? 1) > lines) return []
       const start = d.index ?? offsetAt(snapshot.source, { line: (d.line ?? 1) - 1, character: (d.column ?? 1) - 1 })
-      if ((d.line ?? 1) > snapshot.source.split('\n').length) return []
-      return [{ range: rangeAt(snapshot.source, start, Math.min(snapshot.source.length, start + 1)), severity: d.severity === 'warning' ? 2 : 1, code: d.code, source: 'mun', message: d.message }]
+      // Underline the whole word the compiler points at, not a single character.
+      const word = snapshot.tokens.find(t => t.start === start && /^[A-Za-z_]/u.test(t.text))
+      const end = word ? word.end : Math.min(snapshot.source.length, start + 1)
+      return [{ range: rangeAt(snapshot.source, start, end), severity: d.severity === 'warning' ? 2 : 1, code: d.code, source: 'mun', message: d.message }]
     })
     return snapshot.diagnostics
   }

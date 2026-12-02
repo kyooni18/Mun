@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { LspClient } from '../editors/vscode/client.mjs'
 import { offsetAt, positionAt } from '../editors/lsp/source.mjs'
+import { LanguageService } from '../editors/lsp/service.mjs'
 
 function project(files) {
   const root = realpathSync(mkdtempSync(resolve(tmpdir(), 'mun-lsp-server-')))
@@ -82,4 +83,13 @@ test('a throwing handler is reported without ending the session', async () => {
     client.notify('textDocument/didOpen', { textDocument: { uri, text: source, version: 1 } })
     assert.deepEqual((await diagnosticsFor(p => p.uri === uri)).diagnostics, [])
   } finally { await client.dispose() }
+})
+
+test('document highlight marks the declaration as a write and scoped uses as reads', () => {
+  const service = new LanguageService(), uri = 'file:///Counter.mun'
+  const source = 'struct Counter: View {\n  @State var count: Int = 0\n  var body: some View {\n    Button("+") { count += 1 }\n    Text("\\(count)")\n  }\n}\nstruct Other: View { var count: Int = 0 }'
+  service.update(uri, source)
+  const highlights = service.documentHighlight(uri, positionAt(source, source.indexOf('count +=')))
+  assert.deepEqual(highlights.map(h => h.kind), [3, 2, 2])
+  assert.equal(highlights[0].range.start.line, 1)
 })

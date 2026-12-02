@@ -10,7 +10,10 @@ for (const [legacy, canonical, value] of [['string', 'String', '"😀"'], ['bool
     const source = `// 한글 日本 中文 😀 é\n@main\nstruct App: View {\n  var title: ${legacy} = ${value}\n  var body: some View { Text("${legacy}") }\n}`
     service.update(uri, source)
     const diagnostics = service.diagnostics(uri)
-    assert.ok(diagnostics.some(d => d.code === 'MUN_NATIVE' && d.range.start.line === 3))
+    const native = diagnostics.find(d => d.code === 'MUN_NATIVE' && d.range.start.line === 3)
+    assert.ok(native)
+    // The underline spans the whole field name.
+    assert.equal(native.range.end.character - native.range.start.character, 'title'.length)
     const start = source.indexOf(legacy, source.indexOf('var title'))
     const selected = rangeAt(source, start, start + legacy.length)
     const actions = service.codeActions(uri, selected)

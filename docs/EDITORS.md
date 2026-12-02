@@ -22,9 +22,12 @@ The server can also be run directly by any LSP client:
 mun lsp --stdio
 ```
 
-The generic server command is `mun lsp --stdio`, with `.mun`, `.mun.ts`, and `.vue`
-documents supported. `textDocument/publishDiagnostics`, completion, hover,
-formatting, and incremental document updates are implemented.
+The generic server command is `mun lsp --stdio`. It serves `.mun` documents;
+other files (including `.vue` and `.mun.ts`) are ignored. Implemented requests:
+diagnostics, completion, hover, signature help, definition, references,
+document highlight, rename, formatting, quick fixes, document and workspace
+symbols, semantic tokens, folding and selection ranges, with incremental
+document updates.
 
 The server indexes the `.mun` files of the nearest project root: a directory
 with `mun.toml` (native) or `package.json` (web and desktop). Definition,
