@@ -1,6 +1,6 @@
 {
   "name": "@mun-ui/astro",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "First-class Astro renderer and embedded @mun integration for Mün.",
   "type": "module",
   "files": [

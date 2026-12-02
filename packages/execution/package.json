@@ -1,6 +1,6 @@
 {
   "name": "@mun-ui/execution",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Shared resident-buffer, execution telemetry, and frame-budget substrate for Mün runtimes.",
   "type": "module",
   "files": [
