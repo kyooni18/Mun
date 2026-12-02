@@ -70,3 +70,16 @@ test('editing one native file republishes diagnostics of the other open files', 
     assert.match(updated.diagnostics[0].message, /Card\(heading: String\)/u)
   } finally { await client.dispose(); rmSync(files.root, { recursive: true, force: true }) }
 })
+
+test('a throwing handler is reported without ending the session', async () => {
+  const { client, diagnosticsFor } = server()
+  try {
+    await client.request('initialize', { capabilities: {} })
+    // Missing textDocument makes both handlers throw.
+    client.notify('textDocument/didOpen', {})
+    await assert.rejects(client.request('textDocument/didOpen', {}), /textDocument|undefined/u)
+    const uri = 'file:///Alive.mun', source = 'struct Alive: View { var body: some View { Text("ok") } }'
+    client.notify('textDocument/didOpen', { textDocument: { uri, text: source, version: 1 } })
+    assert.deepEqual((await diagnosticsFor(p => p.uri === uri)).diagnostics, [])
+  } finally { await client.dispose() }
+})

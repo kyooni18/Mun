@@ -1,7 +1,11 @@
 // Bounded JSON-RPC/LSP framing. Shared by the server and lightweight editor client.
 const MAX_MESSAGE = 8 * 1024 * 1024
+// Only broken framing is fatal. A handler that throws on one message is
+// reported through onHandlerError and the stream keeps going.
 export class MessageReader {
-  constructor(onMessage, onError) { this.buffer = Buffer.alloc(0); this.onMessage = onMessage; this.onError = onError; this.failed = false }
+  constructor(onMessage, onError, onHandlerError = error => console.error(`LSP handler error: ${error?.stack ?? error}`)) {
+    this.buffer = Buffer.alloc(0); this.onMessage = onMessage; this.onError = onError; this.onHandlerError = onHandlerError; this.failed = false
+  }
   feed(chunk) {
     if (this.failed) return
     this.buffer = Buffer.concat([this.buffer, chunk])
@@ -18,7 +22,8 @@ export class MessageReader {
         if (this.buffer.length < start + length) return
         const body = this.buffer.subarray(start, start + length).toString('utf8')
         this.buffer = this.buffer.subarray(start + length)
-        this.onMessage(JSON.parse(body))
+        const message = JSON.parse(body)
+        try { this.onMessage(message) } catch (error) { try { this.onHandlerError(error, message) } catch { /* Reporting must not end the stream. */ } }
       }
     } catch (error) { this.failed = true; this.buffer = Buffer.alloc(0); this.onError(error) }
   }

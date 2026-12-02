@@ -14,7 +14,7 @@ export class LspClient {
         const pending = this.pending.get(message.id)
         if (pending) { clearTimeout(pending.timer); this.pending.delete(message.id); message.error ? pending.reject(new Error(message.error.message)) : pending.resolve(message.result) }
       } else onNotification(message.method, message.params)
-    }, error => { fail(error); this.child.kill() })
+    }, error => { fail(error); this.child.kill() }, error => onNotification('mun/log', { message: `Mün LSP client handler error: ${error?.message ?? error}\n` }))
     this.child.stdout.on('data', chunk => reader.feed(chunk))
     this.child.stderr.on('data', chunk => onNotification('mun/log', { message: chunk.toString() }))
     this.child.once('error', fail)

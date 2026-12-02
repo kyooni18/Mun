@@ -173,5 +173,13 @@ function handle(message) {
     try { response(id, requests[method]()) } catch (e) { error(id, -32602, e.message) }
   }
 }
-const reader = new MessageReader(handle, e => { console.error(`LSP protocol error: ${e.message}`); process.exitCode = 1; process.stdin.destroy() })
+// A failing handler logs to stderr and, for a request, answers InternalError so
+// the client is not left waiting; the session keeps serving later messages.
+function dispatch(error, message) {
+  console.error(`Mün LSP failed handling ${message?.method ?? 'message'}: ${error?.stack ?? error}`)
+  if (message?.id !== undefined && message.method !== undefined) {
+    try { send({ jsonrpc: '2.0', id: message.id, error: { code: -32603, message: String(error?.message ?? error) } }) } catch { /* stdout is gone */ }
+  }
+}
+const reader = new MessageReader(handle, e => { console.error(`LSP protocol error: ${e.message}`); process.exitCode = 1; process.stdin.destroy() }, dispatch)
 process.stdin.on('data', chunk => reader.feed(chunk))
