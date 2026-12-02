@@ -76,7 +76,9 @@ export function doctor(project, options = {}) {
   const [major, minor] = process.versions.node.split('.').map(Number)
   check('Node', (major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major >= 23, 'Install Node 22.12+ or a current LTS.', process.version)
   const pm = options.packageManager ?? project.manifest.packageManager?.split('@')[0] ?? (existsSync(resolve(project.root, 'pnpm-lock.yaml')) || existsSync(resolve(project.root, 'pnpm-workspace.yaml')) ? 'pnpm' : existsSync(resolve(project.root, 'yarn.lock')) ? 'yarn' : existsSync(resolve(project.root, 'bun.lock')) ? 'bun' : 'npm')
-  command('Package manager', pm, ['--version'], `Install ${pm}.`)
+  // The name can come from the project's package.json, so never execute an unknown one.
+  if (['pnpm', 'npm', 'yarn', 'bun'].includes(pm)) command('Package manager', pm, ['--version'], `Install ${pm}.`)
+  else check('Package manager', false, 'Set packageManager to pnpm, npm, yarn, or bun.', JSON.stringify(pm))
   for (const dependency of ['vite', '@mun-ui/compiler', '@mun-ui/web', ...(project.target === 'desktop' ? ['@mun-ui/desktop', '@tauri-apps/cli'] : [])]) {
     try {
       const found = resolver(project).resolve.paths(dependency).map(base => resolve(base, dependency, 'package.json')).find(existsSync)

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 export async function discoverMunCommand({ cwd, command, expectedVersion, env = process.env }) {
@@ -23,40 +23,24 @@ export async function discoverToolchain(options) {
   return { ...selected, args: [...selected.args, 'lsp', '--stdio'] }
 }
 
-// Search order: the folder and its ancestors (node_modules copy, or the Mün repository itself),
-// then project folders nested under the opened folder (e.g. a Yeet checkout with web/node_modules).
+// Search only the folder and its ancestors (node_modules copy, or the Mün repository itself).
+// Child folders are never scanned: whatever is found here gets executed, and a
+// package name alone does not show that a nested directory is a real install.
 function findWorkspaceMun(start) {
   let directory = start
   while (true) {
     const root = munRootIn(directory)
     if (root) return root
     const parent = dirname(directory)
-    if (parent === directory) break
+    if (parent === directory) return undefined
     directory = parent
   }
-  return findNestedMun(start, 2)
 }
 
 function munRootIn(directory) {
   const installed = resolve(directory, 'node_modules/@mun-ui/ui')
   if (existsSync(resolve(installed, 'package.json'))) return installed
   if (isMunPackage(directory)) return directory
-  return undefined
-}
-
-function findNestedMun(directory, depth) {
-  if (depth === 0) return undefined
-  const children = readdirSync(directory, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.'))
-    .map(entry => resolve(directory, entry.name))
-  for (const child of children) {
-    const root = munRootIn(child)
-    if (root) return root
-  }
-  for (const child of children) {
-    const root = findNestedMun(child, depth - 1)
-    if (root) return root
-  }
   return undefined
 }
 

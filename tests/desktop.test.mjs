@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
-import { detectProjectTarget } from '../bin/desktop.mjs'
+import { detectProjectTarget, doctor } from '../bin/desktop.mjs'
 import { DesktopError, isDesktop, openFolder, readText, writeText } from '../packages/desktop/dist/index.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -40,6 +40,17 @@ test('desktop scaffolds use the web pipeline, scoped host and local package link
     writeFileSync(resolve(web, 'package.json'), JSON.stringify({ mun: { target: 'typo' } }))
     assert.throws(() => detectProjectTarget(web), /Unknown/)
   } finally { rmSync(temp, { recursive: true, force: true }) }
+})
+
+test('doctor refuses to execute an unknown packageManager from the project', t => {
+  const temp = mkdtempSync(resolve(tmpdir(), 'mun-doctor-test-'))
+  t.after(() => rmSync(temp, { recursive: true, force: true }))
+  const marker = resolve(temp, 'executed')
+  const evil = resolve(temp, 'evil')
+  writeFileSync(evil, `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 })
+  t.mock.method(console, 'log', () => {})
+  assert.equal(doctor({ root: temp, target: 'web', manifest: { packageManager: evil } }), 1)
+  assert.equal(existsSync(marker), false)
 })
 
 test('desktop requests preserve cancellation, structured errors and opaque location arguments', async () => {

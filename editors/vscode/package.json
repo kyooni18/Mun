@@ -34,6 +34,12 @@
     "onView:mun.runtimeView"
   ],
   "main": "./extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Mün runs the workspace's own toolchain, so it needs a trusted workspace."
+    }
+  },
   "contributes": {
     "languages": [
       {
@@ -84,6 +90,7 @@
         "mun.server.command": {
           "type": "string",
           "default": "",
+          "scope": "machine",
           "description": "Explicit mun executable. Otherwise use workspace-local @mun-ui/ui before global mun; versions must match the extension."
         }
       }
