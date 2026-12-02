@@ -26,6 +26,12 @@ The generic server command is `mun lsp --stdio`, with `.mun`, `.mun.ts`, and `.v
 documents supported. `textDocument/publishDiagnostics`, completion, hover,
 formatting, and incremental document updates are implemented.
 
+The server indexes the `.mun` files of the nearest project root: a directory
+with `mun.toml` (native) or `package.json` (web and desktop). Definition,
+references, rename and workspace symbols therefore cover closed files. While
+typing, diagnostics are republished after a short idle delay; in a `mun.toml`
+project an edit also refreshes the other open files of that compilation unit.
+
 ## VS Code
 
 Build a local installable VSIX without a global `vsce` dependency:

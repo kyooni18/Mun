@@ -98,7 +98,7 @@
     "demo:progressive-blur": "node examples/progressive-blur/server.mjs",
     "demo:language-web": "node examples/language-web/server.mjs",
     "demo:language-web:build": "vite build --config examples/language-web/vite.config.ts",
-    "test:dx": "node --test tests/hot-reload.test.mjs tests/incremental-lowering.test.mjs tests/native-dx.test.mjs tests/formatter.test.mjs tests/lsp-quickfix.test.mjs",
+    "test:dx": "node --test tests/hot-reload.test.mjs tests/incremental-lowering.test.mjs tests/native-dx.test.mjs tests/formatter.test.mjs tests/lsp-quickfix.test.mjs tests/lsp-server.test.mjs",
     "test:packages": "node scripts/test-packages.mjs",
     "benchmark:modifiers": "pnpm run build && node benchmarks/modifiers.mjs",
     "benchmark:hot-reload": "pnpm --filter @mun-ui/compiler run build && node scripts/benchmark-hot-reload.mjs",

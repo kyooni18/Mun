@@ -20,6 +20,7 @@ function signature(name, initializer) {
   return `${name}(${initializer.parameters.map(p => `${p.label ?? '_'} ${p.name ?? 'value'}: ${p.kind === 'viewBuilder' ? '() -> some View' : p.kind === 'action' ? '() -> Void' : p.kind === 'binding' ? 'Binding' : canonicalType(p.type)}${p.required === false ? ' = …' : ''}`).join(', ')})`
 }
 function initials(item) { return item?.initializers ?? [] }
+function push(map, key, value) { const list = map.get(key); if (list) list.push(value); else map.set(key, [value]) }
 function tokenAt(snapshot, offset) { return snapshot.tokens.find(token => token.start <= offset && token.end >= offset && /^[A-Za-z_]/u.test(token.text)) }
 
 export class LanguageService {
@@ -29,21 +30,29 @@ export class LanguageService {
     // neither reparsed, revalidated nor relowered when one document changes.
     this.loweringCache = new MunLoweringCache()
   }
-  update(uri, source, version = 0) {
+  // `project` ({ root, native }) groups documents: only documents of the same
+  // project share a native compilation unit or invalidate each other's diagnostics.
+  update(uri, source, version = 0, project) {
     const prior = this.documents.get(uri)
-    if (prior?.source === source) return prior
+    project ??= prior?.project
+    if (prior?.source === source && prior.project === project) return prior
     const { tokens, scopes } = scan(source)
     let structs = []
     try { structs = parseMunStructs(source) } catch { /* Partial syntax still has lexical scopes. */ }
-    const snapshot = { uri, source, version, tokens, scopes, structs, declarations: [], diagnostics: undefined }
+    const snapshot = { uri, source, version, project, tokens, scopes, structs, declarations: [], declaredAt: new Map(), byName: new Map(), diagnostics: undefined }
+    const startAt = new Map(tokens.map(token => [token.start, token]))
     const add = (token, kind, extra = {}) => {
-      if (token) snapshot.declarations.push({ id: `${uri}#${token.start}`, name: token.text, token, kind, scope: token.scope, ...extra })
+      if (!token) return
+      const declaration = { id: `${uri}#${token.start}`, name: token.text, token, kind, scope: token.scope, ...extra }
+      snapshot.declarations.push(declaration)
+      if (!snapshot.declaredAt.has(token.start)) snapshot.declaredAt.set(token.start, declaration)
+      push(snapshot.byName, token.text, declaration)
     }
     function walk(struct) {
       const name = tokens.find(t => t.text === struct.name && t.start >= struct.range.start && t.end < struct.bodyRange.start)
       add(name, 'view', { struct, range: struct.range })
       for (const field of struct.fields) {
-        const token = tokens.find(t => t.start === field.range.start)
+        const token = startAt.get(field.range.start)
         add(token, field.kind === 'state' || field.kind === 'binding' ? field.kind : 'property', { type: field.type, owner: struct.name })
       }
       for (const nested of struct.nested ?? []) walk(nested)
@@ -51,7 +60,7 @@ export class LanguageService {
     structs.forEach(walk)
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i], previous = tokens[i - 1]
-      if ((previous?.text === 'let' || previous?.text === 'var') && !snapshot.declarations.some(d => d.token.start === token.start)) {
+      if ((previous?.text === 'let' || previous?.text === 'var') && !snapshot.declaredAt.has(token.start)) {
         add(token, 'local', { type: tokens[i + 1]?.text === ':' ? tokens[i + 2]?.text : undefined })
       }
       // Closure parameters are declarations owned by the closure block.
@@ -77,33 +86,76 @@ export class LanguageService {
         for (const p of parameters) if (block >= 0) add(p.token, 'parameter', { scope: block, type: p.type })
       }
     }
-    for (const document of this.documents.values()) document.diagnostics = undefined
+    const wasShared = this.sharesCompilation(project), priorShared = prior && prior.project !== project && this.sharesCompilation(prior.project)
     this.documents.set(uri, snapshot); this.parseCount++
+    this.invalidate(project, wasShared)
+    if (prior && prior.project !== project) this.invalidate(prior.project, priorShared)
     return snapshot
   }
-  remove(uri) { this.documents.delete(uri); for (const document of this.documents.values()) document.diagnostics = undefined }
+  remove(uri) {
+    const prior = this.documents.get(uri)
+    const wasShared = prior && this.sharesCompilation(prior.project)
+    this.documents.delete(uri)
+    if (prior) this.invalidate(prior.project, wasShared)
+  }
   snapshot(uri) { return this.documents.get(uri) }
+  /** Documents compiled together with `project` (documents without a project form one group). */
+  peers(project) { return [...this.documents.values()].filter(document => document.project?.root === project?.root) }
+  // Whether `project`'s documents form one native compilation unit. A mun.toml
+  // project decides it; loose documents (no project) keep the @main convention.
+  sharesCompilation(project) {
+    return project ? project.native === true : this.peers(project).some(document => /@main\b/.test(document.source))
+  }
+  invalidate(project, wasShared = false) {
+    this.index = undefined
+    // Web modules are diagnosed alone, so only a shared native unit (before or
+    // after this change) goes stale.
+    if (wasShared || this.sharesCompilation(project)) for (const document of this.peers(project)) document.diagnostics = undefined
+  }
+  // Workspace-wide declaration lookups, rebuilt lazily after any document changes.
+  symbolIndex() {
+    if (this.index) return this.index
+    const members = new Map(), views = new Map(), topViews = new Map()
+    for (const document of this.documents.values()) for (const d of document.declarations) {
+      push(members, `${d.owner ?? ''}\0${d.name}`, d)
+      if (d.kind === 'view') { push(views, d.name, d); if (d.scope === 0) push(topViews, d.name, d) }
+    }
+    return this.index = { members, views, topViews }
+  }
+  // Name of the innermost call whose argument list contains token `index`.
+  enclosingCall(snapshot, index) {
+    if (!snapshot.callNames) {
+      const names = new Array(snapshot.tokens.length), stack = []
+      snapshot.tokens.forEach((token, i) => {
+        names[i] = stack.at(-1)
+        if (token.text === '(') stack.push(snapshot.tokens[i - 1]?.text)
+        else if (token.text === ')') stack.pop()
+      })
+      snapshot.callNames = names
+    }
+    return snapshot.callNames[index]
+  }
   resolve(snapshot, token) {
     if (!token) return undefined
-    const declared = snapshot.declarations.find(d => d.token.start === token.start)
+    const declared = snapshot.declaredAt.get(token.start)
     if (declared) return declared
-    const index = snapshot.tokens.indexOf(token), previous = snapshot.tokens[index - 1], next = snapshot.tokens[index + 1]
+    const index = token.index, previous = snapshot.tokens[index - 1], next = snapshot.tokens[index + 1]
     // A dotted member belongs to the receiver, not any equal local identifier.
     if (previous?.text === '.' && snapshot.tokens[index - 2]?.text !== 'self') return undefined
     // Argument labels resolve to a custom View's property, never to a caller's State.
     if (next?.text === ':') {
-      const call = this.callContext(snapshot, token.start)
-      const matches = [...this.documents.values()].flatMap(s => s.declarations).filter(d => d.owner === call?.name && d.name === token.text)
+      const matches = this.symbolIndex().members.get(`${this.enclosingCall(snapshot, index) ?? ''}\0${token.text}`) ?? []
       return matches.length === 1 ? matches[0] : undefined
     }
+    const named = snapshot.byName.get(token.text) ?? []
     let scope = token.scope
     while (scope !== null) {
-      const matches = snapshot.declarations.filter(d => d.scope === scope && d.name === token.text && (d.kind !== 'local' || d.token.start <= token.start))
+      const matches = named.filter(d => d.scope === scope && (d.kind !== 'local' || d.token.start <= token.start))
       if (matches.length === 1) return matches[0]
       if (matches.length > 1) return undefined
       scope = snapshot.scopes[scope].parent
     }
-    const matches = [...this.documents.values()].flatMap(s => s.declarations).filter(d => d.kind === 'view' && d.name === token.text && d.scope === 0)
+    const matches = this.symbolIndex().topViews.get(token.text) ?? []
     return matches.length === 1 ? matches[0] : undefined
   }
   references(uri, position, includeDeclaration = true) {
@@ -146,9 +198,9 @@ export class LanguageService {
     if (snapshot.diagnostics) return snapshot.diagnostics
     // @main selects the retained native compilation unit. Web modules use the
     // same compiler as Vite and keep their ES module boundary for diagnostics.
-    const documents = [snapshot, ...[...this.documents.values()].filter(s => s !== snapshot)]
-    const native = documents.some(document => /@main\b/.test(document.source))
-    const source = native ? documents.map(document => document.source).join('\n') : snapshot.source
+    const shared = this.sharesCompilation(snapshot.project)
+    const native = shared || /@main\b/.test(snapshot.source)
+    const source = shared ? [snapshot, ...this.peers(snapshot.project).filter(s => s !== snapshot)].map(document => document.source).join('\n') : snapshot.source
     snapshot.diagnostics = diagnoseMunSource(source, uri, { target: native ? 'native' : 'web', loweringCache: this.loweringCache }).flatMap(d => {
       const start = d.index ?? offsetAt(snapshot.source, { line: (d.line ?? 1) - 1, character: (d.column ?? 1) - 1 })
       if ((d.line ?? 1) > snapshot.source.split('\n').length) return []
@@ -180,7 +232,7 @@ export class LanguageService {
     return actions
   }
   customView(name) {
-    const matches = [...this.documents.values()].flatMap(s => s.declarations).filter(d => d.kind === 'view' && d.name === name)
+    const matches = this.symbolIndex().views.get(name) ?? []
     if (matches.length !== 1) return undefined
     const struct = matches[0].struct
     return { name, initializers: struct.initializers.length ? struct.initializers.map(init => ({ signature: `init(${init.parametersSource})`, parameters: this.parameters(init.parametersSource) })) : [{ parameters: struct.fields.filter(f => f.kind !== 'state').map(f => ({ name: f.name, label: f.name, type: f.type, required: f.initializer === undefined, kind: f.kind === 'binding' ? 'binding' : 'value' })) }] }
@@ -245,7 +297,7 @@ export class LanguageService {
     const snapshot = this.snapshot(uri), token = snapshot && tokenAt(snapshot, offsetAt(snapshot.source, position))
     if (!token) return null
     const symbol = this.resolve(snapshot, token)
-    const member = snapshot.tokens[snapshot.tokens.indexOf(token) - 1]?.text === '.'
+    const member = snapshot.tokens[token.index - 1]?.text === '.'
     // A workspace declaration shadows the built-in, so resolve it first.
     const item = (member ? modifiers.get(token.text) : undefined) ?? this.customView(token.text) ?? (member ? undefined : views.get(token.text))
     const builtin = !member && !symbol && !this.customView(token.text) ? builtins.get(token.text) : undefined
@@ -273,7 +325,7 @@ export class LanguageService {
     const data = []; let line = 0, character = 0
     for (const token of s.tokens) {
       if (!/^[A-Za-z_]/u.test(token.text)) continue
-      const symbol = this.resolve(s, token), index = s.tokens.indexOf(token)
+      const symbol = this.resolve(s, token), index = token.index
       const type = s.tokens[index - 1]?.text === '@' ? 'decorator' : keywords.has(token.text) ? 'keyword' : types.has(token.text) ? 'type' : symbol?.kind === 'view' || views.has(token.text) || builtins.get(token.text)?.kind === 'value' ? 'class' : ['state', 'binding', 'property'].includes(symbol?.kind) ? 'property' : symbol?.kind === 'parameter' ? 'parameter' : symbol?.kind === 'local' ? 'variable' : modifiers.has(token.text) && s.tokens[index - 1]?.text === '.' ? 'function' : undefined
       if (!type) continue
       const p = positionAt(s.source, token.start)

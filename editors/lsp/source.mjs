@@ -1,13 +1,29 @@
 // UTF-16 source offsets: JavaScript string indices and LSP character positions
 // share the same unit. Never use Buffer byte offsets for language positions.
+// Line starts are cached per source so per-token position lookups stay
+// logarithmic instead of re-splitting the document for every token.
+const lineCache = new Map()
+function lineStarts(source) {
+  let starts = lineCache.get(source)
+  if (starts) return starts
+  starts = [0]
+  for (let i = source.indexOf('\n'); i >= 0; i = source.indexOf('\n', i + 1)) starts.push(i + 1)
+  if (lineCache.size >= 8) lineCache.delete(lineCache.keys().next().value)
+  lineCache.set(source, starts)
+  return starts
+}
 export function positionAt(source, offset) {
-  const before = source.slice(0, Math.max(0, Math.min(source.length, offset)))
-  return { line: before.split('\n').length - 1, character: before.length - before.lastIndexOf('\n') - 1 }
+  const target = Math.max(0, Math.min(source.length, offset)), starts = lineStarts(source)
+  let low = 0, high = starts.length - 1
+  while (low < high) { const mid = (low + high + 1) >> 1; if (starts[mid] <= target) low = mid; else high = mid - 1 }
+  return { line: low, character: target - starts[low] }
 }
 export function offsetAt(source, position) {
-  const lines = source.split('\n')
-  const line = Math.max(0, Math.min(lines.length - 1, position?.line ?? 0))
-  return lines.slice(0, line).reduce((sum, text) => sum + text.length + 1, 0) + Math.max(0, Math.min(lines[line].replace(/\r$/u, '').length, position?.character ?? 0))
+  const starts = lineStarts(source)
+  const line = Math.max(0, Math.min(starts.length - 1, position?.line ?? 0))
+  let end = line + 1 < starts.length ? starts[line + 1] - 1 : source.length
+  if (source[end - 1] === '\r') end--
+  return starts[line] + Math.max(0, Math.min(end - starts[line], position?.character ?? 0))
 }
 export function rangeAt(source, start, end) { return { start: positionAt(source, start), end: positionAt(source, end) } }
 
@@ -41,14 +57,14 @@ export function scan(source) {
       if (/[A-Za-z_]/u.test(c)) {
         const start = i++
         while (/[A-Za-z0-9_]/u.test(source[i] ?? '')) i++
-        tokens.push({ text: source.slice(start, i), start, end: i, scope })
+        tokens.push({ text: source.slice(start, i), start, end: i, scope, index: tokens.length })
         continue
       }
       if (c === '{') { const parent = scope; scope = scopes.length; scopes.push({ start: i, end: source.length, parent }) }
       if (c === '}') { scopes[scope].end = i + 1; scope = scopes[scope].parent ?? 0 }
       if (c === '(') depth++
       if (c === ')') depth--
-      if (!/\s/u.test(c)) tokens.push({ text: c, start: i, end: i + 1, scope })
+      if (!/\s/u.test(c)) tokens.push({ text: c, start: i, end: i + 1, scope, index: tokens.length })
       i++
     }
     return source.length
