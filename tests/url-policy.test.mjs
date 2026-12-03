@@ -26,11 +26,13 @@ const cases = [
   ["xlink:href", "#symbol", true],
   ["ping", "https://example.com javascript:alert(1)", false],
   ["data", "data:text/html,hi", false],
+  ["ONCLICK", "alert(1)", false],
+  ["Onmouseover", "alert(1)", false],
 ]
 for (const [attribute, value, safe] of cases) {
   test(`URL policy SSR/client: ${attribute} ${JSON.stringify(value)}`, () => {
     const dom = new JSDOM("<main></main>")
-    const name = attribute === "formAction" ? "formaction" : attribute
+    const name = attribute === "formAction" ? "formaction" : attribute.toLowerCase()
     const view = viewElement("a", { [attribute]: value }, ["link"])
     const html = renderToHTML(view)
     const parsed = new JSDOM(html).window.document.querySelector("a")

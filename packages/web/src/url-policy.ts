@@ -4,6 +4,9 @@ const resourceAttributes = new Set(["src", "poster", "background", "data", "long
 
 export function isSafeUrlAttribute(name: string, value: unknown): boolean {
   name = name.toLowerCase()
+  // Event handlers are props (onClick: fn), never string attributes. The HTML
+  // parser and setAttribute lowercase names, so ONCLICK="..." is a live handler.
+  if (name.startsWith("on")) return false
   if (!navigationAttributes.has(name) && !resourceAttributes.has(name)) return true
   const text = String(value)
   if (name === "ping") return text.split(/\s+/).every(url => isSafeUrlAttribute("href", url))
