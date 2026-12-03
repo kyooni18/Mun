@@ -311,6 +311,9 @@ async function openInspectorEndpoint(project, current) {
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
   const file = resolve(project.root, '.mun', 'dev', 'session.json')
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, JSON.stringify({ protocol: DEV_PROTOCOL_VERSION, endpoint: `127.0.0.1:${server.address().port}`, token, pid: process.pid }), { mode: 0o600 })
+  // mode applies only on creation: replace any stale (possibly world-readable or
+  // symlinked) file so the token is always written to a fresh owner-only file.
+  rmSync(file, { force: true })
+  writeFileSync(file, JSON.stringify({ protocol: DEV_PROTOCOL_VERSION, endpoint: `127.0.0.1:${server.address().port}`, token, pid: process.pid }), { mode: 0o600, flag: 'wx' })
   return { close() { server.close(); rmSync(file, { force: true }) } }
 }
