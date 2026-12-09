@@ -1,0 +1,253 @@
+// Split from pipeline.ts without behavior change.
+import * as ts from "typescript"
+import { parseMunBuilder, type MunBuilderNode, type MunBuilderProgram, type MunCallExpression } from "./ast.js"
+import { skipTrivia, splitTopLevel } from "./scanner.js"
+import { resolveSemanticCall, type SemanticArgument, type SemanticCallResolution, type SemanticInitializerSymbol, type SemanticViewTypeSymbol } from "@mun-ui/core/compat"
+import { canonicalViewSymbols } from "./semantic.js"
+import { munBuiltinSymbols } from "./builtins.js"
+import { compilerSemanticArgument } from "./pipeline-structs.js"
+
+
+// Nested named calls are uncommon in ordinary argument expressions. Keep the
+// recursive lowering path behind a cheap lexical hint so every positional
+// argument does not rescan itself with the full balanced-call scanner.
+export const nestedNamedMunCallHint = /\b(?:[A-Z][A-Za-z0-9_$]*\.)*[A-Z][A-Za-z0-9_$]*\s*\([^()\n]*:[^()\n]*\)/
+export const validationSourceFileCache = new Map<string, ts.SourceFile>()
+export const maximumValidationSourceFiles = 32
+
+export function validationSourceFile(source: string): ts.SourceFile {
+  const cached = validationSourceFileCache.get(source)
+  if (cached) {
+    validationSourceFileCache.delete(source)
+    validationSourceFileCache.set(source, cached)
+    return cached
+  }
+  const file = ts.createSourceFile("mun-call-validation.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  validationSourceFileCache.set(source, file)
+  while (validationSourceFileCache.size > maximumValidationSourceFiles) {
+    const oldest = validationSourceFileCache.keys().next().value as string | undefined
+    if (oldest === undefined) break
+    validationSourceFileCache.delete(oldest)
+  }
+  return file
+}
+
+/**
+ * Compiler-facing view metadata starts with every runtime View so Mun-native
+ * and compatibility APIs remain usable. Canonical SwiftUI Views are then
+ * replaced by the SDK-audited manifest contract, preventing runtime-only
+ * overloads from silently becoming SwiftUI source syntax.
+ */
+export const canonicalInitializerSymbols = new Map<string, readonly SemanticInitializerSymbol[]>()
+for (const symbol of munBuiltinSymbols().values()) {
+  if (symbol.kind === "view" && symbol.initializers) canonicalInitializerSymbols.set(symbol.name, symbol.initializers)
+}
+// Native-only canonical Views keep their contract for call validation; the
+// built-in registry reports them as unavailable on the web.
+for (const [name, symbol] of canonicalViewSymbols()) {
+  if (!canonicalInitializerSymbols.has(name)) canonicalInitializerSymbols.set(name, symbol.initializers)
+}
+export type InitializerSymbolRegistry = ReadonlyMap<string, readonly SemanticInitializerSymbol[]>
+
+export function symbolsForCall(call: MunCallExpression, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): readonly SemanticInitializerSymbol[] | undefined {
+  return registry.get(call.callee)
+}
+
+export class MunInitializerSyntaxError extends SyntaxError {
+  readonly code = "MUN_INITIALIZER" as const
+  readonly offset: number
+
+  constructor(message: string, offset: number) {
+    super(message)
+    this.name = "MunInitializerSyntaxError"
+    this.offset = offset
+  }
+}
+
+export function buttonInitializerMessage(call: MunCallExpression): string {
+  const labels = call.arguments.flatMap(argument => argument.label ? [argument.label] : [])
+  if (labels.includes("role")) {
+    return "Button(role:) is not supported: Mün has no button roles. Style a destructive Button with .foregroundStyle(.red) instead."
+  }
+  if (labels.includes("label") && labels.includes("action") && labels.indexOf("label") < labels.indexOf("action")) {
+    return "Button arguments must follow declaration order: action:, label:."
+  }
+  return "Button must use either Button(\"Title\") { action } or Button(action: { ... }) { label }."
+}
+
+export function knownCallArguments(call: MunCallExpression): readonly SemanticArgument[] {
+  const arguments_ = call.arguments.flatMap((argument, argumentIndex) => {
+    if (argument.value.kind === "closure") return [{ label: argument.label, type: "function" }]
+    if (call.callee === "ForEach" && argumentIndex === 1 && /^\{\s*(?:id|key)\s*:/.test(argument.value.source) && /=>/.test(argument.value.source)) {
+      return [{ label: "key", type: "function" }]
+    }
+    const named = /^namedArguments\s*\(\s*\{([\s\S]*)\}\s*\)$/.exec(argument.value.source.trim())
+    if (named) return splitTopLevel(named[1]).map(value => compilerSemanticArgument(value))
+    return [compilerSemanticArgument(argument.label ? `${argument.label}: ${argument.value.source}` : argument.value.source)]
+  })
+  return call.trailing ? [...arguments_, { type: "function", trailing: true }] : arguments_
+}
+
+export function canDeferDynamicButton(call: MunCallExpression, arguments_: readonly SemanticArgument[]): boolean {
+  if (!arguments_.some(argument => argument.type === "unknown")) return false
+  if (call.trailing) return call.arguments.length === 1 && (!call.arguments[0]?.label || call.arguments[0]?.label === "action")
+  const labels = call.arguments.map(argument => argument.label)
+  return labels.length === 2 && labels[0] === "action" && labels[1] === "label"
+}
+
+export function resolveKnownCall(call: MunCallExpression, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): {
+  readonly symbols: readonly SemanticInitializerSymbol[]
+  readonly initializerIndex: number
+  readonly resolution: SemanticCallResolution
+} | undefined {
+  const symbols = symbolsForCall(call, registry)
+  if (!symbols) return undefined
+  const viewType: SemanticViewTypeSymbol = {
+    kind: "view",
+    name: call.callee,
+    qualifiedName: call.callee,
+    initializers: symbols,
+    fields: [],
+  }
+  const arguments_ = knownCallArguments(call)
+  const result = resolveSemanticCall(viewType, arguments_)
+  if (!result.resolvedInitializer) {
+    if (call.callee === "Button" && canDeferDynamicButton(call, arguments_)) return undefined
+    if (call.callee === "Button") throw new MunInitializerSyntaxError(buttonInitializerMessage(call), call.range.start)
+    if (call.trailing && canonicalInitializerSymbols.get(call.callee) !== symbols) {
+      throw new MunInitializerSyntaxError(
+        result.diagnostics[0]?.message ?? `No matching initializer for ${call.callee}.`,
+        call.range.start,
+      )
+    }
+    return undefined
+  }
+  return { symbols, initializerIndex: result.resolvedInitializer.index, resolution: result }
+}
+
+/**
+ * SwiftUI spellings that compile as labeled arguments but cannot be realised on
+ * the web: SF Symbols are Apple-licensed artwork Mün does not ship. Reject them
+ * here with a clear diagnostic instead of failing when the View is created.
+ */
+export const webUnavailableLabels: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  Image: { systemName: "Image(systemName:) is not supported: SF Symbols are not available on the web. Use Image(\"url\") or a vector symbol." },
+  Label: { systemImage: "Label(_:systemImage:) is not supported: SF Symbols are not available on the web. Use Label(title, icon) with an Image or vector symbol." },
+}
+
+export function rejectWebUnavailable(call: MunCallExpression): void {
+  const rejected = webUnavailableLabels[call.callee]
+  if (!rejected) return
+  for (const argument of call.arguments) {
+    const message = argument.label ? rejected[argument.label] : undefined
+    if (message) throw new MunInitializerSyntaxError(message, call.range.start)
+  }
+}
+
+export function validateKnownCalls(program: MunBuilderProgram, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): void {
+  const visit = (node: MunBuilderNode): void => {
+    if (node.kind === "call") {
+      rejectWebUnavailable(node)
+      if (node.callee === "Button" || node.trailing) resolveKnownCall(node, registry)
+      for (const argument of node.arguments) if (argument.value.kind === "closure") validateKnownCalls(argument.value.body, registry)
+      if (node.trailing) validateKnownCalls(node.trailing.body, registry)
+      return
+    }
+    if (node.kind === "conditional") {
+      validateKnownCalls(node.then, registry)
+      if (node.otherwise) {
+        if (node.otherwise.kind === "conditional") validateKnownCalls({ ...node.then, statements: [node.otherwise] }, registry)
+        else validateKnownCalls(node.otherwise, registry)
+      }
+    }
+  }
+  for (const node of program.statements) visit(node)
+}
+
+export function validateKnownTypeScriptCalls(
+  source: string,
+  registry: InitializerSymbolRegistry = canonicalInitializerSymbols,
+  parsedSource?: ts.SourceFile,
+): void {
+  // SwiftUI-style labels/trailing closures are scanner-owned. Plain positional
+  // JS/TS calls deliberately remain the compatibility surface; only Button's
+  // constrained positional form needs this AST-side validation.
+  if (!/\bButton\s*\(/.test(source)) return
+  const file = parsedSource ?? validationSourceFile(source)
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Button" && registry.has("Button")) {
+      // The Mun scanner owns trailing closures. TypeScript sees the call
+      // prefix as a complete call, so leave that shape to validateKnownCalls.
+      const callText = source.slice(node.expression.end, node.end)
+      const hasMunLabels = /(?:^\(|,)\s*[A-Za-z_$][A-Za-z0-9_$]*\s*:/.test(callText)
+      if (!hasMunLabels && source[skipTrivia(source, node.end)] !== "{") {
+        const callSource = `Button(${node.arguments.map(argument => argument.getText(file)).join(", ")})`
+        const parsed = parseMunBuilder(callSource, node.expression.getStart(file)).statements[0]
+        if (parsed?.kind === "call") resolveKnownCall(parsed, registry)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+}
+
+export function closureRoleForKnownCall(
+  call: MunCallExpression,
+  context: { readonly position: "argument" | "trailing"; readonly argumentIndex?: number; readonly label?: string },
+  registry: InitializerSymbolRegistry = canonicalInitializerSymbols,
+): "value" | "viewBuilder" | "action" | undefined {
+  if ((call.callee === "withAnimation" || call.callee === "withTransaction") && context.position === "trailing") return "action"
+  // Element has no initializer symbols, but its trailing closure is always its
+  // children: lower it as a ViewBuilder so Swift `if cond { }` works there too.
+  if (call.callee === "Element" && context.position === "trailing") return "viewBuilder"
+  // This helper is also called while lowering the argument list of a call
+  // whose trailing closure has already been split off by the scanner. Such a
+  // synthetic prefix can be incomplete (notably Button(action:) before its
+  // trailing label), so role inference must fall back to manifest metadata
+  // rather than re-diagnosing the partial call.
+  let resolved: ReturnType<typeof resolveKnownCall>
+  try { resolved = resolveKnownCall(call, registry) } catch (error) {
+    if (!(error instanceof MunInitializerSyntaxError)) throw error
+    resolved = undefined
+  }
+  const resolvedArgumentIndex = context.position === "trailing"
+    ? Math.max(0, knownCallArguments(call).length - 1)
+    : context.label
+      ? call.arguments.findIndex(argument => argument.label === context.label)
+      : context.argumentIndex ?? 0
+  const sharedRole = resolved?.resolution.closureRoles[resolvedArgumentIndex]
+  if (sharedRole) return sharedRole === "binding" ? undefined : sharedRole
+  const symbols = resolved?.symbols ?? symbolsForCall(call, registry) ?? []
+  const parameters = resolved?.symbols[resolved.initializerIndex]?.parameters
+    ?? (context.position === "trailing"
+      ? symbols.find(symbol => symbol.parameters.at(-1)?.trailing)?.parameters
+      : context.label
+        ? symbols.find(symbol => symbol.parameters.some(parameter => parameter.label === context.label))?.parameters
+        : undefined)
+    ?? []
+  const role = (kind: SemanticInitializerSymbol["parameters"][number]["kind"] | undefined): "value" | "viewBuilder" | "action" | undefined => kind === "binding" ? undefined : kind
+  if (context.position === "trailing") return role(parameters.at(-1)?.kind)
+  if (context.label) return role(parameters.find(parameter => parameter.label === context.label)?.kind)
+  const index = context.argumentIndex ?? 0
+  let positional = 0
+  for (const argument of call.arguments.slice(0, index)) if (!argument.label) positional += 1
+  return role(parameters[positional]?.kind)
+}
+
+/** Classify this closure, not actions/helpers nested inside its View content. */
+export function closureEffects(source: string): { asynchronous: boolean; statements: boolean } {
+  // The caller supplies lowered TypeScript, so nested Mun actions are ordinary
+  // function nodes and TypeScript owns the lexical function boundaries.
+  if (!/\b(?:await|const|let|var|return|throw)\b/.test(source)) return { asynchronous: false, statements: false }
+  const file = ts.createSourceFile("mun-closure.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  let asynchronous = false
+  let statements = false
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return
+    if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) asynchronous = true
+    if (ts.isVariableStatement(node) || ts.isReturnStatement(node) || ts.isThrowStatement(node)) statements = true
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return { asynchronous, statements }
+}

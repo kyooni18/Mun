@@ -4,7 +4,8 @@ import { keyedCollectionChildKey, keyedCollectionEntryKey, keyedCollectionEntrie
 import { applyDomProps, patchDomProps } from "./props.js"
 import { isEventPropName, domContentContainer, rawTextHtmlElements, voidHtmlElements, type DomRenderContext } from "./shared.js"
 import { flushLayoutMotion } from "./dom-motion.js"
-import { type DomViewBoundary, type DomCollectionRow, type DomCollectionInstance, compiledTextSlotValue, type DomViewRuntime, longestIncreasingSubsequenceIndices, appendNodeBatch, removeNodeBatch, HTML_NS, type FlatKeyedHostRow, type FlatHostRow, type FlatHostPlan, type FlatKeyedHostPlan, createTaggedElement } from "./dom.js"
+import { type DomViewBoundary, type DomCollectionRow, type DomCollectionInstance, compiledTextSlotValue, type DomViewRuntime, HTML_NS, type FlatKeyedHostRow, type FlatHostRow, type FlatHostPlan, type FlatKeyedHostPlan, createTaggedElement } from "./dom.js"
+import { longestIncreasingSubsequenceIndices, appendNodeBatch, removeNodeBatch } from "./dom-reconcile.js"
 
 
 export const directKeyedPatchUnsafeTags = new Set([
