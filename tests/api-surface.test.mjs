@@ -82,8 +82,11 @@ test("Web and compiler surfaces expose semantic IR routes without redefining cor
   assert.deepEqual(Object.keys(web).sort(), [
     "controlStylesCSS",
     "mount",
+    "readStatePayload",
     "renderMunUiProgramToHTML",
     "renderToHTML",
+    "renderToHTMLWithState",
+    "statePayloadScript",
     "symbolRenderingCSS",
   ])
 

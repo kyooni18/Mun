@@ -637,6 +637,8 @@ export interface DomRenderContext {
   /** Elements whose currently remembered DOM props contain a non-null ref. */
   readonly refElements: Set<Element>
   hydrating: boolean
+  /** SSR state payload adopter, present only until the first render completes. */
+  stateAdopter?: { adopt(name: string, state: Record<string, unknown>): void }
   /** Live SSR nodes tentatively reused by the speculative hydration pass. */
   hydrationLiveNodes?: WeakSet<Node>
   stagingEvents: boolean

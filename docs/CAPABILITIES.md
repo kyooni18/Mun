@@ -19,7 +19,7 @@ because they appear there.
 | URL router (`NavigationRouter`, `Route`, `RouteLink`) | partial | `tests/router.test.mjs`: typed params, SSR by URL, hydration adoption, History push/back. No nested routes, loaders or scroll restoration ([router](ROUTER.md)) |
 | General task/data API | missing | No standard cache, invalidation or mutation API. `.task` supplies lifetime; stale checks and HTTP result validation are application responsibilities |
 | Typed foreign-library and HTTP boundary | missing | Profile uses platform `fetch`, `JSON` and promises directly in `.mun`; no typed response decoder or server-only loader boundary yet |
-| Arbitrary state serialization and SSR loaders | missing | This slice renders deterministic default state per request; no payload serialization, streaming or server mutation |
+| SSR state payload | partial | `tests/ssr-state.test.mjs`: `renderToHTMLWithState` + `statePayloadScript`; hydrate adopts JSON-serializable `@State` by render order and View name ([SSR state](SSR_STATE.md)). No streaming, server loaders or server mutation |
 | Forms, IME, autofill and accessibility coverage | partial | Native form/submit/input with accessible name and live status. Validation is application code; IME, autofill, field-error framework and screen-reader testing remain |
 | General builder/module/model language | partial | Existing builder branches/loops, observable classes and ES modules retained; not a full Swift implementation or complete type checker |
 | Tauri 2 desktop / WKWebView | partial | Real macOS development, HMR, scoped native IO and packaged offline launch; [desktop validation](DESKTOP_VALIDATION.md). Windows/Linux and actual OS IME validation remain open |

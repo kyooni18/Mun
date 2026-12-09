@@ -1,6 +1,8 @@
 /** Public Web adapter. DOM, SSR, and hydration internals stay behind focused modules. */
-export { renderToHTML } from "./ssr.js"
+export { renderToHTML, renderToHTMLWithState } from "./ssr.js"
 export type { RenderToHTMLOptions } from "./ssr.js"
+export { readStatePayload, statePayloadScript } from "./state-payload.js"
+export type { MunStatePayload } from "./state-payload.js"
 export { controlStylesCSS } from "./control-styles.js"
 export { symbolRenderingCSS } from "./symbols.js"
 export { mount } from "./dom.js"

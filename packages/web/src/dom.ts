@@ -55,6 +55,7 @@ import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
 import { activateWebPresentation, disposeWebPresentation } from "./presentation.js"
 import { cancelWebContentTransition, playWebTextContentTransition, prepareWebSymbolContentTransition } from "./content-transition.js"
 import { applyPatchIR, definePatchIR, type PatchIR } from "./patch-ir.js"
+import { readStatePayload, StateAdopter, type MunStatePayload } from "./state-payload.js"
 import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas } from "./gpu-island.js"
 
 interface DomViewBoundary {
@@ -3817,7 +3818,9 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     runtime?.passVisitedStates.add(key)
     let entry = context.states.get(key)
     if (!entry || entry.host !== node.host) {
-      entry = { host: node.host, value: node.state?.(node.props) ?? {} }
+      const value = node.state?.(node.props) ?? {}
+      context.stateAdopter?.adopt(node.name, value)
+      entry = { host: node.host, value }
       context.states.set(key, entry)
     }
     const resolvedProps = { ...node.props, ...entry.value }
@@ -4253,6 +4256,11 @@ export interface WebMountOptions {
   readonly disablesAnimations?: boolean | (() => boolean)
   /** Opt in to experimental Resident Compute WASM/Worker/GPU paths. */
   readonly experimentalResidentCompute?: boolean | Readonly<{ enabled?: boolean; gpu?: boolean }>
+  /**
+   * SSR state payload to adopt on hydrate. Omitted: read `#mun-state` from the
+   * document. `null`: ignore any payload and recompute defaults.
+   */
+  readonly state?: MunStatePayload | null
 }
 
 export function mount(value: ViewGraphValue, container: Element, options: WebMountOptions = {}): () => void {
@@ -4322,6 +4330,10 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       stagingEvents: true,
       stagingProps: true,
       activeTransaction: undefined,
+    }
+    if (options.hydrate) {
+      const payload = options.state === undefined ? readStatePayload(document) : options.state ?? undefined
+      if (payload) context.stateAdopter = new StateAdopter(payload)
     }
     const viewRuntime: DomViewRuntime = {
       boundaries: new Map(),
@@ -5374,6 +5386,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       observeLazyViewport(lazyElements)
       const changedLazyKeys = new Set<string>()
       if (refreshLazyRanges(changedLazyKeys, lazyElements)) requestLazyRangeUpdate(changedLazyKeys)
+      context.stateAdopter = undefined
       hasMounted = true
       // A geometry/lazy measurement may have queued the next root pass while
       // this one was committing. Keep the force flag for that queued pass;

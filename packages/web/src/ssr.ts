@@ -2,6 +2,7 @@ import { isSafeUrlAttribute } from "./url-policy.js"
 import { isForeignComponent, renderViewNode, zeroGeometry, type CompiledTemplateValue, type MunRenderer, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
 import type { GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
 import { withRouterLocation } from "@mun-ui/core/router"
+import { StateRecorder, type MunStatePayload } from "./state-payload.js"
 import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, nativeElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
 
 
@@ -268,12 +269,15 @@ const htmlRenderer: MunRenderer<string> = {
   },
   view(node: ViewHostNode, render) {
     const state = node.state?.(node.props) ?? {}
+    activeRecorder?.record(node.name, state)
     return render({ ...node.props, ...state })
   },
   geometry(_node, render) {
     return `<div data-mun="GeometryReader">${render(zeroGeometry)}</div>`
   },
 }
+let activeRecorder: StateRecorder | undefined
+
 export interface RenderToHTMLOptions {
   /** Requested URL; routers resolve against it for this render. */
   readonly url?: string
@@ -282,4 +286,21 @@ export interface RenderToHTMLOptions {
 export function renderToHTML(value: ViewGraphValue, options: RenderToHTMLOptions = {}): string {
   if (options.url === undefined) return renderViewNode(value, htmlRenderer)
   return withRouterLocation(options.url, () => renderViewNode(value, htmlRenderer))
+}
+
+/**
+ * Renders HTML and the state payload the client adopts on hydrate. Embed
+ * `statePayloadScript(payload)` in the page; `mount(app, el, { hydrate: true })`
+ * reads it automatically.
+ */
+export function renderToHTMLWithState(value: ViewGraphValue, options: RenderToHTMLOptions & { readonly data?: Record<string, unknown> } = {}): { html: string; payload: MunStatePayload } {
+  const recorder = new StateRecorder()
+  const previous = activeRecorder
+  activeRecorder = recorder
+  try {
+    const html = renderToHTML(value, options)
+    return { html, payload: recorder.payload(options.data) }
+  } finally {
+    activeRecorder = previous
+  }
 }
