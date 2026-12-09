@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
+import { existsSync } from "node:fs"
 import test from "node:test"
-import { chromium, expect } from "@playwright/test"
+import { chromium, expect, webkit } from "@playwright/test"
+import { RoundedRectangle } from "../packages/core/dist/index.js"
+import { BlurProfile, ProgressiveBlur } from "../packages/progressive-blur/dist/index.js"
+import { renderToHTML } from "../packages/web/dist/index.js"
 
 // The opt-in feature is imported from @mun-ui/ui/progressive-blur by a .mun
 // module, rendered on the server and hydrated in a real browser.
@@ -23,6 +27,50 @@ async function startServer() {
 
 const boxes = page => page.locator("[data-pb-amount]")
 const layerOpacity = (page, index) => boxes(page).nth(index).evaluate(box => Number(getComputedStyle(box.firstElementChild).opacity))
+
+test("ProgressiveBlur gives the WebKit filter rounded bounds without a clipped ancestor", {
+  skip: !existsSync(webkit.executablePath()) && "Install the WebKit browser with playwright install webkit",
+}, async () => {
+  const browser = await webkit.launch()
+  try {
+    const page = await browser.newPage()
+    const blurred = renderToHTML(ProgressiveBlur(BlurProfile.uniform(), { radius: 12, in: RoundedRectangle(24) }))
+    await page.setContent(blurred)
+    const styles = await boxes(page).first().evaluate(box => {
+      const layer = getComputedStyle(box.firstElementChild)
+      return [getComputedStyle(box).clipPath, layer.backdropFilter, layer.borderRadius]
+    })
+    assert.deepEqual(styles, ["none", "blur(12px)", "24px"])
+  } finally { await browser.close() }
+})
+
+test("ProgressiveBlur paints and clips a patterned backdrop in Chromium", async () => {
+  const browser = await chromium.launch({ headless: true, ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
+  try {
+    const page = await browser.newPage({ viewport: { width: 120, height: 80 }, deviceScaleFactor: 1 })
+    const blurred = renderToHTML(ProgressiveBlur(BlurProfile.uniform(), { radius: 12, in: RoundedRectangle(24) }))
+    await page.setContent(`<body style="margin:0"><div style="position:absolute;inset:0;background:repeating-linear-gradient(to right,#000 0 8px,#fff 8px 16px)"></div>${blurred}</body>`)
+    const readPixels = async () => {
+      const image = (await page.screenshot()).toString("base64")
+      return page.evaluate(async image => {
+        const bitmap = new Image()
+        bitmap.src = `data:image/png;base64,${image}`
+        await bitmap.decode()
+        const canvas = document.createElement("canvas")
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+        const ctx = canvas.getContext("2d")
+        ctx.drawImage(bitmap, 0, 0)
+        return [ctx.getImageData(52, 40, 1, 1).data[0], ctx.getImageData(3, 2, 1, 1).data[0]]
+      }, image)
+    }
+    const [center, corner] = await readPixels()
+    await boxes(page).first().evaluate(box => { box.hidden = true })
+    const [plainCenter, plainCorner] = await readPixels()
+    assert.ok(center > plainCenter + 40, `filter should blend black and white stripes (${center} vs ${plainCenter})`)
+    assert.equal(corner, plainCorner, "the rounded corner should leave its backdrop untouched")
+  } finally { await browser.close() }
+})
 
 test("ProgressiveBlur: SSR, hydration, every profile and animated amount in Chromium", { timeout: 60_000 }, async () => {
   const { server, url } = await startServer()
@@ -70,14 +118,13 @@ test("ProgressiveBlur: SSR, hydration, every profile and animated amount in Chro
     assert.match(profiles[2].masks.at(-1), /rgba\(0, 0, 0, 0\) 100%\)$/u)
     // The radial profile is clipped to its shape and follows the focus view.
     const radial = boxes(page).nth(3)
-    const clipped = await radial.evaluate(box => {
-      for (let node = box; node; node = node.parentElement) {
-        const style = getComputedStyle(node)
-        if (style.clipPath !== "none" || (style.overflow === "hidden" && style.borderRadius !== "0px")) return true
-      }
-      return false
-    })
-    assert.equal(clipped, true, "in: RoundedRectangle(24) clips the blur")
+    const rounding = await radial.evaluate(box => ({
+      wrapperClip: getComputedStyle(box).clipPath,
+      layerRadii: Array.from(box.children, layer => getComputedStyle(layer).borderRadius),
+    }))
+    assert.equal(rounding.wrapperClip, "none", "the wrapper must not create a backdrop root")
+    assert.ok(rounding.layerRadii.length > 1)
+    assert.ok(rounding.layerRadii.every(radius => radius === "24px"), "each backdrop layer is rounded")
     await page.waitForFunction(() => document.querySelectorAll("[data-pb-amount]")[3].style.getPropertyValue("--pb-cx") !== "")
 
     // amount 1 -> 0 animates the layers' opacity instead of jumping.

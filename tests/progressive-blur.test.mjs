@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Text, VStack } from '../packages/core/dist/index.js'
+import { JSDOM } from 'jsdom'
+import { Circle, RoundedRectangle, Text, VStack } from '../packages/core/dist/index.js'
 import { renderToHTML } from '../packages/web/dist/index.js'
 import { BlurProfile, effectiveRadius, layerAlphas, layerCount, planBlur, strengthAt } from '../packages/progressive-blur/dist/plan.js'
 import { ProgressiveBlur, blurFocus, focus, progressiveBlur } from '../packages/progressive-blur/dist/index.js'
@@ -38,6 +39,22 @@ test('the modifier overlays backdrop layers on the content and ProgressiveBlur s
   assert.match(renderToHTML(VStack(ProgressiveBlur(BlurProfile.uniform()))), /backdrop-filter/)
   assert.match(renderToHTML(Text('menu').modifier(blurFocus('menu'))), /data-pb-focus="menu"/)
 })
+
+test('shape clipping belongs to each backdrop filter, not an ancestor', () => {
+  for (const [shape, expected] of [[RoundedRectangle(24), 'border-radius:24px'], [Circle(), 'clip-path:circle(50%)']]) {
+    const dom = new JSDOM(renderToHTML(ProgressiveBlur(BlurProfile.edge('bottom', 80), { in: shape })))
+    try {
+      const box = dom.window.document.querySelector('[data-pb-amount]')
+      assert.doesNotMatch(box.getAttribute('style'), /clip-path|mask/)
+      assert.ok(box.children.length > 1)
+      for (const layer of box.children) {
+        assert.ok(layer.getAttribute('style').includes(expected))
+        assert.match(layer.getAttribute('style'), /backdrop-filter:blur\(/)
+      }
+    } finally { dom.window.close() }
+  }
+})
+
 
 test('quality budgets reduce the stack while retaining its radius and profile', () => {
   const profile = BlurProfile.edge('bottom', 100)

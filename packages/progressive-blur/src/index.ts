@@ -19,6 +19,22 @@ export interface ProgressiveBlurOptions {
 
 const focusSelector = (id: string) => `[data-pb-focus="${id.replace(/["\\]/g, "\\$&")}"]`
 
+function blurBorderRadius(shape: ViewNode | undefined): string | undefined {
+  while (shape?.kind === "modified") shape = shape.content
+  if (shape?.kind !== "element") return undefined
+  switch (shape.props?.["data-mun"]) {
+    case "Rectangle": return "0px"
+    case "Capsule": return "9999px"
+    case "RoundedRectangle": {
+      const style = shape.props?.style
+      const radius = style && typeof style === "object" ? (style as Record<string, unknown>).borderRadius : undefined
+      return typeof radius === "number" ? `${radius}px` : typeof radius === "string" ? radius : "8px"
+    }
+  }
+  return undefined
+}
+
+
 /**
  * Keep `--pb-cx/--pb-cy` pointing at the focus view's center, relative to the
  * blur box, for as long as the box is connected and visible.
@@ -51,11 +67,12 @@ export function ProgressiveBlur(profile: BlurProfile, options: ProgressiveBlurOp
   const amount = Math.min(1, Math.max(0, options.amount ?? 1))
   const fade = options.fadeMs ?? 380
   const layers = planBlur(profile, { radius })
+  const borderRadius = blurBorderRadius(options.in)
   const center: BlurCenter | undefined = profile.kind === "radial" ? profile.around : undefined
   const focusId = center && typeof center === "object" && "focus" in center ? center.focus : undefined
   let stopQuality: (() => void) | undefined
   let stopFocus: (() => void) | undefined
-  const box = Element("div", {
+  return Element("div", {
     "aria-hidden": "true",
     "data-pb-amount": String(amount),
     ref: (element: HTMLElement | null) => {
@@ -83,18 +100,23 @@ export function ProgressiveBlur(profile: BlurProfile, options: ProgressiveBlurOp
       }, owner)
     },
     style: { position: "absolute", inset: "0px", pointerEvents: "none" },
-  }, ...layers.map((layer, index) => Element("div", {
-    style: {
-      position: "absolute",
-      inset: "0px",
-      opacity: amount,
-      transition: `opacity ${fade}ms ease`,
-      backdropFilter: `blur(${layer.blur}px)`,
-      WebkitBackdropFilter: `blur(${layer.blur}px)`,
-      ...(layer.mask ? { maskImage: layer.mask, WebkitMaskImage: layer.mask } : {}),
-    },
-  }).keyed(index)))
-  return options.in ? box.clipShape(options.in) : box
+  }, ...layers.map((layer, index) => {
+    const filter = Element("div", {
+      style: {
+        position: "absolute",
+        inset: "0px",
+        opacity: amount,
+        transition: `opacity ${fade}ms ease`,
+        backdropFilter: `blur(${layer.blur}px)`,
+        WebkitBackdropFilter: `blur(${layer.blur}px)`,
+        ...(borderRadius !== undefined ? { borderRadius } : {}),
+        ...(layer.mask ? { maskImage: layer.mask, WebkitMaskImage: layer.mask } : {}),
+      },
+    })
+    // A clip on the wrapper makes it a backdrop root. Clip the output of
+    // each filter instead, so it can still sample content behind the wrapper.
+    return (options.in && borderRadius === undefined ? filter.clipShape(options.in) : filter).keyed(index)
+  }))
 }
 
 /**
