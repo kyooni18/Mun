@@ -93,3 +93,18 @@ test('document highlight marks the declaration as a write and scoped uses as rea
   assert.deepEqual(highlights.map(h => h.kind), [3, 2, 2])
   assert.equal(highlights[0].range.start.line, 1)
 })
+
+test('completion offers the API surface of the compiler that builds the document', () => {
+  const body = 'struct A: View {\n  var body: some View {\n    Text("a").\n  }\n}\n'
+  // Loose documents form one compilation group, so each source gets its own service.
+  const labels = source => {
+    const service = new LanguageService()
+    service.update('file:///A.mun', source)
+    return service.completion('file:///A.mun', positionAt(source, source.indexOf('Text("a").') + 'Text("a").'.length)).map(item => item.label)
+  }
+  const web = labels(body + 'export default A()\n'), native = labels('@main\n' + body)
+  // scaleEffect is web/compat-only; the native lowering does not implement it.
+  assert.ok(web.includes('scaleEffect'))
+  assert.ok(!native.includes('scaleEffect'))
+  assert.ok(native.includes('padding'))
+})

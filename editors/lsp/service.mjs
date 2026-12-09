@@ -1,4 +1,4 @@
-import { MunLoweringCache, parseMunStructs, diagnoseMunSource, compileMunUiProgram, nativeLanguageCatalog, munBuiltinSymbols, munOptInFeatures } from '@mun-ui/compiler'
+import { MunLoweringCache, parseMunStructs, diagnoseMunSource, compileMunUiProgram, nativeLanguageCatalog, webLanguageCatalog, munBuiltinSymbols, munOptInFeatures } from '@mun-ui/compiler'
 import { formatSource } from '../../bin/formatter.mjs'
 import { offsetAt, positionAt, rangeAt, scan } from './source.mjs'
 
@@ -8,13 +8,20 @@ const keywords = new Set(['struct', 'var', 'let', 'some', 'private', 'public', '
 // highlighting read it so the editor never advertises a name the compiler rejects.
 const builtins = munBuiltinSymbols()
 const types = new Set([...builtins.values()].filter(item => item.kind === 'type').map(item => item.name))
-const catalog = nativeLanguageCatalog()
-// Native catalog entries carry SwiftUI documentation; runtime built-ins fill in the rest.
-const views = new Map([...[...builtins.values()].filter(item => item.kind === 'view').map(item => [item.name, item]), ...catalog.views.map(item => [item.name, item])])
 const builtinDetail = { view: 'built-in View', value: 'built-in value type', function: 'built-in function', type: 'built-in type' }
 const optIn = new Map(munOptInFeatures.flatMap(feature => feature.exports.map(name => [name, feature.module])))
-const modifiers = new Map(catalog.modifiers.map(item => [item.name, item]))
-const values = new Map(catalog.values.map(item => [item.name, item]))
+// Web modules and @main native units accept different API surfaces; each
+// document reads the catalog of the compiler that will actually build it.
+function surface(catalog) {
+  return {
+    catalog,
+    // Catalog entries carry SwiftUI documentation; runtime built-ins fill in the rest.
+    views: new Map([...[...builtins.values()].filter(item => item.kind === 'view').map(item => [item.name, item]), ...catalog.views.map(item => [item.name, item])]),
+    modifiers: new Map(catalog.modifiers.map(item => [item.name, item])),
+    values: new Map(catalog.values.map(item => [item.name, item])),
+  }
+}
+const surfaces = { native: surface(nativeLanguageCatalog()), web: surface(webLanguageCatalog()) }
 function canonicalType(type) { return ({ string: 'String', boolean: 'Bool', number: 'Double', array: 'Array', function: '() -> Void', binding: 'Binding' })[type] ?? type ?? 'Value' }
 function signature(name, initializer) {
   return `${name}(${initializer.parameters.map(p => `${p.label ?? '_'} ${p.name ?? 'value'}: ${p.kind === 'viewBuilder' ? '() -> some View' : p.kind === 'action' ? '() -> Void' : p.kind === 'binding' ? 'Binding' : canonicalType(p.type)}${p.required === false ? ' = …' : ''}`).join(', ')})`
@@ -99,6 +106,8 @@ export class LanguageService {
     if (prior) this.invalidate(prior.project, wasShared)
   }
   snapshot(uri) { return this.documents.get(uri) }
+  /** The API surface of the compiler that builds `snapshot`. */
+  surface(snapshot) { return snapshot && (this.sharesCompilation(snapshot.project) || /@main\b/.test(snapshot.source)) ? surfaces.native : surfaces.web }
   /** Documents compiled together with `project` (documents without a project form one group). */
   peers(project) { return [...this.documents.values()].filter(document => document.project?.root === project?.root) }
   // Whether `project`'s documents form one native compilation unit. A mun.toml
@@ -267,12 +276,13 @@ export class LanguageService {
     }
     return stack.at(-1)
   }
-  callItem(call) { return call && (call.modifier ? modifiers.get(call.name) : views.get(call.name) ?? this.customView(call.name) ?? (values.has(call.name) ? { name: call.name, initializers: values.get(call.name).members.filter(m => m.signature.startsWith('init(')) } : undefined)) }
+  callItem(call, snapshot) { const { views, modifiers, values } = this.surface(snapshot); return call && (call.modifier ? modifiers.get(call.name) : views.get(call.name) ?? this.customView(call.name) ?? (values.has(call.name) ? { name: call.name, initializers: values.get(call.name).members.filter(m => m.signature.startsWith('init(')) } : undefined)) }
   completion(uri, position) {
     const snapshot = this.snapshot(uri)
     if (!snapshot) return []
+    const { catalog, views, modifiers, values } = this.surface(snapshot)
     const offset = offsetAt(snapshot.source, position), prefix = snapshot.source.slice(0, offset)
-    const call = this.callContext(snapshot, offset), item = this.callItem(call)
+    const call = this.callContext(snapshot, offset), item = this.callItem(call, snapshot)
     const fragment = call ? snapshot.source.slice(call.argument, offset).trim() : ''
     const label = /^([A-Za-z_]\w*)\s*:/u.exec(fragment)?.[1]
     const parameters = initials(item).flatMap(i => i.parameters ?? [])
@@ -309,6 +319,7 @@ export class LanguageService {
   hover(uri, position) {
     const snapshot = this.snapshot(uri), token = snapshot && tokenAt(snapshot, offsetAt(snapshot.source, position))
     if (!token) return null
+    const { views, modifiers } = this.surface(snapshot)
     const symbol = this.resolve(snapshot, token)
     const member = snapshot.tokens[token.index - 1]?.text === '.'
     // A workspace declaration shadows the built-in, so resolve it first.
@@ -321,7 +332,8 @@ export class LanguageService {
   signatureHelp(uri, position) {
     const snapshot = this.snapshot(uri)
     if (!snapshot) return null
-    const call = this.callContext(snapshot, offsetAt(snapshot.source, position)), item = this.callItem(call)
+    const { catalog, views, modifiers, values } = this.surface(snapshot)
+    const call = this.callContext(snapshot, offsetAt(snapshot.source, position)), item = this.callItem(call, snapshot)
     if (!item) return null
     return { signatures: initials(item).map(i => ({ label: signature(item.name, i), parameters: (i.parameters ?? []).map(p => ({ label: p.label ?? p.name ?? 'value' })) })), activeSignature: 0, activeParameter: call.index }
   }
@@ -335,6 +347,7 @@ export class LanguageService {
   semanticTokens(uri) {
     const s = this.snapshot(uri)
     if (!s) return { data: [] }
+    const { views, modifiers } = this.surface(s)
     const data = []; let line = 0, character = 0
     for (const token of s.tokens) {
       if (!/^[A-Za-z_]/u.test(token.text)) continue
