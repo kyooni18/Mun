@@ -1,0 +1,174 @@
+import { defineView, initializer } from "./graph/initializers.js"
+import { State } from "./state.js"
+import { Element, Text } from "./views.js"
+import type { ViewValue } from "./graph/types.js"
+
+/**
+ * Web router: a NavigationStack-like path stack driven by the History API.
+ *
+ * Route patterns use `:name` for string segments and `:name<int>` for integer
+ * segments. Parameters are decoded before content runs, and a segment that
+ * fails to decode makes the route not match. The current location is one
+ * State, so a View that reads it re-renders on navigation, back and forward.
+ * SSR sets the location for the duration of one synchronous render
+ * (`renderToHTML(app, { url })`), so the server and hydrating client resolve
+ * the same route from the same URL.
+ */
+
+type ParamType<T extends string> = T extends "int" ? number : string
+type ParamOf<S extends string> =
+  S extends `:${infer Name}<${infer T}>` ? { [K in Name]: ParamType<T> }
+  : S extends `:${infer Name}` ? { [K in Name]: string }
+  : {}
+type Merge<T> = { [K in keyof T]: T[K] }
+export type RouteParams<P extends string> = Merge<
+  P extends `${infer Head}/${infer Rest}` ? ParamOf<Head> & RouteParams<Rest> : ParamOf<P>
+>
+
+export interface RouteDefinition<P extends string = string> {
+  readonly pattern: P
+  match(path: string): RouteParams<P> | null
+  href(params: RouteParams<P>): string
+  readonly content: (params: RouteParams<P>) => ViewValue
+}
+
+interface Segment { literal?: string; name?: string; type?: "int" | "string" }
+
+function parsePattern(pattern: string): Segment[] {
+  return pattern.split("/").filter(Boolean).map(part => {
+    const param = /^:([A-Za-z_$][\w$]*)(?:<(int|string)>)?$/.exec(part)
+    if (param) return { name: param[1], type: (param[2] ?? "string") as "int" | "string" }
+    if (part.startsWith(":")) throw new SyntaxError(`Invalid route segment "${part}" in "${pattern}"`)
+    return { literal: part }
+  })
+}
+
+function pathnameOf(url: string): string {
+  const cut = url.search(/[?#]/)
+  const path = cut < 0 ? url : url.slice(0, cut)
+  return path.startsWith("/") ? path : `/${path}`
+}
+
+export function Route<P extends string>(pattern: P, content: (params: RouteParams<P>) => ViewValue): RouteDefinition<P> {
+  const segments = parsePattern(pattern)
+  return Object.freeze({
+    pattern,
+    content,
+    match(url: string) {
+      const parts = pathnameOf(url).split("/").filter(Boolean)
+      if (parts.length !== segments.length) return null
+      const params: Record<string, string | number> = {}
+      for (let i = 0; i < segments.length; i++) {
+        const segment = segments[i]!
+        let part: string
+        try { part = decodeURIComponent(parts[i]!) } catch { return null }
+        if (segment.literal !== undefined) {
+          if (segment.literal !== part) return null
+        } else if (segment.type === "int") {
+          if (!/^-?\d+$/.test(part)) return null
+          params[segment.name!] = Number(part)
+        } else {
+          params[segment.name!] = part
+        }
+      }
+      return params as RouteParams<P>
+    },
+    href(params: RouteParams<P>) {
+      const values = params as Record<string, unknown>
+      return "/" + segments.map(segment => segment.literal ?? encodeURIComponent(String(values[segment.name!]))).join("/")
+    },
+  })
+}
+
+const location = State("/")
+let listening = false
+
+function browserWindow(): (Window & typeof globalThis) | undefined {
+  return typeof window !== "undefined" && typeof window.history?.pushState === "function" ? window : undefined
+}
+
+function currentURL(win: Window): string {
+  return win.location.pathname + win.location.search + win.location.hash
+}
+
+function ensureListening(): void {
+  const win = browserWindow()
+  if (!win || listening) return
+  listening = true
+  location.value = currentURL(win)
+  win.addEventListener("popstate", () => { location.value = currentURL(win) })
+}
+
+/** The current URL (path, query and hash). Reading it subscribes the reading View. */
+export function currentLocation(): string {
+  ensureListening()
+  return location.value
+}
+
+/** Push (or replace) a history entry and render the matching route. */
+export function navigate(to: string, options: { replace?: boolean } = {}): void {
+  const win = browserWindow()
+  if (win) {
+    ensureListening()
+    if (options.replace) win.history.replaceState(null, "", to)
+    else win.history.pushState(null, "", to)
+    location.value = currentURL(win)
+  } else {
+    location.value = to
+  }
+}
+
+/**
+ * Run `render` with the router location fixed to `url`. Used by SSR so one
+ * synchronous render resolves routes from the requested URL; the previous
+ * location is restored afterwards.
+ */
+export function withRouterLocation<T>(url: string, render: () => T): T {
+  const previous = location.value
+  location.value = url
+  try { return render() } finally { location.value = previous }
+}
+
+interface RouterProps { routes: readonly RouteDefinition<any>[]; fallback?: (path: string) => ViewValue }
+
+/**
+ * Renders the first route that matches the current location, or `fallback`.
+ * `NavigationRouter([Route("/", () => Home()), Route("/users/:id<int>", p => User(id: p.id))])`
+ */
+export const NavigationRouter = defineView<RouterProps>("NavigationRouter", {
+  intrinsic: false,
+  initializers: [initializer(
+    "NavigationRouter(_ routes: [Route], fallback: ((String) -> View)?)",
+    args => Array.isArray(args[0]),
+    args => {
+      const fallback = args[1] && typeof args[1] === "object" && !Array.isArray(args[1]) ? (args[1] as { fallback?: unknown }).fallback : args[1]
+      return { routes: args[0] as RouteDefinition<any>[], fallback: typeof fallback === "function" ? fallback as RouterProps["fallback"] : undefined }
+    },
+  )],
+  dependencies: () => [location],
+  body: props => {
+    const path = currentLocation()
+    for (const route of props.routes) {
+      const params = route.match(path)
+      if (params) return route.content(params)
+    }
+    return props.fallback ? props.fallback(path) : Element("p", { "data-mun-route": "unmatched" }, () => [Text(`No route for ${pathnameOf(path)}`)])
+  },
+})
+
+function modifiedClick(event: MouseEvent): boolean {
+  return event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+}
+
+/** An `<a href>` that navigates in place; modified clicks keep browser behavior. */
+export function RouteLink(label: string, to: string, attributes: Record<string, unknown> = {}) {
+  return Element("a", {
+    ...attributes,
+    href: to,
+    onClick: (event: MouseEvent) => {
+      if (modifiedClick(event)) return
+      event.preventDefault()
+      navigate(to)
+    },
+  } as never, () => [Text(label)])
+}

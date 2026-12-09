@@ -1,6 +1,7 @@
 import { isSafeUrlAttribute } from "./url-policy.js"
 import { isForeignComponent, renderViewNode, zeroGeometry, type CompiledTemplateValue, type MunRenderer, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
 import type { GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
+import { withRouterLocation } from "@mun-ui/core/router"
 import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, nativeElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
 
 
@@ -273,6 +274,12 @@ const htmlRenderer: MunRenderer<string> = {
     return `<div data-mun="GeometryReader">${render(zeroGeometry)}</div>`
   },
 }
-export function renderToHTML(value: ViewGraphValue): string {
-  return renderViewNode(value, htmlRenderer)
+export interface RenderToHTMLOptions {
+  /** Requested URL; routers resolve against it for this render. */
+  readonly url?: string
+}
+
+export function renderToHTML(value: ViewGraphValue, options: RenderToHTMLOptions = {}): string {
+  if (options.url === undefined) return renderViewNode(value, htmlRenderer)
+  return withRouterLocation(options.url, () => renderViewNode(value, htmlRenderer))
 }

@@ -17,6 +17,10 @@
       "types": "./dist/compat.d.ts",
       "import": "./dist/compat.js"
     },
+    "./router": {
+      "types": "./dist/router.d.ts",
+      "import": "./dist/router.js"
+    },
     "./swiftui-manifest": {
       "types": "./dist/api-manifest.d.ts",
       "import": "./dist/api-manifest.js"
