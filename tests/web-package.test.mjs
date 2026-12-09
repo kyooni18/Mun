@@ -40,6 +40,48 @@ test("@mun-ui/web renders the same core graph without React", () => {
   assert.doesNotMatch(independentTransforms, /transform:/)
 })
 
+test("@mun-ui/web preserves external children of an explicitly unmanaged host", async () => {
+  const dom = new JSDOM("<div id=app></div>")
+  const container = dom.window.document.querySelector("#app")
+  const refs = []
+  const ref = node => {
+    refs.push(node)
+    node.appendChild(node.ownerDocument.createElement("canvas"))
+    return () => refs.push("cleanup")
+  }
+  const ordinaryRef = node => {
+    if (node) node.appendChild(node.ownerDocument.createElement("canvas"))
+  }
+  let count
+  const App = defineView("UnmanagedHost", {
+    initializers: [initializer("UnmanagedHost()", args => args.length === 0)],
+    state: () => ({ count: count = State(0) }),
+    body: ({ count }) => Element("main", null,
+      Element("div", { "data-mun-unmanaged": "true", title: String(count.value), ref }),
+      Element("div", { title: String(count.value), ref: ordinaryRef }),
+      Element("p", null, count.value),
+    ),
+  })
+  const unmount = mount(App(), container)
+  const host = container.querySelector("[data-mun-unmanaged]")
+  const canvas = host.firstChild
+  assert.equal(canvas.localName, "canvas")
+  assert.equal(container.querySelectorAll("canvas").length, 2)
+  count.value = 1
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(container.querySelector("p").textContent, "1")
+  assert.equal(host.title, "1", "Mün still updates host props")
+  assert.equal(host.firstChild, canvas)
+  assert.equal(container.querySelectorAll("canvas").length, 1, "an ordinary host still reconciles descendants")
+  assert.deepEqual(refs, [host], "a stable callback is not reattached on update")
+  unmount()
+  assert.deepEqual(refs, [host, "cleanup"])
+  assert.equal(host.isConnected, false)
+  dom.window.close()
+})
+
+
 test("@mun-ui/web materializes compiled templates in SSR and DOM modes", () => {
   const template = defineCompiledTemplate({
     kind: "element", type: "div", props: { class: "compiled" }, children: [
@@ -519,12 +561,12 @@ test("@mun-ui/web keeps property-scoped animation domains independent on the dir
   dom.window.close()
 })
 
-test("@mun-ui/web infers intrinsic text-size motion from real geometry changes", async () => {
+for (const disableLayout of [false, true]) test(`@mun-ui/web ${disableLayout ? "can opt out of" : "infers"} intrinsic text-size motion`, async () => {
   let label
   let bodyRuns = 0
   const animation = Animation.easeInOut(0.05)
   const template = defineCompiledTemplate({
-    kind: "element", type: "span", props: null,
+    kind: "element", type: "span", props: disableLayout ? { "data-mun-layout-animation": "none" } : null,
     children: [{ kind: "slot", index: 0, identity: ["element", 0] }],
   }, 1, ["text"])
   const App = defineView("CompiledIntrinsicLayoutMotion", {
@@ -564,9 +606,14 @@ test("@mun-ui/web infers intrinsic text-size motion from real geometry changes",
   await Promise.resolve()
   assert.equal(bodyRuns, 1)
   assert.equal(element.textContent, "A considerably longer label")
-  assert.notEqual(element.style.scale, "", "intrinsic width delta should produce an independent FLIP scale channel")
-  await new Promise(resolve => setTimeout(resolve, 130))
-  assert.match(element.style.scale, /^1(?:\.0+)? 1(?:\.0+)?$/)
+  if (disableLayout) {
+    assert.equal(element.style.scale, "", "the box must not scale its contents")
+    assert.equal(element.style.translate, "")
+  } else {
+    assert.notEqual(element.style.scale, "", "intrinsic width delta should produce an independent FLIP scale channel")
+    await new Promise(resolve => setTimeout(resolve, 130))
+    assert.match(element.style.scale, /^1(?:\.0+)? 1(?:\.0+)?$/)
+  }
 
   unmount()
   dom.window.close()

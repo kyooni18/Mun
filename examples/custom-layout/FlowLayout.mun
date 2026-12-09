@@ -1,0 +1,54 @@
+// A flow layout: children fill a row left to right and wrap to the next row
+// when the proposed width runs out, like words in a paragraph.
+struct FlowLayout: Layout {
+  var spacing: Double = 8
+
+  // Shared by both phases so measurement and placement always agree.
+  func arrange(maxWidth: Double, subviews: Subviews) {
+    let x = 0
+    let y = 0
+    let rowHeight = 0
+    let width = 0
+    const points = []
+    subviews.forEach(subview => {
+      const size = subview.sizeThatFits(.unspecified)
+      if (x > 0 && x + size.width > maxWidth) {
+        x = 0
+        y += rowHeight + spacing
+        rowHeight = 0
+      }
+      points.push(CGPoint(x: x, y: y))
+      x += size.width + spacing
+      rowHeight = Math.max(rowHeight, size.height)
+      width = Math.max(width, x - spacing)
+    })
+    return { points: points, size: CGSize(width: width, height: y + rowHeight) }
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    return arrange(maxWidth: proposal.width ?? Infinity, subviews: subviews).size
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    const result = arrange(maxWidth: bounds.width, subviews: subviews)
+    subviews.forEach((subview, index) => {
+      const point = result.points[index]
+      subview.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), anchor: .topLeading, proposal: .unspecified)
+    })
+  }
+}
+
+struct FlowDemo: View {
+  @State var tags: [String] = ["Swift", "TypeScript", "Layout", "Flow", "Radial", "Mün", "Web", "React", "Vue"]
+
+  var body: some View {
+    VStack(spacing: 16) {
+      FlowLayout(spacing: 6) {
+        ForEach(tags, id: \.self) { tag in
+          Text(tag).padding(6).background(Color.gray.opacity(0.2))
+        }
+      }
+      Button("Add tag") { tags = [...tags, "Tag \(tags.count + 1)"] }
+    }
+  }
+}

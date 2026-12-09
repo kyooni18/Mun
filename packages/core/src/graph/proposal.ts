@@ -52,7 +52,7 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
   if (name === "Lifecycle") return recurse(content as ViewValue, parentAxis)
   if (name === "Spacer") return parentAxis === main
   if (name === "ScrollView" || name === "GeometryReader") return true
-  if (name === "TextField") return dimension === "width"
+  if (name === "TextField" || name === "Layout") return dimension === "width"
   if (name === "Group" || name === "Section") {
     return Array.isArray(content) && content.some(child => recurse(child as ViewValue, parentAxis))
   }

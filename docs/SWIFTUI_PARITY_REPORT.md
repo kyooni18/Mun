@@ -11,9 +11,9 @@ Snapshot: 5785 reference symbols of 107536 public symbols (sha256 761859433b7a�
 
 | Surface | Native semantic parity | Deliberate divergence | Compatibility-only | Unsupported (listed) |
 | --- | --- | --- | --- | --- |
-| View initializers | 19 | 7 | 4 | 28 Views |
+| View initializers | 19 | 7 | 4 | 29 Views |
 | Modifier overloads | 26 | 2 | 99 | 18 modifiers |
-| Value members | 48 | 19 | 0 | — |
+| Value members | 48 | 19 | 4 | — |
 
 Native lowering implements 26 View overloads, 28 modifier overloads and 67 value members; `pnpm check:swiftui-manifest` proves these sets equal the native claims above.
 
@@ -92,6 +92,10 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 
 | Type | Member | Source contract | Native | Web | Notes |
 | --- | --- | --- | --- | --- | --- |
+| ProposedViewSize | `init(width:height:)` | source-contract subset | compatibility-only | web approximation | Inside custom Layout code only. Dimensions are finite numbers, nil or .infinity. |
+| ProposedViewSize | `unspecified` | source-contract parity | compatibility-only | web approximation |  |
+| ProposedViewSize | `zero` | source-contract parity | compatibility-only | web approximation |  |
+| ProposedViewSize | `infinity` | source-contract parity | compatibility-only | web approximation |  |
 | Color | `init(_:red:green:blue:opacity:)` | source-contract subset | native semantic parity | web parity | Components are static numbers; only the .sRGB color space. |
 | Color | `init(_:white:opacity:)` | source-contract subset | native semantic parity | web parity | Components are static numbers; only the .sRGB color space. |
 | Color | `init(hue:saturation:brightness:opacity:)` | source-contract subset | native semantic parity | web parity | Components are static numbers. |
@@ -204,6 +208,7 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 | Path | no vector path primitive in Semantic UI IR |
 | Link | no URL opening service |
 | DisclosureGroup | use if with a Bool @State |
+| Layout | custom layout code measures live DOM boxes; web-family only (the compiler reports it on the IR path) |
 | ViewThatFits | layout-dependent View selection is not part of Semantic UI IR |
 | AnyView | Mün Views are lowered statically |
 | EmptyView | use an empty if branch |

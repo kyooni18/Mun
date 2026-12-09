@@ -12,7 +12,10 @@ const example = name => readFileSync(new URL(`../examples/language-web/${name}.m
 const moduleCache = new Map()
 async function load(name) {
   if (moduleCache.has(name)) return moduleCache.get(name)
-  const { code } = compileMunFile(example(name), `${name}.mun`)
+  return loadSource(name, example(name))
+}
+async function loadSource(name, source) {
+  const { code } = compileMunFile(source, `${name}.mun`)
   let js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
   for (const dependency of ["Counter", "Profile"]) {
     if (!js.includes(`./${dependency}.mun`)) continue
@@ -34,6 +37,41 @@ function input(root, value) {
   field.value = value
   field.dispatchEvent(new root.ownerDocument.defaultView.Event("input", { bubbles: true }))
 }
+
+test("compiled Element builders omit props and ForEach keys rows by tuple index", async () => {
+  const source = String.raw`struct TupleRows: View {
+    @State var rows = [["a", "Alpha"], ["b", "Beta"]]
+    var body: some View {
+      Element("section") {
+        Button("Reverse") { rows = [...rows].reverse() }
+        ForEach(rows, id: \.0) { row in Element("p") { row[1] } }
+      }
+    }
+  }
+  export default TupleRows()`
+  const literalSource = source.replace("ForEach(rows,", 'ForEach([["a", "Alpha"]],')
+  const model = createMunSemanticModel(literalSource, "TupleRows.mun")
+  const each = model.calls.find(call => call.callee === "ForEach")
+  assert.deepEqual(each.resolution.diagnostics, [])
+  assert.deepEqual(diagnoseMunSource(literalSource, "TupleRows.mun"), [])
+  const { module } = await loadSource("TupleRows", source)
+  const dom = new JSDOM("<div id=app></div>")
+  const root = dom.window.document.querySelector("#app")
+  const dispose = mount(module.default, root)
+  try {
+    const before = [...root.querySelectorAll("section > p")]
+    assert.deepEqual(before.map(row => row.textContent), ["Alpha", "Beta"])
+    button(root, "Reverse").click()
+    await flush()
+    const after = [...root.querySelectorAll("section > p")]
+    assert.deepEqual(after.map(row => row.textContent), ["Beta", "Alpha"])
+    assert.equal(after[0], before[1], "identity follows the first tuple field, not the row index")
+    assert.equal(after[1], before[0])
+  } finally {
+    dispose()
+    dom.window.close()
+  }
+})
 
 test("web language contract: shared compilation, bindings, async diagnostics and source ranges", () => {
   for (const name of ["Counter", "Profile", "App"]) assert.deepEqual(diagnoseMunSource(example(name), `${name}.mun`), [])

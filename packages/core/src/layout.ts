@@ -90,3 +90,6 @@ export function frameStyle(options: FrameOptions, inherited?: unknown): Record<s
     ...(height !== undefined || fillsHeight ? { gridTemplateRows: "minmax(0, 1fr)" } : {}),
   }
 }
+
+// Custom layouts (`Layout`) share this entry point to keep the package index small.
+export * from "./custom-layout.js"

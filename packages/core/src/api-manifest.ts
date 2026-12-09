@@ -367,6 +367,15 @@ const unitPoint = "string"
 
 const values = Object.freeze([
   {
+    // Custom layouts (`struct X: Layout`) are web-family only; see docs/CUSTOM_LAYOUT.md.
+    kind: "value",
+    name: "ProposedViewSize",
+    members: [
+      { signature: "init(width:height:)", parameters: [labeled("width", "number"), labeled("height", "number")], contract: "subset", subset: "Inside custom Layout code only. Dimensions are finite numbers, nil or .infinity.", web: "approximation" },
+      ...["unspecified", "zero", "infinity"].map(name => ({ signature: name, contract: "exact" as const, web: "approximation" as const })),
+    ],
+  },
+  {
     kind: "value",
     name: "Color",
     members: [
@@ -805,6 +814,7 @@ const unsupported = Object.freeze({
     { name: "Path", reason: "no vector path primitive in Semantic UI IR" },
     { name: "Link", reason: "no URL opening service" },
     { name: "DisclosureGroup", reason: "use if with a Bool @State" },
+    { name: "Layout", reason: "custom layout code measures live DOM boxes; web-family only (the compiler reports it on the IR path)" },
     { name: "ViewThatFits", reason: "layout-dependent View selection is not part of Semantic UI IR" },
     { name: "AnyView", reason: "Mün Views are lowered statically" },
     { name: "EmptyView", reason: "use an empty if branch" },

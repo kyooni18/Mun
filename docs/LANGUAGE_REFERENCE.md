@@ -81,6 +81,12 @@ Computed properties are evaluated during composition. `@Observable` classes and
 Observation semantics. A model can be explicitly shared through props/environment;
 instance State should not be exported as mutable module-wide storage.
 
+`struct Name: Layout { ... }` declares a custom layout container. It has stored
+properties as arguments and requires `sizeThatFits(proposal:subviews:cache:)` and
+`placeSubviews(in:proposal:subviews:cache:)`. It is used like a stack:
+`FlowLayout(spacing: 6) { ... }`. It is web-family only. The Semantic UI IR and native
+backends report it as unsupported. See [custom layout](CUSTOM_LAYOUT.md).
+
 Modifiers apply in authored order. Layout-neutral modifiers may merge props;
 modifiers requiring distinct layout/painting semantics can introduce wrappers.
 Changing state patches compatible DOM nodes so unrelated controls retain focus,

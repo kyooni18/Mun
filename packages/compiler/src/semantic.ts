@@ -21,6 +21,7 @@ import {
   type MunStructDeclaration,
   type MunSourceRange,
 } from "./ast.js"
+import { simpleSwiftKeyPath } from "./observable.js"
 import { createMunSourceMap, mapGeneratedPosition, type MunSourcePosition } from "./source-map.js"
 
 export interface MunSemanticInitializer {
@@ -439,6 +440,8 @@ function compilerSemanticArgument(
   declaredTypes: ReadonlyMap<string, string> = new Map(),
 ): SemanticArgument {
   const value = source.trim()
+  const keyPath = simpleSwiftKeyPath(value)
+  if (keyPath !== undefined) return { label, type: "string", value: keyPath }
   if (/^(?:\$[A-Za-z_$][A-Za-z0-9_$]*|Binding\s*\()/.test(value)) {
     const declared = declaredTypes.get(value.slice(1))
     const underlyingType = declared ? ({ String: "string", Int: "number", Double: "number", Bool: "boolean" }[declared] ?? declared) : "dynamic"

@@ -31,6 +31,7 @@ import { lowerBareClosureCalls, lowerLifecycleModifiers } from "./lifecycle.js"
 import { validateWebBindings, validateWebLowering } from "./web-analysis.js"
 import { canonicalViewSymbols } from "./semantic.js"
 import { addNamedImports, munBuiltinSymbols, resolveMunBuiltins } from "./builtins.js"
+import { lowerLayoutStructs } from "./layout-struct.js"
 import { createMunSourceMap, mapGeneratedPosition } from "./source-map.js"
 
 // Nested named calls are uncommon in ordinary argument expressions. Keep the
@@ -2116,7 +2117,7 @@ export interface MunTransformOptions {
 }
 
 export function transformMunSource(authoredSource: string, fileName = "mun-source.ts", options: MunTransformOptions = {}): string {
-  const source = /\.mun$/i.test(fileName) ? lowerBareClosureCalls(authoredSource) : authoredSource
+  const source = /\.mun$/i.test(fileName) ? lowerBareClosureCalls(lowerLayoutStructs(authoredSource)) : authoredSource
   if (/\.mun$/i.test(fileName)) {
     const originalDeclarations = parseMunStructs(source)
     validateWebBindings(originalDeclarations, initializerRegistryFor(originalDeclarations))

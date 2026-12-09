@@ -1,0 +1,38 @@
+// A radial layout: children sit evenly spaced on a circle.
+// SwiftUI equivalent: `struct RadialLayout: Layout` with sizeThatFits/placeSubviews.
+struct RadialLayout: Layout {
+  var radius: Double = 80
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    // Room for the circle plus the largest child, so no child overflows.
+    let largest = 0
+    subviews.forEach(subview => {
+      const size = subview.sizeThatFits(.unspecified)
+      largest = Math.max(largest, size.width, size.height)
+    })
+    return CGSize(width: radius * 2 + largest, height: radius * 2 + largest)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let step = Math.PI * 2 / Math.max(1, subviews.count)
+    subviews.forEach((subview, index) => {
+      let angle = step * index - Math.PI / 2
+      subview.place(at: CGPoint(x: bounds.midX + Math.cos(angle) * radius, y: bounds.midY + Math.sin(angle) * radius), anchor: .center, proposal: .unspecified)
+    })
+  }
+}
+
+struct RadialDemo: View {
+  @State var hours: [Int] = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+
+  var body: some View {
+    VStack(spacing: 16) {
+      RadialLayout(radius: 90) {
+        ForEach(hours, id: \.self) { hour in
+          Text("\(hour)").padding(6)
+        }
+      }
+      Button("Remove last") { hours = hours.slice(0, -1) }
+    }
+  }
+}

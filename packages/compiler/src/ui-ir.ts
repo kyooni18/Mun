@@ -1,3 +1,4 @@
+import { findLayoutStructs } from "./layout-struct.js"
 import { horizontalAlignments, overlayAlignments, paddingEdges } from './native-member-contract.js'
 import ts from "typescript"
 import { compileMotionPlan as compileInheritedMotionPlan, curves as inheritedCurves, spring as inheritedSpring, timing as inheritedTiming } from "@mun-ui/animation/core"
@@ -3068,6 +3069,22 @@ function validateChangedDeclarations(structs: readonly MunStructDeclaration[]): 
   return checked
 }
 
+/**
+ * Custom layouts (`struct X: Layout`) run measure/place code against live DOM
+ * boxes and exist only on the web renderers. The semantic UI IR (and every
+ * native backend built on it) has no equivalent, so say so instead of
+ * reporting the container as an unknown View.
+ */
+function assertNoCustomLayout(source: string, fileName: string): void {
+  const [layout] = findLayoutStructs(source)
+  if (!layout) return
+  const line = source.slice(0, layout.start).split("\n").length
+  throw new SyntaxError(
+    `${fileName}:${line}: custom Layout '${layout.name}' is unsupported by the Mün semantic UI IR and native backends; `
+    + "custom layouts are available only on the web family (@mun-ui/web, @mun-ui/react, @mun-ui/vue)",
+  )
+}
+
 function lowerMunUiProgram(
   source: string,
   fileName: string,
@@ -3075,6 +3092,7 @@ function lowerMunUiProgram(
   preparedStructs?: readonly MunStructDeclaration[],
 ): { program: MunUiProgram; lowerer: UiLowerer; declarationsChecked: number; lowering?: MunLoweringCacheStats } {
   assertCanonicalMunSource(source, fileName)
+  assertNoCustomLayout(source, fileName)
   const structs = preparedStructs ?? parseMunStructs(source)
   if (structs.length === 0) throw new SyntaxError("Native Mün requires a View struct entry point")
   // Canonical declaration rules (Swift type spellings, access levels). The

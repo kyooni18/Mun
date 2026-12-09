@@ -68,6 +68,8 @@ Element('button', { onPointerMove: event => event.preventDefault?.(), onKeyDown:
 // @ts-expect-error standard HTML event names are checked
 Element('button', { onClic: () => undefined })
 Element('mun-chart', { onAnything: () => undefined, 'data-series': 'revenue', 'aria-label': 'Chart' })
+Element('div', () => Text('Child without props'))
+Element('mun-chart', () => Text('Child without props'))
 Button('Save', () => undefined)
 Button(namedArguments({ action: () => undefined, label: () => Text('Label') }))
 const count = State(0)

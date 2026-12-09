@@ -722,6 +722,7 @@ function readLayoutBox(element: Element): DomLayoutBox | undefined {
 }
 
 function captureLayoutElement(element: Element, animation: Animation | null | undefined, context: DomRenderContext): void {
+  if (element.getAttribute("data-mun-layout-animation") === "none") return
   if (context.activeTransaction?.disablesAnimations) return
   const selected = animation === undefined ? context.activeTransaction?.animation : animation
   if (!selected) return
@@ -781,6 +782,7 @@ function precaptureLayout(roots: ArrayLike<Node>, context: DomRenderContext): vo
   while (stack.length > 0) {
     const element = stack.pop()!
     if (!record(element)) return
+    if (context.domProps.get(element)?.["data-mun-unmanaged"] === "true") continue
     const children = element.children
     for (let index = children.length - 1; index >= 0; index -= 1) stack.push(children[index])
   }
@@ -837,6 +839,7 @@ function flushLayoutMotion(context: DomRenderContext): void {
   }
   const changed: Array<{ readonly element: Element; readonly before: DomLayoutBox; readonly after: DomLayoutBox; readonly animation: Animation }> = []
   for (const [element, snapshot] of runtime.layoutSnapshots) {
+    if (element.getAttribute("data-mun-layout-animation") === "none") continue
     const after = readLayoutBox(element)
     if (!after) continue
     const { before } = snapshot
@@ -1924,6 +1927,10 @@ function reconcileDomNode(parent: Node, current: Node, next: Node, context: DomR
       )
     : undefined
   captureLayoutNeighborhood(currentElement, resolvedMotion.layoutAnimation, context)
+  const preserveExternalChildren =
+    context.domProps.get(currentElement)?.["data-mun-unmanaged"] === "true" &&
+    context.domProps.get(nextElement)?.["data-mun-unmanaged"] === "true" &&
+    domContentContainer(nextElement).firstChild === null
   if (context.domProps.get(nextElement)?.unsafeHTML != null && context.domProps.get(currentElement)?.unsafeHTML == null) {
     // innerHTML replaces managed descendants without going through reconciliation.
     // Release their listeners and resources first, even if their serialization
@@ -1950,7 +1957,7 @@ function reconcileDomNode(parent: Node, current: Node, next: Node, context: DomR
   commitResolvedMotionState(currentElement, resolvedMotion, context)
   if (resolvedContentTransition && runtime) runtime.contentTransitionStates.set(currentElement, resolvedContentTransition)
   if (reusable === current) runtime?.compiledTemplatePatches.get(next)?.()
-  if (reusable !== current && context.domProps.get(nextElement)?.unsafeHTML == null) {
+  if (reusable !== current && !preserveExternalChildren && context.domProps.get(nextElement)?.unsafeHTML == null) {
     const currentContent = domContentContainer(currentElement)
     const nextContent = domContentContainer(nextElement)
     const currentChildren = currentContent.childNodes

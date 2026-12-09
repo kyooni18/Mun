@@ -93,6 +93,7 @@
     "test:browser:vue": "node --test tests/vue-browser.test.mjs",
     "test:browser:web": "node --test tests/web-browser.test.mjs",
     "test:browser:layout": "node --test tests/layout-browser.test.mjs",
+    "test:browser:custom-layout": "node --test tests/custom-layout-browser.test.mjs",
     "test:browser:language-web": "node --test tests/language-web-browser.test.mjs",
     "test:browser:progressive-blur": "node --test tests/progressive-blur-browser.test.mjs",
     "demo:progressive-blur": "node examples/progressive-blur/server.mjs",

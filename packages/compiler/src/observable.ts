@@ -3,10 +3,16 @@ import { matching, skipComment, skipString, splitTopLevel } from "./scanner.js"
 import { lowerBoolToggle, lowerSwiftInterpolation, rewriteMemberReferences } from "./struct-state.js"
 
 const identifier = "[A-Za-z_$][A-Za-z0-9_$]*"
+const keyPathComponent = String.raw`${identifier}|(?:0|[1-9]\d*)(?![\w$])`
+const simpleKeyPath = new RegExp(String.raw`^\\\.(${keyPathComponent})$`)
 const statementBody = /^(?:return|const|let|var|if|for|while|switch|guard|throw)\b/m
 
+export function simpleSwiftKeyPath(source: string): string | undefined {
+  return simpleKeyPath.exec(source)?.[1]
+}
+
 /** Copy `source` with `transform` applied only outside strings and comments. */
-function outsideLiterals(source: string, transform: (code: string) => string): string {
+export function outsideLiterals(source: string, transform: (code: string) => string): string {
   let output = ""
   let code = ""
   let cursor = 0
@@ -28,12 +34,13 @@ function outsideLiterals(source: string, transform: (code: string) => string): s
 
 /**
  * Swift key paths and metatypes used by the environment:
- * `\.colorScheme` becomes `"colorScheme"`, `Model.self` becomes `Model`.
+ * `\.colorScheme` becomes `"colorScheme"`, `\.0` becomes `"0"`, and
+ * `Model.self` becomes `Model`.
  */
 export function lowerSwiftKeyPaths(source: string): string {
   if (!source.includes("\\.") && !source.includes(".self")) return source
   return outsideLiterals(source, code => code
-    .replace(new RegExp(`\\\\\\.(${identifier})`, "g"), (_, name: string) => JSON.stringify(name))
+    .replace(new RegExp(String.raw`\\\.(${keyPathComponent})`, "g"), (_, name: string) => JSON.stringify(name))
     .replace(new RegExp(`\\b([A-Z][A-Za-z0-9_$]*)\\.self\\b`, "g"), "$1"))
 }
 
