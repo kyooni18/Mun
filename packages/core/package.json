@@ -17,6 +17,10 @@
       "types": "./dist/compat.d.ts",
       "import": "./dist/compat.js"
     },
+    "./query": {
+      "types": "./dist/query.d.ts",
+      "import": "./dist/query.js"
+    },
     "./router": {
       "types": "./dist/router.d.ts",
       "import": "./dist/router.js"

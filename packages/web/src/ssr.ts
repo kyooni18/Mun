@@ -2,6 +2,7 @@ import { isSafeUrlAttribute } from "./url-policy.js"
 import { isForeignComponent, renderViewNode, zeroGeometry, type CompiledTemplateValue, type MunRenderer, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
 import type { GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
 import { withRouterLocation } from "@mun-ui/core/router"
+import { withQueryClient, type QueryClient } from "@mun-ui/core/query"
 import { StateRecorder, type MunStatePayload } from "./state-payload.js"
 import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, nativeElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
 
@@ -293,13 +294,14 @@ export function renderToHTML(value: ViewGraphValue, options: RenderToHTMLOptions
  * `statePayloadScript(payload)` in the page; `mount(app, el, { hydrate: true })`
  * reads it automatically.
  */
-export function renderToHTMLWithState(value: ViewGraphValue, options: RenderToHTMLOptions & { readonly data?: Record<string, unknown> } = {}): { html: string; payload: MunStatePayload } {
+export function renderToHTMLWithState(value: ViewGraphValue, options: RenderToHTMLOptions & { readonly queries?: QueryClient } = {}): { html: string; payload: MunStatePayload } {
   const recorder = new StateRecorder()
   const previous = activeRecorder
   activeRecorder = recorder
   try {
-    const html = renderToHTML(value, options)
-    return { html, payload: recorder.payload(options.data) }
+    const queries = options.queries
+    const html = queries ? withQueryClient(queries, () => renderToHTML(value, options)) : renderToHTML(value, options)
+    return { html, payload: recorder.payload(queries?.dehydrate()) }
   } finally {
     activeRecorder = previous
   }

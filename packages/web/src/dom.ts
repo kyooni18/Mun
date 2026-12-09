@@ -56,6 +56,7 @@ import { activateWebPresentation, disposeWebPresentation } from "./presentation.
 import { cancelWebContentTransition, playWebTextContentTransition, prepareWebSymbolContentTransition } from "./content-transition.js"
 import { applyPatchIR, definePatchIR, type PatchIR } from "./patch-ir.js"
 import { readStatePayload, StateAdopter, type MunStatePayload } from "./state-payload.js"
+import { seedQueryCache } from "@mun-ui/core/query"
 import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas } from "./gpu-island.js"
 
 interface DomViewBoundary {
@@ -4333,7 +4334,10 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
     }
     if (options.hydrate) {
       const payload = options.state === undefined ? readStatePayload(document) : options.state ?? undefined
-      if (payload) context.stateAdopter = new StateAdopter(payload)
+      if (payload) {
+        if (payload.data) seedQueryCache(payload.data)
+        context.stateAdopter = new StateAdopter(payload)
+      }
     }
     const viewRuntime: DomViewRuntime = {
       boundaries: new Map(),

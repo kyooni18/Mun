@@ -26,6 +26,6 @@ mount(App, document.getElementById("app")!, { hydrate: true })
 - `<` is escaped, so payload strings cannot close the script element.
 - `mount(..., { hydrate: true, state: payload })` passes a payload explicitly;
   `state: null` ignores any payload in the document.
-- The payload has an optional `data` field reserved for the keyed data cache.
+- The payload's `data` field carries the query cache (see [data](DATA.md)).
 
 Covered by `tests/ssr-state.test.mjs`.
