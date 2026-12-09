@@ -164,6 +164,11 @@ jobs:
       - run: MUN_WEB_BROWSER_URL=http://127.0.0.1:5174/web-index.html pnpm run test:browser:web
       - run: MUN_PARITY_REACT_URL=http://127.0.0.1:5180/parity-react-index.html MUN_PARITY_VUE_URL=http://127.0.0.1:5181/parity-vue-index.html MUN_PARITY_WEB_URL=http://127.0.0.1:5182/parity-web-index.html pnpm run test:browser:parity
       - run: MUN_SHOWCASE_URL=http://127.0.0.1:5183/showcase-index.html pnpm run test:browser:showcase
+      # Self-hosted suites: each starts its own server or bundles its own fixture.
+      - run: pnpm run test:browser:language-web
+      - run: pnpm run test:browser:custom-layout
+      - run: pnpm run test:browser:layout
+      - run: pnpm run test:browser:progressive-blur
 
   benchmark:
     name: Modifier benchmark

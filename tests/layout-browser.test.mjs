@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import test from "node:test"
-import { fileURLToPath } from "node:url"
+import { createRequire } from "node:module"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 // Real layout is required: lazy ranges, row measurement, scroll anchoring and
 // GeometryReader frames all read live geometry, which jsdom does not provide.
@@ -38,7 +39,7 @@ mount(VStack(Sidebar(), Measured()), document.getElementById("root"))
 `
 
 async function openPage(source, ready = "[data-mun-lazy-item]") {
-  const { build } = await import("esbuild")
+  const { build } = await importEsbuild()
   const { chromium } = await import("@playwright/test")
   const bundle = await build({ stdin: { contents: source, resolveDir: process.cwd(), loader: "js" }, bundle: true, format: "iife", write: false, logLevel: "silent" })
   const script = bundle.outputFiles[0].text
@@ -166,3 +167,11 @@ test("Stack and Text negotiate width and height in the browser", async () => {
     assert.deepEqual(errors, [])
   } finally { await close() }
 })
+
+// esbuild is a vite dependency and is not hoisted to the workspace root.
+async function importEsbuild() {
+  try { return await import("esbuild") } catch {
+    const fromVite = createRequire(createRequire(new URL("../package.json", import.meta.url)).resolve("vite/package.json"))
+    return import(pathToFileURL(fromVite.resolve("esbuild")).href)
+  }
+}
