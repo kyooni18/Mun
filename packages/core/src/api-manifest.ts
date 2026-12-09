@@ -276,7 +276,7 @@ const views = Object.freeze({
     kind: "view",
     name: "ScrollView",
     initializers: [
-      { signature: "init(_:content:)", parameters: [positional("axes", "string", false), content()], contract: "subset", subset: "One axis (.vertical or .horizontal); the two-axis set is not accepted.", native: "parity", web: "approximation" },
+      { signature: "init(_:content:)", parameters: [positional("axes", "string", false), content()], contract: "subset", subset: "One axis (.vertical or .horizontal), or the two-axis set [.horizontal, .vertical] (web scrolls both axes).", native: "parity", web: "approximation" },
     ],
   },
   ForEach: {
@@ -284,7 +284,7 @@ const views = Object.freeze({
     name: "ForEach",
     initializers: [
       { signature: "init(_:id:content:)", parameters: [positional("data", "array"), labeled("id"), content()], contract: "subset", subset: "Data is @State or @Binding collection state, an item field, or one filter of them; the content closure takes the element (not a Binding).", native: "parity", web: "approximation" },
-      { signature: "init(_:content:)", parameters: [positional("data", "array"), content()], contract: "subset", subset: "Elements are identified by their `id` field (Mün records have no Identifiable conformance); Range<Int> data is not accepted.", native: "parity", web: "approximation" },
+      { signature: "init(_:content:)", parameters: [positional("data", "array"), content()], contract: "subset", subset: "Elements are identified by their `id` field (Mün records have no Identifiable conformance). Range<Int> data (0..<n, a...b) lowers to an integer array.", native: "parity", web: "approximation" },
     ],
   },
   Group: {
@@ -594,7 +594,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   {
     kind: "modifier",
     name: "pickerStyle",
-    signatures: [{ signature: "pickerStyle(_:)", parameters: [positional("style")], contract: "subset", subset: "Only .radioGroup.", native: "parity", web: "approximation" }],
+    signatures: [{ signature: "pickerStyle(_:)", parameters: [positional("style")], contract: "subset", subset: "Native: only .radioGroup. Web: .automatic/.menu render a <select>; .segmented, .radioGroup, .inline and .palette render a native radio group.", native: "parity", web: "approximation" }],
     compat: { signatures: ["pickerStyle(_:)"] },
   },
   {

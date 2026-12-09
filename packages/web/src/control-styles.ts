@@ -3,7 +3,7 @@ const supportedStyles = {
   controlSize: ["mini", "small", "regular", "large", "extraLarge"],
   buttonStyle: ["automatic", "plain", "borderless", "bordered", "borderedProminent", "link"],
   toggleStyle: ["automatic", "checkbox", "switch"],
-  pickerStyle: ["automatic", "menu"],
+  pickerStyle: ["automatic", "menu", "segmented", "radioGroup", "inline", "palette"],
   textFieldStyle: ["automatic", "plain", "roundedBorder"],
   textEditorStyle: ["automatic", "plain"],
   listStyle: ["automatic", "plain", "inset", "grouped", "insetGrouped", "sidebar"],
@@ -104,6 +104,16 @@ export const controlStylesCSS = [
 
   ...['automatic', 'menu'].map(value => theme('pickerStyle', value, { 'picker-appearance': 'auto' })),
   scope('pickerStyle', picker, 'appearance:var(--mun-picker-appearance);font-family:inherit;max-width:100%;box-sizing:border-box;accent-color:var(--mun-tint,auto)'),
+
+  ':where([data-mun="Picker"][role="radiogroup"]){display:inline-flex;flex-wrap:wrap;gap:0.5em;accent-color:var(--mun-tint,auto)}',
+  ':where([data-mun="Picker"][role="radiogroup"]) > label{display:inline-flex;align-items:center;gap:0.25em}',
+  ':where([data-mun-picker-style="radioGroup"][role="radiogroup"]){flex-direction:column;align-items:flex-start}',
+  ':where([data-mun="Picker"][data-mun-picker-style="segmented"]){gap:0;border:1px solid GrayText;border-radius:0.5em;overflow:hidden}',
+  ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label{position:relative;padding:0.25em 0.75em;cursor:pointer}',
+  ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label + label{border-inline-start:1px solid GrayText}',
+  ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label:has(input:checked){background:var(--mun-tint,#1769e0);color:white}',
+  ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) input{position:absolute;opacity:0;pointer-events:none}',
+  ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label:has(input:focus-visible){outline:2px solid var(--mun-tint,#1769e0);outline-offset:-2px}',
 
   theme('textFieldStyle', 'automatic', fieldBase),
   theme('textFieldStyle', 'plain', { ...fieldBase, 'field-appearance': 'none', 'field-background': 'transparent', 'field-color': 'currentColor', 'field-border': '0px solid transparent', 'field-padding-y': '0px', 'field-padding-x': '0px' }),

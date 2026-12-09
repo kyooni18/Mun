@@ -463,6 +463,8 @@ function compilerSemanticArgument(
   if (/^null$/.test(value)) return { label, type: "null" }
   if (/^undefined$/.test(value)) return { label, type: "undefined" }
   if (/^(?:\[|Array\s*\()/.test(value)) return { label, type: "array" }
+  // Swift ranges (`0..<n`, `1...3`) lower to integer arrays.
+  if (/^[\w$().+\-*\s]+?\.\.[.<][\w$().+\-*\s]+$/.test(value)) return { label, type: "array" }
   if (/^\{[\s\S]*\}$/.test(value)) return { label, type: "object" }
   if (/=>|^function\b/.test(value)) return { label, type: "function" }
   const declared = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(value) ? declaredTypes.get(value) : undefined

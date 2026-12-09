@@ -222,6 +222,43 @@ function applyContentModifier(node: ViewNode, value: ContentModifier): Modifiabl
   return decorate(result)
 }
 
+const radioPickerStyles = new Set(["segmented", "radioGroup", "inline", "palette"])
+
+/**
+ * `.segmented` / `.radioGroup` / `.inline` render a Picker's `<select>` as a
+ * native radio group so every option stays visible. It keeps the select's
+ * change handler. The group name comes from the option values, so SSR and
+ * hydration agree.
+ */
+function radioPicker(content: ViewNode, style: string): ViewNode {
+  if (!radioPickerStyles.has(style) || typeof content !== "object" || content === null) return content
+  const node = content as { kind?: string; type?: string; props?: Record<string, unknown>; children?: unknown[] }
+  if (node.kind !== "element" || node.type !== "select" || node.props?.["data-mun"] !== "Picker") return content
+  const props = node.props
+  const onChange = props.onChange as ((event: { target: { value: string } }) => void) | undefined
+  const options = (node.children ?? []) as { props?: Record<string, unknown>; children?: unknown[] }[]
+  const name = `mun-picker-${String(props["aria-label"] ?? "")}-${options.map(option => String(option.props?.value)).join("|").replace(/[^\w-]/g, "_")}`
+  return viewElement("div", {
+    "data-mun": "Picker",
+    "data-mun-picker-style": style,
+    role: "radiogroup",
+    ...(props["aria-label"] === undefined ? {} : { "aria-label": props["aria-label"] }),
+  }, options.map(option => {
+    const value = String(option.props?.value)
+    return viewElement("label", {}, [
+      viewElement("input", {
+        type: "radio",
+        name,
+        value,
+        checked: String(props.value) === value,
+        disabled: option.props?.disabled,
+        onChange: () => onChange?.({ target: { value } }),
+      }, []),
+      viewElement("span", {}, (option.children ?? []) as never),
+    ])
+  }))
+}
+
 function applyModifier(content: ViewNode, name: string, arguments_: readonly unknown[]): ModifiableViewNode {
   return modifiedContent(content, { name, arguments: arguments_ })
 }
@@ -382,7 +419,7 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   controlSize(this: ViewNode, value: string) { return applyModifier(this, "controlSize", [value]) },
   buttonStyle(this: ViewNode, value: string) { return applyModifier(this, "buttonStyle", [value]) },
   toggleStyle(this: ViewNode, value: string) { return applyModifier(this, "toggleStyle", [value]) },
-  pickerStyle(this: ViewNode, value: string) { return applyModifier(this, "pickerStyle", [value]) },
+  pickerStyle(this: ViewNode, value: string) { return applyModifier(radioPicker(this, value), "pickerStyle", [value]) },
   textFieldStyle(this: ViewNode, value: string) { return applyModifier(this, "textFieldStyle", [value]) },
   textEditorStyle(this: ViewNode, value: string) { return applyModifier(this, "textEditorStyle", [value]) },
   listStyle(this: ViewNode, value: string) { return applyModifier(this, "listStyle", [value]) },

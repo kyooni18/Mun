@@ -250,6 +250,14 @@ function isScrollAxis(value: unknown): value is ScrollAxis {
   return typeof value === "string" && scrollAxes.has(value as ScrollAxis)
 }
 
+/** SwiftUI's `[.horizontal, .vertical]` axis set, normalized to one axis value. */
+function scrollAxisSet(value: unknown): ScrollAxis | undefined {
+  if (!Array.isArray(value) || value.length === 0 || !value.every(isScrollAxis)) return undefined
+  const horizontal = value.some(axis => axis !== "vertical")
+  const vertical = value.some(axis => axis !== "horizontal")
+  return horizontal && vertical ? "both" : horizontal ? "horizontal" : "vertical"
+}
+
 export interface ScrollViewProps { readonly axis?: ScrollAxis; readonly content: ViewValue[] }
 export interface ScrollViewCall {
   (content: ViewBuilderClosure): ReturnType<typeof viewElement>
@@ -270,6 +278,12 @@ export const ScrollView = defineBuiltinView<ScrollViewProps>(
       args => args.length === 2 && isScrollAxis(args[0]) && typeof args[1] === "function",
       args => ({ axis: args[0] as ScrollAxis, content: resolveBuilderInput(args[1]) }),
       [initializerKinds.value(true, "axis", undefined, scrollAxisType), scrollContent],
+    ),
+    initializer(
+      "ScrollView(axes, @ViewBuilder content)",
+      args => args.length === 2 && scrollAxisSet(args[0]) !== undefined && typeof args[1] === "function",
+      args => ({ axis: scrollAxisSet(args[0]), content: resolveBuilderInput(args[1]) }),
+      [initializerKinds.value(true, "axes", undefined, "array"), scrollContent],
     ),
     initializer(
       "ScrollView(content, axis?)",

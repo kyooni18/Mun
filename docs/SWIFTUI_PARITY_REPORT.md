@@ -37,9 +37,9 @@ Native lowering implements 26 View overloads, 28 modifier overloads and 67 value
 | VStack | `init(alignment:spacing:content:)` | source-contract parity | native semantic parity | web approximation |  |
 | HStack | `init(alignment:spacing:content:)` | source-contract subset | native semantic parity | web approximation | Text-baseline alignments are not accepted. |
 | ZStack | `init(alignment:content:)` | source-contract subset | native semantic parity | web approximation | Text-baseline alignments are not accepted. |
-| ScrollView | `init(_:content:)` | source-contract subset | native semantic parity | web approximation | One axis (.vertical or .horizontal); the two-axis set is not accepted. |
+| ScrollView | `init(_:content:)` | source-contract subset | native semantic parity | web approximation | One axis (.vertical or .horizontal), or the two-axis set [.horizontal, .vertical] (web scrolls both axes). |
 | ForEach | `init(_:id:content:)` | source-contract subset | native semantic parity | web approximation | Data is @State or @Binding collection state, an item field, or one filter of them; the content closure takes the element (not a Binding). |
-| ForEach | `init(_:content:)` | source-contract subset | native semantic parity | web approximation | Elements are identified by their `id` field (Mün records have no Identifiable conformance); Range<Int> data is not accepted. |
+| ForEach | `init(_:content:)` | source-contract subset | native semantic parity | web approximation | Elements are identified by their `id` field (Mün records have no Identifiable conformance). Range<Int> data (0..<n, a...b) lowers to an integer array. |
 | Group | `init(content:)` | source-contract parity | native semantic parity | web parity |  |
 | Spacer | `init(minLength:)` | source-contract parity | native semantic parity | web approximation |  |
 | Divider | `init()` | source-contract parity | native semantic parity | web approximation |  |
@@ -73,7 +73,7 @@ Native lowering implements 26 View overloads, 28 modifier overloads and 67 value
 | View | `.id(_:)` | source-contract subset | native semantic parity | web parity | String or number identity values. |
 | View | `.disabled(_:)` | source-contract parity | native semantic parity | web approximation |  |
 | View | `.tag(_:includeOptional:)` | source-contract subset | native semantic parity | web approximation | Only inside Picker content, with a static string or number. |
-| View | `.pickerStyle(_:)` | source-contract subset | native semantic parity | web approximation | Only .radioGroup. |
+| View | `.pickerStyle(_:)` | source-contract subset | native semantic parity | web approximation | Native: only .radioGroup. Web: .automatic/.menu render a <select>; .segmented, .radioGroup, .inline and .palette render a native radio group. |
 | View | `.accessibilityLabel(_:)` | source-contract subset | native semantic parity | web approximation | A static String. |
 | View | `.onAppear(perform:)` | source-contract subset | native semantic parity | web approximation | The action body is a native state action. |
 | View | `.onDisappear(perform:)` | source-contract subset | native semantic parity | web approximation | The action body is a native state action. |
