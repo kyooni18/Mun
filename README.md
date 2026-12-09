@@ -68,6 +68,14 @@ native file services. See [desktop setup and APIs](docs/DESKTOP.md) and
 [validation boundaries](docs/DESKTOP_VALIDATION.md). The older `--target native`
 GPU/IR implementation remains explicitly experimental.
 
+## Support tiers
+
+| Tier | Targets | Promise |
+| --- | --- | --- |
+| 1 | `.mun` → web (DOM + SSR/hydration), desktop (Tauri) | Every change is gated by `pnpm test` and the browser suites in CI; regressions block release. |
+| 2 | React, Vue, Astro and Vite adapters | Built and smoke-tested in CI; fixes land, but new features reach them after Tier 1. |
+| Frozen | Rust native runtime, compute/GPU islands | Kept compiling; no new features until Tier 1 is complete. |
+
 ## Local development
 
 ```bash
