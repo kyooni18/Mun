@@ -10,10 +10,10 @@ const specifiers = {
 }
 
 /** Compiles one `.mun` source and imports it, resolving @mun-ui/core specifiers to dist. */
-export async function loadMun(source, name = "Test") {
+export async function loadMun(source, name = "Test", extraSpecifiers = {}) {
   const { code } = compileMunFile(source, `${name}.mun`)
   let js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
-  for (const [specifier, url] of Object.entries(specifiers)) js = js.replaceAll(JSON.stringify(specifier), JSON.stringify(url))
+  for (const [specifier, url] of Object.entries({ ...extraSpecifiers, ...specifiers })) js = js.replaceAll(JSON.stringify(specifier), JSON.stringify(url))
   return import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`)
 }
 

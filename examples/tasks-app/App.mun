@@ -1,0 +1,133 @@
+import { Element } from "@mun-ui/core"
+import { NavigationRouter, Route, RouteLink, navigate } from "@mun-ui/core/router"
+import { fetchJSON, invalidate, mutate, peekQuery, query, queryRevision } from "@mun-ui/core/query"
+import { decodeTask, decodeTasks } from "./decode.js"
+
+// Tasks: router (list + typed detail route), keyed data (query/mutate/invalidate)
+// and a validated form. Transport lives in server.mjs; UI behavior lives here.
+
+struct TaskList: View {
+  @State var tasks = peekQuery(["tasks"]) ?? null
+  @State var error = ""
+
+  func load(signal) async {
+    try {
+      let value = await query(["tasks"], s => fetchJSON("/api/tasks", { signal: s }, decodeTasks), { signal })
+      if (!signal.aborted) { tasks = value; error = "" }
+    } catch (failure) {
+      if (!signal.aborted) { error = "Could not load tasks." }
+    }
+  }
+
+  var body: some View {
+    Element("section", { "aria-label": "Tasks" }) {
+      if error.length > 0 {
+        Element("p", { role: "alert" }) { Text(error) }
+      } else if tasks === null {
+        Text("Loading…")
+      } else if tasks.length === 0 {
+        Text("No tasks yet.")
+      } else {
+        Element("ul") {
+          ForEach(tasks, id: \.id) { task in
+            Element("li") { RouteLink(task.done ? "✓ \(task.title)" : task.title, "/tasks/\(task.id)") }
+          }
+        }
+      }
+      NewTaskForm()
+    }
+    .task(id: queryRevision()) { signal in await load(signal) }
+  }
+}
+
+struct NewTaskForm: View {
+  @State var title = ""
+  @State var status = ""
+  @State var saving = false
+
+  func submit() async {
+    let trimmed = title.trim()
+    if (trimmed.length === 0) { status = "Enter a title."; return }
+    if (trimmed.length > 80) { status = "Keep titles under 80 characters."; return }
+    saving = true
+    status = "Saving…"
+    try {
+      await mutate(signal => fetchJSON("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: trimmed }),
+        signal
+      }, decodeTask), { invalidates: [["tasks"]] })
+      title = ""
+      status = "Added."
+    } catch (failure) {
+      status = "Save failed. Try again."
+    }
+    saving = false
+  }
+
+  var body: some View {
+    Element("form", { onSubmit: event => { event.preventDefault(); submit() } }) {
+      TextField("New task", text: $title)
+      Element("button", { type: "submit", "aria-disabled": saving }) { Text("Add task") }
+      Element("p", { role: "status", "aria-live": "polite" }) { Text("\(status)") }
+    }
+  }
+}
+
+struct TaskDetail: View {
+  var id: Int
+  @State var task = null
+  @State var error = ""
+
+  func load(signal) async {
+    try {
+      let value = await query(["tasks", id], s => fetchJSON("/api/tasks/\(id)", { signal: s }, decodeTask), { signal })
+      if (!signal.aborted) { task = value; error = "" }
+    } catch (failure) {
+      if (!signal.aborted) { error = failure?.status === 404 ? "Task not found." : "Could not load task." }
+    }
+  }
+
+  func toggle() async {
+    try {
+      await mutate(signal => fetchJSON("/api/tasks/\(id)", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done: !task.done }),
+        signal
+      }, decodeTask), { invalidates: [["tasks"]] })
+    } catch (failure) {
+      error = "Update failed."
+    }
+  }
+
+  var body: some View {
+    Element("article") {
+      if error.length > 0 {
+        Element("p", { role: "alert" }) { Text(error) }
+      } else if task === null {
+        Text("Loading…")
+      } else {
+        Element("h2") { Text(task.title) }
+        Toggle("Done", isOn: Binding(() => task.done, value => { toggle() })).toggleStyle(.switch)
+      }
+      Button("Back to list") { navigate("/") }
+    }
+    .task(id: "\(id):\(queryRevision())") { signal in await load(signal) }
+  }
+}
+
+struct App: View {
+  var body: some View {
+    Element("main") {
+      Element("h1") { Text("Tasks") }
+      NavigationRouter([
+        Route("/", () => TaskList()),
+        Route("/tasks/:id<int>", params => TaskDetail(id: params.id))
+      ], { fallback: path => Text("Not found: \(path)") })
+    }
+  }
+}
+
+export default App()
