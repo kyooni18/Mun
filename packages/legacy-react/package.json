@@ -52,6 +52,7 @@
     "watch": "tsc -w -p tsconfig.json --preserveWatchOutput"
   },
   "dependencies": {
+    "@mun-ui/react": "workspace:*",
     "@mun-ui/core": "workspace:*",
     "typescript": "^5.9.3"
   },

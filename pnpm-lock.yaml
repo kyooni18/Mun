@@ -167,6 +167,9 @@ importers:
       '@mun-ui/core':
         specifier: workspace:*
         version: link:../core
+      '@mun-ui/react':
+        specifier: workspace:*
+        version: link:../react
       react:
         specifier: '>=18 <20'
         version: 19.3.1
