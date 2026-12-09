@@ -4,6 +4,7 @@
   "description": "Mün language tooling plus native dev, runtime inspection, diagnostics, and source navigation.",
   "version": "0.2.1",
   "publisher": "mun",
+  "icon": "icons/icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/kyooni18/Mun"
@@ -17,7 +18,8 @@
     "protocol.mjs",
     "language-configuration.json",
     "syntaxes",
-    "package.json"
+    "package.json",
+    "icons"
   ],
   "engines": {
     "vscode": "^1.85.0"
@@ -52,7 +54,11 @@
         "extensions": [
           ".mun"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/mun-light.svg",
+          "dark": "./icons/mun-dark.svg"
+        }
       }
     ],
     "grammars": [
