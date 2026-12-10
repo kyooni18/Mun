@@ -81,3 +81,19 @@ test("SSR-prefetched query data seeds the client cache so .task does not refetch
     dom.window.close()
   }
 })
+
+test("invalidate during an in-flight fetch does not let the old result count as fresh", async () => {
+  const client = new QueryClient()
+  const releases = []
+  const fetcher = () => new Promise(resolve => releases.push(resolve))
+  const first = client.query(["todos"], fetcher)
+  client.invalidate(["todos"])
+  const second = client.query(["todos"], fetcher)
+  assert.equal(releases.length, 2, "a query after invalidate starts a new fetch")
+  releases[0]("old")
+  assert.equal(await first, "old")
+  releases[1]("new")
+  assert.equal(await second, "new")
+  assert.equal(await client.query(["todos"], fetcher), "new")
+  assert.equal(releases.length, 2)
+})

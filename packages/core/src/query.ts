@@ -37,6 +37,8 @@ interface Entry {
   hasValue: boolean
   updatedAt: number
   stale: boolean
+  /** Bumped by `invalidate`; a fetch started before it must not mark the entry fresh. */
+  generation?: number
   inflight?: { promise: Promise<unknown>; controller: AbortController; waiters: number }
 }
 
@@ -80,10 +82,11 @@ export class QueryClient {
     if (!entry.inflight) {
       const controller = new AbortController()
       const target = entry
+      const generation = target.generation ?? 0
       const promise = (async () => {
         const raw = await fetcher(controller.signal)
         const value = options.decode ? options.decode(raw) : raw
-        if (!controller.signal.aborted && this.entries.get(hash) === target) {
+        if (!controller.signal.aborted && this.entries.get(hash) === target && (target.generation ?? 0) === generation) {
           Object.assign(target, { value, hasValue: true, updatedAt: Date.now(), stale: false })
         }
         return value
@@ -114,7 +117,13 @@ export class QueryClient {
   /** Marks entries whose key starts with `prefix` stale (all entries when omitted). */
   invalidate(prefix: QueryKey = []): void {
     for (const [hash, entry] of this.entries) {
-      if (prefix.length === 0 || startsWith(hash, prefix)) entry.stale = true
+      if (prefix.length === 0 || startsWith(hash, prefix)) {
+        entry.stale = true
+        // A fetch already in flight may carry pre-invalidation data: let the
+        // next query start a new one instead of joining it.
+        entry.generation = (entry.generation ?? 0) + 1
+        entry.inflight = undefined
+      }
     }
     revision.value += 1
   }
