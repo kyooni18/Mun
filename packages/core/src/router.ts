@@ -160,13 +160,23 @@ function modifiedClick(event: MouseEvent): boolean {
   return event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
 }
 
+/** Links that open elsewhere, download, or leave the origin keep browser behavior. */
+function leavesPage(to: string, attributes: Record<string, unknown>): boolean {
+  const target = attributes.target
+  if (typeof target === "string" && target !== "" && target.toLowerCase() !== "_self") return true
+  if (attributes.download !== undefined && attributes.download !== false) return true
+  const win = browserWindow()
+  if (!win) return false
+  try { return new URL(to, win.location.href).origin !== win.location.origin } catch { return true }
+}
+
 /** An `<a href>` that navigates in place; modified clicks keep browser behavior. */
 export function RouteLink(label: string, to: string, attributes: Record<string, unknown> = {}) {
   return Element("a", {
     ...attributes,
     href: to,
     onClick: (event: MouseEvent) => {
-      if (modifiedClick(event)) return
+      if (modifiedClick(event) || leavesPage(to, attributes)) return
       event.preventDefault()
       navigate(to)
     },

@@ -4,7 +4,7 @@ import ts from "typescript"
 import { JSDOM } from "jsdom"
 import { compileMunFile, diagnoseMunSource } from "../packages/compiler/dist/index.js"
 import { mount, renderToHTML } from "../packages/web/dist/index.js"
-import { Route } from "../packages/core/dist/router.js"
+import { Route, RouteLink } from "../packages/core/dist/router.js"
 
 const coreURL = new URL("../packages/core/dist/index.js", import.meta.url).href
 const routerURL = new URL("../packages/core/dist/router.js", import.meta.url).href
@@ -84,5 +84,27 @@ test("router renders the requested URL on the server, hydrates in place and foll
     dispose()
     globalThis.window = previous.window
     window.close()
+  }
+})
+
+test("RouteLink leaves new-tab, download and cross-origin clicks to the browser", () => {
+  const dom = new JSDOM("", { url: "http://localhost/start" })
+  const previous = globalThis.window
+  globalThis.window = dom.window
+  const click = () => ({ defaultPrevented: false, button: 0, prevented: false, preventDefault() { this.prevented = true } })
+  try {
+    for (const [to, attributes] of [["/a", { target: "_blank" }], ["/a", { download: "" }], ["https://example.com/a", {}]]) {
+      const event = click()
+      RouteLink("x", to, attributes).props.onClick(event)
+      assert.equal(event.prevented, false, `${to} ${JSON.stringify(attributes)}`)
+      assert.equal(dom.window.location.pathname, "/start")
+    }
+    const event = click()
+    RouteLink("x", "/b").props.onClick(event)
+    assert.equal(event.prevented, true)
+    assert.equal(dom.window.location.pathname, "/b")
+  } finally {
+    globalThis.window = previous
+    dom.window.close()
   }
 })
