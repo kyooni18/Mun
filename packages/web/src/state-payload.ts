@@ -66,8 +66,10 @@ export class StateAdopter {
       const ref = state[field]
       if (!isStateRef(ref)) continue
       const current = ref.value as unknown
-      if (current !== null && typeof current === "object" && !Array.isArray(current) && !isPlainObject(current) && isPlainObject(value)) {
-        Object.assign(current, value)
+      if (current !== null && typeof current === "object" && !Array.isArray(current) && !isPlainObject(current)) {
+        // Class instances (models, Date, Map…) only take field-wise updates;
+        // a JSON-lowered form such as a Date's ISO string keeps the default.
+        if (isPlainObject(value)) Object.assign(current, value)
       } else {
         ref.value = value
       }

@@ -47,3 +47,16 @@ test("hydration adopts serialized SSR state instead of recomputing defaults", as
     dom.window.close()
   }
 })
+
+test("hydration keeps a Date state's default instead of adopting its JSON string", async () => {
+  const { State } = await import("../packages/core/dist/index.js")
+  const { StateRecorder, StateAdopter } = await import("../packages/web/dist/state-payload.js")
+  const recorder = new StateRecorder()
+  recorder.record("V", { when: State(new Date(0)), count: State(3) })
+  const when = State(new Date(5))
+  const count = State(0)
+  new StateAdopter(recorder.payload()).adopt("V", { when, count })
+  assert.ok(when.value instanceof Date)
+  assert.equal(when.value.getTime(), 5)
+  assert.equal(count.value, 3)
+})
