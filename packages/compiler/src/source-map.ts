@@ -117,18 +117,43 @@ function contextualScore(generated: readonly Token[], generatedIndex: number, or
     if (generated[generatedIndex + distance]?.value === original[originalIndex + distance]?.value) score += weight
   }
 
-  const generatedWindow = generated.slice(Math.max(0, generatedIndex - 5), generatedIndex + 6)
-  const originalWindow = original.slice(Math.max(0, originalIndex - 5), originalIndex + 6)
-  for (const neighbour of generatedWindow) {
-    if (neighbour === generatedToken) continue
-    const match = originalWindow.find(candidate => candidate.value === neighbour.value)
-    if (match) score += 2
+  // Index-based ±5 windows: this runs for every (generated token × candidate)
+  // pair, so avoid per-call slices, Sets and closures.
+  const generatedStart = Math.max(0, generatedIndex - 5)
+  const generatedEnd = Math.min(generated.length, generatedIndex + 6)
+  const originalStart = Math.max(0, originalIndex - 5)
+  const originalEnd = Math.min(original.length, originalIndex + 6)
+  for (let g = generatedStart; g < generatedEnd; g += 1) {
+    if (g === generatedIndex) continue
+    const value = generated[g].value
+    for (let o = originalStart; o < originalEnd; o += 1) {
+      if (original[o].value === value) {
+        score += 2
+        break
+      }
+    }
   }
 
   // Same-line companions are useful for moved declarations and calls.
-  const generatedLineValues = new Set(generatedWindow.filter(token => token.line === generatedToken.line).map(token => token.value))
-  const originalLineValues = new Set(originalWindow.filter(token => token.line === originalToken.line).map(token => token.value))
-  for (const value of generatedLineValues) if (originalLineValues.has(value)) score += 1
+  // Counts distinct values on the token's line present in both windows.
+  for (let g = generatedStart; g < generatedEnd; g += 1) {
+    const token = generated[g]
+    if (token.line !== generatedToken.line) continue
+    let duplicate = false
+    for (let earlier = generatedStart; earlier < g; earlier += 1) {
+      if (generated[earlier].line === generatedToken.line && generated[earlier].value === token.value) {
+        duplicate = true
+        break
+      }
+    }
+    if (duplicate) continue
+    for (let o = originalStart; o < originalEnd; o += 1) {
+      if (original[o].line === originalToken.line && original[o].value === token.value) {
+        score += 1
+        break
+      }
+    }
+  }
   return score
 }
 

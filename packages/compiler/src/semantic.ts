@@ -658,6 +658,9 @@ function typescriptGraphSymbols(
   return { foreignComponents }
 }
 
+const semanticLibDirectory = ts.getDefaultLibFilePath({}).replaceAll("\\", "/").replace(/[^/]*$/, "")
+const semanticLibSourceFiles = new Map<string, ts.SourceFile>()
+
 function typescriptSnapshot(fileName: string, source: string): {
   readonly sourceFile: ts.SourceFile
   readonly checker: ts.TypeChecker
@@ -680,9 +683,19 @@ function typescriptSnapshot(fileName: string, source: string): {
   const originalFileExists = host.fileExists.bind(host)
   host.fileExists = requested => normalize(requested) === requestedRoot || originalFileExists(requested)
   host.readFile = requested => normalize(requested) === requestedRoot ? source : originalReadFile(requested)
-  host.getSourceFile = (requested, languageVersion, onError, shouldCreateNewSourceFile) => normalize(requested) === requestedRoot
-    ? ts.createSourceFile(requested, source, languageVersion, true, /\.tsx$/i.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
-    : originalGetSourceFile(requested, languageVersion, onError, shouldCreateNewSourceFile)
+  host.getSourceFile = (requested, languageVersion, onError, shouldCreateNewSourceFile) => {
+    const normalized = normalize(requested)
+    if (normalized === requestedRoot) return ts.createSourceFile(requested, source, languageVersion, true, /\.tsx$/i.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+    // Bundled lib.*.d.ts files are immutable; reparsing them dominated every
+    // semantic snapshot (diagnostics, LSP, Vite analysis).
+    if (!normalized.startsWith(semanticLibDirectory)) return originalGetSourceFile(requested, languageVersion, onError, shouldCreateNewSourceFile)
+    const cacheKey = `${typeof languageVersion === "number" ? languageVersion : JSON.stringify(languageVersion)}\0${normalized}`
+    const cached = semanticLibSourceFiles.get(cacheKey)
+    if (cached) return cached
+    const parsed = originalGetSourceFile(requested, languageVersion, onError, shouldCreateNewSourceFile)
+    if (parsed) semanticLibSourceFiles.set(cacheKey, parsed)
+    return parsed
+  }
   const program = ts.createProgram([fileName], options, host)
   const sourceFile = program.getSourceFile(fileName) ?? ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   return {
