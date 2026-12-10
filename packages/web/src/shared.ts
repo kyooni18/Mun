@@ -142,8 +142,15 @@ export function isEnumeratedBooleanAttribute(name: string): boolean {
   return enumeratedBooleanAttributes.has(name.toLowerCase())
 }
 
+const escapeNeeded = /[&<>"]/
+const attributeEscapeNeeded = /[&<>"']/
+
 export function escape(value: unknown): string {
-  return String(value)
+  const text = String(value)
+  // Most text and attribute values have nothing to escape; skip the four
+  // full-string scans and their intermediate strings in that case.
+  if (!escapeNeeded.test(text)) return text
+  return text
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -529,17 +536,35 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
 }
 
 export function styleText(value: Record<string, string>): string {
-  return Object.entries(value).filter(([, item]) => item !== "undefined" && item !== "").map(([key, item]) => `${key}:${item}`).join(";")
+  let result = ""
+  for (const key in value) {
+    if (!Object.prototype.hasOwnProperty.call(value, key)) continue
+    const item = value[key]
+    if (item === "undefined" || item === "") continue
+    result = result ? `${result};${key}:${item}` : `${key}:${item}`
+  }
+  return result
 }
 
+// Property names come from a small, fixed vocabulary; memoize the kebab-case form.
+const cssPropertyNames = new Map<string, string>()
+
 export function cssPropertyName(value: string): string {
-  return value.startsWith("--") ? value : value.replace(/[A-Z]/g, character => `-${character.toLowerCase()}`)
+  const cached = cssPropertyNames.get(value)
+  if (cached !== undefined) return cached
+  const name = value.startsWith("--") ? value : value.replace(/[A-Z]/g, character => `-${character.toLowerCase()}`)
+  if (cssPropertyNames.size < 4096) cssPropertyNames.set(value, name)
+  return name
 }
 
 function normalizedStyle(value: Record<string, unknown>): Record<string, string> {
-  return Object.fromEntries(Object.entries(value).flatMap(([key, item]) =>
-    item === undefined || item === null ? [] : [[cssPropertyName(key), String(item)]],
-  ))
+  const result: Record<string, string> = Object.create(null)
+  for (const key of Object.keys(value)) {
+    const item = value[key]
+    if (item === undefined || item === null) continue
+    result[cssPropertyName(key)] = String(item)
+  }
+  return result
 }
 
 export function styleAttribute(value: unknown): string | undefined {
@@ -571,7 +596,9 @@ export function nativeElementProps(props: Record<string, unknown>): Record<strin
 }
 
 export function escapeAttribute(value: unknown): string {
-  return escape(value).replaceAll("'", "&#39;")
+  const text = String(value)
+  if (!attributeEscapeNeeded.test(text)) return text
+  return escape(text).replaceAll("'", "&#39;")
 }
 
 export function normalizedTextAreaValue(value: unknown): string {

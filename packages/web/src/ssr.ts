@@ -11,11 +11,16 @@ import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, 
 function mergeSerializedStyles(current: string, extra: string): string {
   const declarations = new Map<string, string>()
   const append = (input: string, composeTransform: boolean) => {
-    for (const declaration of input.split(";")) {
-      const colon = declaration.indexOf(":")
-      if (colon < 0) continue
-      const name = declaration.slice(0, colon).trim()
-      const value = declaration.slice(colon + 1).trim()
+    let start = 0
+    while (start <= input.length) {
+      let end = input.indexOf(";", start)
+      if (end < 0) end = input.length
+      const colon = input.indexOf(":", start)
+      const declarationStart = start
+      start = end + 1
+      if (colon < 0 || colon >= end) continue
+      const name = input.slice(declarationStart, colon).trim()
+      const value = input.slice(colon + 1, end).trim()
       if (!name || !value) continue
       if (composeTransform && (name === "transform" || name === "filter") && declarations.has(name)) declarations.set(name, `${declarations.get(name)} ${value}`)
       else declarations.set(name, value)
@@ -23,7 +28,9 @@ function mergeSerializedStyles(current: string, extra: string): string {
   }
   append(current, false)
   append(extra, true)
-  return [...declarations].map(([name, value]) => `${name}:${value}`).join(";")
+  let result = ""
+  for (const [name, value] of declarations) result = result ? `${result};${name}:${value}` : `${name}:${value}`
+  return result
 }
 
 function serializedAttribute(key: string, value: unknown): string | undefined {
@@ -51,6 +58,7 @@ function serializedTextAreaValue(value: unknown): string {
 }
 
 function deserializeEscapedText(value: string): string {
+  if (!value.includes("&")) return value
   return value
     .replaceAll("&quot;", '"')
     .replaceAll("&gt;", ">")
@@ -143,22 +151,26 @@ const htmlRenderer: MunRenderer<string> = {
       ? { ...foreign.props, ...foreign.events, ...(foreign.ref === undefined ? {} : { ref: foreign.ref }), ...(props ?? {}), "data-mun-foreign": foreign.name }
       : props
     const unsafeHTML = validateUnsafeHTML(tag, effectiveProps, children.length)
-    const isTextArea = tag.toLowerCase() === "textarea"
-    const isSelect = tag.toLowerCase() === "select"
-    const isRawText = rawTextHtmlElements.has(tag.toLowerCase())
+    const lowerTag = tag.toLowerCase()
+    const isTextArea = lowerTag === "textarea"
+    const isSelect = lowerTag === "select"
+    const isRawText = rawTextHtmlElements.has(lowerTag)
     const textAreaValue = isTextArea ? effectiveProps?.value : undefined
     const selectValue = isSelect ? effectiveProps?.value : undefined
     const hasTextAreaValue = textAreaValue !== undefined && textAreaValue !== null
     const hasSelectValue = selectValue !== undefined && selectValue !== null
-    const attributes = Object.entries(effectiveProps ?? {})
-      .filter(([key]) => !((isTextArea || isSelect) && htmlAttributeName(key).toLowerCase() === "value"))
-      .map(([key, value]) => serializedAttribute(key, value))
-      .filter((value): value is string => Boolean(value))
-      .join(" ")
+    let attributes = ""
+    if (effectiveProps) {
+      for (const [key, value] of Object.entries(effectiveProps)) {
+        if ((isTextArea || isSelect) && htmlAttributeName(key).toLowerCase() === "value") continue
+        const attribute = serializedAttribute(key, value)
+        if (attribute) attributes = attributes ? `${attributes} ${attribute}` : attribute
+      }
+    }
     const opening = `<${tag}${attributes ? ` ${attributes}` : ""}>`
     const childContent = isRawText
       ? serializeRawText(tag, children)
-      : tag.toLowerCase() === "table"
+      : lowerTag === "table"
         ? serializeTableChildren(children)
         : children.join("")
     const content = unsafeHTML != null ? unsafeHTML : hasTextAreaValue
@@ -166,7 +178,7 @@ const htmlRenderer: MunRenderer<string> = {
       : hasSelectValue
         ? serializeSelectedOption(childContent, selectValue)
         : childContent
-    return voidHtmlElements.has(tag.toLowerCase()) ? opening : `${opening}${content}</${tag}>`
+    return voidHtmlElements.has(lowerTag) ? opening : `${opening}${content}</${tag}>`
   },
   fragment(children) { return children.join("") },
   value(value) { return value === null || value === undefined || value === false ? "" : escape(value) },
