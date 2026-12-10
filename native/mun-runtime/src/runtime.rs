@@ -2663,7 +2663,11 @@ impl Runtime {
             self.accessibility_from_layout(&taffy, &nodes, width, height, measurer)?;
         self.apply_enter_presence(&mut scene, &mut accessibility);
         self.apply_layout_flips(&mut scene, &mut accessibility);
-        *self.last_live_scene.borrow_mut() = Some(scene.clone());
+        // Only removal transitions read this snapshot; skip the full-scene
+        // clone when no active node has one.
+        *self.last_live_scene.borrow_mut() = self
+            .has_active_removal_transition(&self.program.root.child)
+            .then(|| scene.clone());
         *self.last_live_accessibility.borrow_mut() = Some(Rc::new(accessibility.clone()));
         self.geometry_stamp
             .set(Some(self.current_geometry_stamp(width, height)));
@@ -3322,7 +3326,27 @@ impl Runtime {
         transition_presence_values(effects, progress)
     }
 
+    /// Whether any active node could produce an exit overlay when removed —
+    /// the only consumer of the cached `last_live_scene` snapshot.
+    fn has_active_removal_transition(&self, node: &UiNode) -> bool {
+        if !matches!(node, UiNode::Conditional { .. })
+            && node
+                .base()
+                .transition
+                .as_ref()
+                .is_some_and(|transition| !transition.removal.is_empty())
+        {
+            return true;
+        }
+        self.active_children(node)
+            .iter()
+            .any(|child| self.has_active_removal_transition(child))
+    }
+
     fn apply_enter_presence(&self, scene: &mut Scene, accessibility: &mut AccessibilityTree) {
+        if self.entering.is_empty() {
+            return;
+        }
         let active = self.active_transition_roots();
         let mut ids = self
             .entering
