@@ -11,11 +11,16 @@ import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, 
 function mergeSerializedStyles(current: string, extra: string): string {
   const declarations = new Map<string, string>()
   const append = (input: string, composeTransform: boolean) => {
-    for (const declaration of input.split(";")) {
-      const colon = declaration.indexOf(":")
-      if (colon < 0) continue
-      const name = declaration.slice(0, colon).trim()
-      const value = declaration.slice(colon + 1).trim()
+    let start = 0
+    while (start <= input.length) {
+      let end = input.indexOf(";", start)
+      if (end < 0) end = input.length
+      const colon = input.indexOf(":", start)
+      const declarationStart = start
+      start = end + 1
+      if (colon < 0 || colon >= end) continue
+      const name = input.slice(declarationStart, colon).trim()
+      const value = input.slice(colon + 1, end).trim()
       if (!name || !value) continue
       if (composeTransform && (name === "transform" || name === "filter") && declarations.has(name)) declarations.set(name, `${declarations.get(name)} ${value}`)
       else declarations.set(name, value)
@@ -53,6 +58,7 @@ function serializedTextAreaValue(value: unknown): string {
 }
 
 function deserializeEscapedText(value: string): string {
+  if (!value.includes("&")) return value
   return value
     .replaceAll("&quot;", '"')
     .replaceAll("&gt;", ">")
