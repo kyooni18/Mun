@@ -23,7 +23,9 @@ function mergeSerializedStyles(current: string, extra: string): string {
   }
   append(current, false)
   append(extra, true)
-  return [...declarations].map(([name, value]) => `${name}:${value}`).join(";")
+  let result = ""
+  for (const [name, value] of declarations) result = result ? `${result};${name}:${value}` : `${name}:${value}`
+  return result
 }
 
 function serializedAttribute(key: string, value: unknown): string | undefined {
@@ -143,22 +145,26 @@ const htmlRenderer: MunRenderer<string> = {
       ? { ...foreign.props, ...foreign.events, ...(foreign.ref === undefined ? {} : { ref: foreign.ref }), ...(props ?? {}), "data-mun-foreign": foreign.name }
       : props
     const unsafeHTML = validateUnsafeHTML(tag, effectiveProps, children.length)
-    const isTextArea = tag.toLowerCase() === "textarea"
-    const isSelect = tag.toLowerCase() === "select"
-    const isRawText = rawTextHtmlElements.has(tag.toLowerCase())
+    const lowerTag = tag.toLowerCase()
+    const isTextArea = lowerTag === "textarea"
+    const isSelect = lowerTag === "select"
+    const isRawText = rawTextHtmlElements.has(lowerTag)
     const textAreaValue = isTextArea ? effectiveProps?.value : undefined
     const selectValue = isSelect ? effectiveProps?.value : undefined
     const hasTextAreaValue = textAreaValue !== undefined && textAreaValue !== null
     const hasSelectValue = selectValue !== undefined && selectValue !== null
-    const attributes = Object.entries(effectiveProps ?? {})
-      .filter(([key]) => !((isTextArea || isSelect) && htmlAttributeName(key).toLowerCase() === "value"))
-      .map(([key, value]) => serializedAttribute(key, value))
-      .filter((value): value is string => Boolean(value))
-      .join(" ")
+    let attributes = ""
+    if (effectiveProps) {
+      for (const [key, value] of Object.entries(effectiveProps)) {
+        if ((isTextArea || isSelect) && htmlAttributeName(key).toLowerCase() === "value") continue
+        const attribute = serializedAttribute(key, value)
+        if (attribute) attributes = attributes ? `${attributes} ${attribute}` : attribute
+      }
+    }
     const opening = `<${tag}${attributes ? ` ${attributes}` : ""}>`
     const childContent = isRawText
       ? serializeRawText(tag, children)
-      : tag.toLowerCase() === "table"
+      : lowerTag === "table"
         ? serializeTableChildren(children)
         : children.join("")
     const content = unsafeHTML != null ? unsafeHTML : hasTextAreaValue
@@ -166,7 +172,7 @@ const htmlRenderer: MunRenderer<string> = {
       : hasSelectValue
         ? serializeSelectedOption(childContent, selectValue)
         : childContent
-    return voidHtmlElements.has(tag.toLowerCase()) ? opening : `${opening}${content}</${tag}>`
+    return voidHtmlElements.has(lowerTag) ? opening : `${opening}${content}</${tag}>`
   },
   fragment(children) { return children.join("") },
   value(value) { return value === null || value === undefined || value === false ? "" : escape(value) },
