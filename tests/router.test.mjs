@@ -53,6 +53,7 @@ test("route patterns decode typed params and reject mismatches", () => {
   assert.deepEqual(route.match("/users/42/posts/hello%20world?x=1"), { id: 42, slug: "hello world" })
   assert.equal(route.match("/users/abc/posts/x"), null)
   assert.equal(route.match("/users/1"), null)
+  assert.equal(route.match("/users/12345678901234567890/posts/x"), null, "unsafe integers do not match")
   assert.equal(route.href({ id: 3, slug: "a b" }), "/users/3/posts/a%20b")
 })
 

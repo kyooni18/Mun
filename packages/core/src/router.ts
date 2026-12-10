@@ -65,8 +65,9 @@ export function Route<P extends string>(pattern: P, content: (params: RouteParam
         if (segment.literal !== undefined) {
           if (segment.literal !== part) return null
         } else if (segment.type === "int") {
-          if (!/^-?\d+$/.test(part)) return null
-          params[segment.name!] = Number(part)
+          const value = Number(part)
+          if (!/^-?\d+$/.test(part) || !Number.isSafeInteger(value)) return null
+          params[segment.name!] = value
         } else {
           params[segment.name!] = part
         }
