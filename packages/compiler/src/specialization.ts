@@ -70,6 +70,8 @@ function rememberExternalSourceFile(key: string, cached: CachedSourceFile): void
   }
 }
 
+const typescriptLibDirectory = ts.getDefaultLibFilePath({}).replaceAll("\\", "/").replace(/[^/]*$/, "")
+
 function createMunTypeScriptProgram(source: string, fileName: string): MunTypeScriptProgram | undefined {
   const rootFileName = compilerRootFileName(fileName)
   const currentDirectory = ts.sys.getCurrentDirectory()
@@ -100,14 +102,23 @@ function createMunTypeScriptProgram(source: string, fileName: string): MunTypeSc
   host.fileExists = requested => normalize(requested) === root || originalFileExists(requested)
   host.readFile = requested => normalize(requested) === root ? source : originalReadFile(requested)
   host.getSourceFile = (requested, languageVersion, onError) => {
-    if (normalize(requested) === root) return ts.createSourceFile(requested, source, languageVersion, true, ts.ScriptKind.TS)
+    const cacheKey = normalize(requested)
+    if (cacheKey === root) return ts.createSourceFile(requested, source, languageVersion, true, ts.ScriptKind.TS)
+    const languageVersionKey = typeof languageVersion === "number" ? String(languageVersion) : JSON.stringify(languageVersion)
+    // TypeScript's bundled lib.*.d.ts files cannot change while this module is
+    // loaded, so skip re-reading them from disk just to validate the cache.
+    if (cacheKey.startsWith(typescriptLibDirectory)) {
+      const immutable = externalSourceFiles.get(cacheKey)
+      if (immutable && immutable.languageVersionKey === languageVersionKey) {
+        rememberExternalSourceFile(cacheKey, immutable)
+        return immutable.sourceFile
+      }
+    }
     const text = originalReadFile(requested)
     if (text === undefined) {
       onError?.(`Unable to read ${requested}`)
       return undefined
     }
-    const cacheKey = normalize(requested)
-    const languageVersionKey = typeof languageVersion === "number" ? String(languageVersion) : JSON.stringify(languageVersion)
     const cached = externalSourceFiles.get(cacheKey)
     if (cached && cached.text === text && cached.languageVersionKey === languageVersionKey) {
       // Touch on hit so eviction is LRU rather than insertion-order FIFO.
