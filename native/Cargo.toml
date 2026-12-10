@@ -19,3 +19,7 @@ taffy = "0.14"
 thiserror = "2.0"
 wgpu = "30.0"
 winit = "0.30"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

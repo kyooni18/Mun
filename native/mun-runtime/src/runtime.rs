@@ -2663,7 +2663,11 @@ impl Runtime {
             self.accessibility_from_layout(&taffy, &nodes, width, height, measurer)?;
         self.apply_enter_presence(&mut scene, &mut accessibility);
         self.apply_layout_flips(&mut scene, &mut accessibility);
-        *self.last_live_scene.borrow_mut() = Some(scene.clone());
+        // Only removal transitions read this snapshot; skip the full-scene
+        // clone when no active node has one.
+        *self.last_live_scene.borrow_mut() = self
+            .has_active_removal_transition(&self.program.root.child)
+            .then(|| scene.clone());
         *self.last_live_accessibility.borrow_mut() = Some(Rc::new(accessibility.clone()));
         self.geometry_stamp
             .set(Some(self.current_geometry_stamp(width, height)));
@@ -3031,13 +3035,14 @@ impl Runtime {
         output.push(node.base().id.clone());
     }
 
-    fn find_active_node_by_id<'a>(&'a self, node: &'a UiNode, id: &str) -> Option<&'a UiNode> {
-        if !matches!(node, UiNode::Conditional { .. }) && node.base().id == id {
-            return Some(node);
+    /// Map each active node id to its first match in DFS order.
+    fn index_active_nodes<'a>(&'a self, node: &'a UiNode, index: &mut HashMap<&'a str, &'a UiNode>) {
+        if !matches!(node, UiNode::Conditional { .. }) {
+            index.entry(node.base().id.as_str()).or_insert(node);
         }
-        self.active_children(node)
-            .iter()
-            .find_map(|child| self.find_active_node_by_id(child, id))
+        for child in self.active_children(node) {
+            self.index_active_nodes(child, index);
+        }
     }
 
     fn reconcile_layout_flips(
@@ -3102,35 +3107,55 @@ impl Runtime {
             return;
         };
 
-        for id in candidates {
-            let Some(before_node) = before_geometry.node(&id) else {
-                continue;
-            };
-            let Some(after_node) = after_geometry.node(&id) else {
-                continue;
-            };
-            let before_center_x = before_node.bounds.x + before_node.bounds.width * 0.5;
-            let before_center_y = before_node.bounds.y + before_node.bounds.height * 0.5;
-            let after_center_x = after_node.bounds.x + after_node.bounds.width * 0.5;
-            let after_center_y = after_node.bounds.y + after_node.bounds.height * 0.5;
-            let delta_x = before_center_x - after_center_x;
-            let delta_y = before_center_y - after_center_y;
-
-            if delta_x.abs() < 0.01 && delta_y.abs() < 0.01 {
-                if let Some(previous) = self.layout_flips.remove(&id) {
-                    settle_layout_flip_progress(&mut self.motion, &previous.progress);
-                }
-                continue;
+        // Index both geometries once: a keyed reorder makes every sibling a
+        // candidate, and per-candidate linear lookups were O(candidates × nodes).
+        fn bounds_index(
+            tree: &AccessibilityTree,
+        ) -> HashMap<&str, crate::accessibility::AccessibilityBounds> {
+            let mut index = HashMap::with_capacity(tree.nodes.len());
+            for node in &tree.nodes {
+                index.entry(node.id.as_str()).or_insert(node.bounds);
             }
+            index
+        }
+        let before_bounds = bounds_index(before_geometry);
+        let after_bounds = bounds_index(&after_geometry);
+        let mut active_nodes: Option<HashMap<&str, &UiNode>> = None;
+        let mut changes = Vec::new();
+        for id in candidates {
+            let Some(before) = before_bounds.get(id.as_str()) else {
+                continue;
+            };
+            let Some(after) = after_bounds.get(id.as_str()) else {
+                continue;
+            };
+            let delta_x = (before.x + before.width * 0.5) - (after.x + after.width * 0.5);
+            let delta_y = (before.y + before.height * 0.5) - (after.y + after.height * 0.5);
+            let descendants = if delta_x.abs() < 0.01 && delta_y.abs() < 0.01 {
+                None
+            } else {
+                let index = active_nodes.get_or_insert_with(|| {
+                    let mut index = HashMap::new();
+                    self.index_active_nodes(&self.program.root.child, &mut index);
+                    index
+                });
+                Some(index.get(id.as_str()).map(|node| {
+                    let mut descendants = HashSet::new();
+                    self.collect_active_descendant_ids(node, &mut descendants);
+                    descendants
+                }))
+            };
+            changes.push((id, delta_x, delta_y, descendants));
+        }
+        drop(active_nodes);
 
+        for (id, delta_x, delta_y, descendants) in changes {
             if let Some(previous) = self.layout_flips.remove(&id) {
                 settle_layout_flip_progress(&mut self.motion, &previous.progress);
             }
-            let Some(node) = self.find_active_node_by_id(&self.program.root.child, &id) else {
+            let Some(Some(descendants)) = descendants else {
                 continue;
             };
-            let mut descendants = HashSet::new();
-            self.collect_active_descendant_ids(node, &mut descendants);
             let progress = start_layout_flip_progress(&mut self.motion, &id, plan);
             self.layout_flips.insert(
                 id,
@@ -3322,7 +3347,27 @@ impl Runtime {
         transition_presence_values(effects, progress)
     }
 
+    /// Whether any active node could produce an exit overlay when removed —
+    /// the only consumer of the cached `last_live_scene` snapshot.
+    fn has_active_removal_transition(&self, node: &UiNode) -> bool {
+        if !matches!(node, UiNode::Conditional { .. })
+            && node
+                .base()
+                .transition
+                .as_ref()
+                .is_some_and(|transition| !transition.removal.is_empty())
+        {
+            return true;
+        }
+        self.active_children(node)
+            .iter()
+            .any(|child| self.has_active_removal_transition(child))
+    }
+
     fn apply_enter_presence(&self, scene: &mut Scene, accessibility: &mut AccessibilityTree) {
+        if self.entering.is_empty() {
+            return;
+        }
         let active = self.active_transition_roots();
         let mut ids = self
             .entering
