@@ -5,10 +5,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { basename, dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { updatePnpmWorkspaceOverrides } from './pnpm-workspace.mjs'
-import { installEditors } from '../editors/install.mjs'
-import { runNativeSource } from './native.mjs'
-import { projectCommand } from './workflow.mjs'
-import { detectProjectTarget, frontendCommand } from './desktop.mjs'
+// Command modules load on demand: workflow/native pull in the compiler, which
+// dominated startup even for cheap commands like --version and --help.
+const installEditors = async (...args) => (await import('../editors/install.mjs')).installEditors(...args)
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const packageManifest = JSON.parse(readFileSync(resolve(packageRoot, 'package.json'), 'utf8'))
@@ -379,16 +378,18 @@ function compileCommand() {
   return result.status ?? 1
 }
 
-function runCommand() {
+async function runCommand() {
   if (positionals.length > 1) throw new Error('Usage: mun run [input.mun]')
-  return positionals.length ? runNativeSource(positionals[0]) : dispatchProjectCommand('run')
+  if (!positionals.length) return dispatchProjectCommand('run')
+  const { runNativeSource } = await import('./native.mjs')
+  return runNativeSource(positionals[0])
 }
 
-function editorCommand() {
+async function editorCommand() {
   const action = positionals[0]
   if (action === 'install') {
     if (positionals.length > 1) options.editor = positionals[1]
-    return installEditors({ editor: options.editor, projectRoot: options.projectRoot ?? process.cwd(), global: options.global }) && 0
+    return await installEditors({ editor: options.editor, projectRoot: options.projectRoot ?? process.cwd(), global: options.global }) && 0
   }
   if (action === 'export' && positionals[1] === 'vscode') {
     const script = resolve(packageRoot, 'editors/vscode/export.mjs')
@@ -475,12 +476,15 @@ function linkProject(target) {
   return 0
 }
 
-function dispatchProjectCommand(command) {
+async function dispatchProjectCommand(command) {
+  const { detectProjectTarget, frontendCommand } = await import('./desktop.mjs')
   const project = detectProjectTarget(options.projectRoot ?? process.cwd())
-  return project && project.target !== 'native' ? frontendCommand(command, project, options) : projectCommand(command, options)
+  if (project && project.target !== 'native') return frontendCommand(command, project, options)
+  const { projectCommand } = await import('./workflow.mjs')
+  return projectCommand(command, options)
 }
 
-function main() {
+async function main() {
   if (command === '--version' || command === '-v') { console.log(packageManifest.version); return 0 }
   if (command === '--help' || command === '-h') { printHelp(); return 0 }
   if (options.help || !command) { printHelp(); return 0 }
@@ -519,7 +523,7 @@ function main() {
     return linkProject(positionals[0])
   }
   if (command === 'lsp') {
-    if (positionals[0] === 'install') return installEditors({ editor: options.editor, projectRoot: options.projectRoot ?? process.cwd(), global: options.global }) && 0
+    if (positionals[0] === 'install') return await installEditors({ editor: options.editor, projectRoot: options.projectRoot ?? process.cwd(), global: options.global }) && 0
     const script = resolve(packageRoot, 'editors/lsp/mun-lsp.mjs')
     const result = spawnSync(process.execPath, [script, ...argv.slice(1)], { cwd: packageRoot, stdio: 'inherit' })
     return result.status ?? 1
