@@ -216,6 +216,44 @@ native-only. The web target has no window to constrain: a page or an embedded
 island keeps the size its host gives it, and `mount()` sets no content-derived
 minimum.
 
+## Content transitions
+
+`.contentTransition(_:)` accepts the SwiftUI `ContentTransition` values
+(`.identity`, `.opacity`, `.interpolate`, `.numericText()`,
+`.numericText(countsDown:)`, `.numericText(value:)`) and the Mün extensions
+`.blurReplace(radius:)`, `.push(from:)` and `.scale(_:)`. The change animates
+when it comes from `.animation(_:value:)` or from a state write inside
+`withAnimation { }`.
+
+On the Web, `.numericText` works like an odometer. The old and new strings
+are aligned by place from the right, and only the places whose character
+changed roll: the old glyph slides out and fades while the new one slides in.
+Unchanged digits and separators such as `:` stay still. When the text gets
+longer (`9` → `10`), the new leading place rolls in. With no argument, the
+direction follows the numeric change (up when the value grows); `countsDown:`
+sets it explicitly. Text that isn't number-like falls back to rolling the
+whole string. Reduced motion swaps the text without animating it. Native Mün
+validates the transition but swaps the content without animating it.
+
+```swift
+struct Countdown: View {
+  @State var secs = 30
+
+  var body: some View {
+    VStack(spacing: 12) {
+      Text("0:\(secs < 10 ? "0" : "")\(secs)")
+        .font(.largeTitle)
+        .contentTransition(.numericText(countsDown: true))
+        .animation(.easeOut(duration: 0.3), value: secs)
+      Button("Tick") { secs -= 1 }
+        .disabled(secs == 0)
+    }
+  }
+}
+```
+
+Going from `0:10` to `0:09`, both digit places roll down and `0:` stays put.
+
 ## Expansion order
 
 To promote another SwiftUI API:
