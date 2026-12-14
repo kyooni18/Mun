@@ -1,0 +1,349 @@
+// In-place patching of an updated View body against its mounted DOM.
+//
+// The live DOM is the retained representation: the new graph is walked beside
+// it and only differences are written, so an update costs no candidate nodes
+// and no stored virtual tree. Anything this walk does not understand is handled
+// locally by rendering that one subtree and reconciling it, or, when even the
+// child list cannot be matched, by returning false so the caller reconciles the
+// whole body. Both fallbacks start from a consistent DOM because every write
+// made here is one the reconciler would also have made.
+import { viewIdentityKey, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
+import { keyedCollectionEntries, keyedViewIdentity, viewTypeIdentity, type KeyedCollectionViewNode } from "@mun-ui/core/internal/runtime"
+import { patchDomProps } from "./props.js"
+import { noteAuthoredText } from "./text-layout.js"
+import { domContentContainer, rawTextHtmlElements, type DomRenderContext } from "./shared.js"
+import { bindCandidateNode, bindInsertedSubtree, commitStagedSubtree, compiledTextSlotValue, outputNodes, HTML_NS, type DomViewRuntime } from "./dom.js"
+import { reconcileDomRange, removeNodeBatch } from "./dom-reconcile.js"
+import { directKeyedPatchPropsSafe, discardDomCollections, ownGraphDataValue, ownGraphKind, registerGenericStateCollection, reorderKnownKeyedChildren, safeGraphArrayValues } from "./dom-collections.js"
+
+type Identity = readonly (string | number)[]
+
+export interface HostPatchHooks {
+  /** Materialize a child View. Returns `target` itself when patched in place. */
+  view(node: ViewHostNode, identity: Identity, target: Element | undefined): Node
+  /** Render one graph subtree into candidate DOM. */
+  render(value: ViewGraphValue, identity: Identity): Node
+}
+
+interface Path {
+  readonly up: Path | Identity
+  readonly segment: "array" | "fragment" | "element"
+  readonly index: number
+}
+
+type Item =
+  | { readonly kind: "text"; readonly key: undefined; readonly text: string; readonly value: ViewGraphValue; readonly path: Path | Identity }
+  | { readonly kind: "element"; readonly key: string | number | undefined; readonly type: string; readonly props: Record<string, unknown> | null; readonly children: readonly unknown[]; readonly value: ViewGraphValue; readonly path: Path | Identity }
+  | { readonly kind: "view"; readonly key: string | number | undefined; readonly node: ViewHostNode; readonly value: ViewGraphValue; readonly path: Path | Identity }
+  | { readonly kind: "opaque"; readonly key: string | number | undefined; readonly value: ViewGraphValue; readonly path: Path | Identity }
+
+/** The child list cannot be matched; the caller reconciles the whole body. */
+const unsupported = Symbol("mun.host-patch.unsupported")
+
+function identityOf(path: Path | Identity): (string | number)[] {
+  const segments: Path[] = []
+  let current = path
+  while (!Array.isArray(current)) {
+    segments.push(current as Path)
+    current = (current as Path).up
+  }
+  const identity = [...current as Identity]
+  for (let index = segments.length - 1; index >= 0; index -= 1) identity.push(segments[index].segment, segments[index].index)
+  return identity
+}
+
+// Their DOM shape or value semantics differ from the graph: parser-owned
+// content, form value synchronization or a foreign namespace.
+const reconciledTags = new Set([...rawTextHtmlElements, "select", "option", "optgroup", "textarea", "template", "svg", "math"])
+// The renderer wraps direct rows and cells of a table in implicit groups.
+const tableGroups = new Set(["caption", "colgroup", "thead", "tbody", "tfoot"])
+
+function patchableTag(type: unknown): type is string {
+  return typeof type === "string" && type === type.toLowerCase() && !type.includes("-") && !reconciledTags.has(type)
+}
+
+function elementItem(value: ViewGraphValue, key: string | number | undefined, path: Path | Identity): Item {
+  const type = ownGraphDataValue(value, "type")
+  const props = ownGraphDataValue(value, "props") as Record<string, unknown> | null | undefined
+  const children = safeGraphArrayValues(ownGraphDataValue(value, "children"))
+  const ownKey = props ? ownGraphDataValue(props, "key") : undefined
+  const resolvedKey = key ?? (typeof ownKey === "string" || typeof ownKey === "number" ? ownKey : undefined)
+  return patchableTag(type) && children && directKeyedPatchPropsSafe(props ?? null, true, true)
+    ? { kind: "element", key: resolvedKey, type, props: props ?? null, children, value, path }
+    : { kind: "opaque", key: resolvedKey, value, path }
+}
+
+class HostPatch {
+  visitedViews = false
+
+  constructor(
+    private readonly context: DomRenderContext,
+    private readonly runtime: DomViewRuntime,
+    private readonly ownerKey: string,
+    private readonly hooks: HostPatchHooks,
+  ) {}
+
+  /** Flatten a child value into one item per DOM node it renders. */
+  flatten(value: unknown, path: Path | Identity, items: Item[]): void {
+    const kind = ownGraphKind(value)
+    if (kind === undefined) {
+      const array = safeGraphArrayValues(value)
+      if (array) {
+        for (let index = 0; index < array.length; index += 1) this.flatten(array[index], { up: path, segment: "array", index }, items)
+        return
+      }
+      const text = compiledTextSlotValue(value)
+      if (!text.ok) throw unsupported
+      items.push({ kind: "text", key: undefined, text: text.value, value: value as ViewGraphValue, path })
+      return
+    }
+    const graph = value as ViewGraphValue
+    if (kind === "element") {
+      items.push(elementItem(graph, undefined, path))
+    } else if (kind === "view") {
+      items.push({ kind: "view", key: undefined, node: graph as ViewHostNode, value: graph, path })
+    } else if (kind === "fragment") {
+      const children = safeGraphArrayValues(ownGraphDataValue(graph, "children"))
+      if (!children) throw unsupported
+      for (let index = 0; index < children.length; index += 1) this.flatten(children[index], { up: path, segment: "fragment", index }, items)
+    } else if (kind === "collection") {
+      const node = graph as KeyedCollectionViewNode
+      const identity = identityOf(path)
+      registerGenericStateCollection(node, identity, this.ownerKey, this.context, this.runtime)
+      for (const entry of keyedCollectionEntries(node)) {
+        this.flatten(node.content(entry.item, entry.index, entry.key), { up: identity, segment: "fragment", index: entry.index }, items)
+      }
+    } else if (kind === "modified") {
+      this.flattenModified(graph, path, items)
+    } else {
+      throw unsupported
+    }
+  }
+
+  private flattenModified(value: ViewGraphValue, path: Path | Identity, items: Item[]): void {
+    const modifiers = safeGraphArrayValues(ownGraphDataValue(value, "modifiers"))
+    if (!modifiers) throw unsupported
+    let key: string | number | undefined
+    let keys: (string | number)[] | undefined
+    let onlyKeys = true
+    for (const modifier of modifiers) {
+      const name = ownGraphDataValue(modifier, "name")
+      if (name !== "keyed" && name !== "id") {
+        onlyKeys = false
+        continue
+      }
+      const argument = safeGraphArrayValues(ownGraphDataValue(modifier, "arguments"))?.[0]
+      if (typeof argument !== "string" && typeof argument !== "number") throw unsupported
+      key = argument
+      ;(keys ??= []).push(argument)
+    }
+    if (!onlyKeys) {
+      // The generic renderer applies these modifiers, including their keys.
+      items.push({ kind: "opaque", key, value, path })
+      return
+    }
+    const content = ownGraphDataValue(value, "content") as ViewGraphValue
+    const kind = ownGraphKind(content)
+    if (kind !== "element" && kind !== "view") throw unsupported
+    let contentPath: Path | Identity = path
+    if (keys) {
+      let identity: Identity = identityOf(path)
+      for (const argument of keys) identity = keyedViewIdentity(identity, argument)
+      contentPath = identity
+    }
+    items.push(kind === "element"
+      ? elementItem(content, key, contentPath)
+      : { kind: "view", key, node: content as ViewHostNode, value: content, path: contentPath })
+  }
+
+  /** The live root of an already mounted single-root child View. */
+  private viewRoot(item: Item & { kind: "view" }): Node | undefined {
+    const identity = identityOf(item.path)
+    identity.push("view-type", viewTypeIdentity(item.node.host, item.node.name), "view", item.node.name)
+    const boundary = this.runtime.boundaries.get(viewIdentityKey(identity))
+    if (!boundary || boundary.host !== item.node.host) return undefined
+    if (boundary.currentNodes.length !== 1) throw unsupported
+    return boundary.currentNodes[0]
+  }
+
+  private matches(item: Item, live: Node): boolean {
+    const liveKey = this.context.domKeys.get(live)
+    if (item.kind === "view") {
+      return this.viewRoot(item) === live && (item.key === undefined || item.key === liveKey)
+    }
+    return item.key === liveKey
+  }
+
+  patchableElement(item: Item & { kind: "element" }, live: Node): live is Element {
+    if (live.nodeType !== 1) return false
+    const element = live as Element
+    if (element.namespaceURI !== HTML_NS || element.localName !== item.type) return false
+    const runtime = this.runtime
+    // Motion, transition and compiled-template bindings are maintained by the
+    // reconciler; a node carrying any of them is left to it.
+    if (runtime.motionStates.has(element) || runtime.transitionStates.has(element)
+      || runtime.contentTransitionStates.has(element) || runtime.compiledTemplateRoots.has(element)
+      || runtime.compiledTemplateNodes.has(element) || this.context.lazyKeys.has(element)) return false
+    const previous = this.context.domProps.get(element)
+    return !previous || (previous.unsafeHTML === undefined && previous["data-mun-unmanaged"] === undefined)
+  }
+
+  patchElement(element: Element, item: Item & { kind: "element" }): void {
+    patchDomProps(element, item.props, this.context)
+    const items: Item[] = []
+    for (let index = 0; index < item.children.length; index += 1) {
+      this.flatten(item.children[index], { up: item.path, segment: "element", index }, items)
+    }
+    if (item.type === "table" && items.some(child => child.kind !== "element" || !tableGroups.has(child.type))) throw unsupported
+    this.patchChildren(domContentContainer(element), items)
+  }
+
+  /** Reconcile one freshly rendered subtree over one live node. */
+  private replace(parent: Node, live: Node, candidate: Node): Node {
+    const nodes = outputNodes(candidate)
+    if (nodes.length !== 1) throw unsupported
+    const previous = live.previousSibling
+    reconcileDomRange(parent, [live], nodes, this.context)
+    const result = previous ? previous.nextSibling : parent.firstChild
+    if (!result) throw unsupported
+    return result
+  }
+
+  private patchItem(parent: Node, item: Item, live: Node): Node {
+    if (item.kind === "text") {
+      if (live.nodeType === 3 && !(live.parentElement && this.runtime.contentTransitionStates.has(live.parentElement))) {
+        noteAuthoredText(live as Text, item.text)
+        if (live.nodeValue !== item.text) live.nodeValue = item.text
+        return live
+      }
+    } else if (item.kind === "element") {
+      if (this.patchableElement(item, live)) {
+        this.patchElement(live, item)
+        return live
+      }
+    } else if (item.kind === "view" && live.nodeType === 1 && this.viewRoot(item) === live) {
+      this.visitedViews = true
+      const output = this.hooks.view(item.node, identityOf(item.path), live as Element)
+      if (output !== live) return this.replace(parent, live, output)
+      bindCandidateNode(live, live, this.context)
+      return live
+    }
+    if (item.kind !== "text") this.visitedViews = true
+    return this.replace(parent, live, this.hooks.render(item.value, identityOf(item.path)))
+  }
+
+  patchChildren(parent: Node, items: readonly Item[]): void {
+    // Unchanged structure, by far the most common update: patch in order.
+    let live = parent.firstChild
+    let aligned = 0
+    while (aligned < items.length && live && this.matches(items[aligned], live)) {
+      live = live.nextSibling
+      aligned += 1
+    }
+    if (aligned === items.length && !live) {
+      let node = parent.firstChild
+      for (const item of items) {
+        const next: ChildNode | null = node!.nextSibling
+        this.patchItem(parent, item, node!)
+        node = next
+      }
+      return
+    }
+
+    const keyed = new Map<string | number, { readonly node: Node; readonly index: number }>()
+    const unkeyed: { readonly node: Node; readonly index: number }[] = []
+    const current = [...parent.childNodes]
+    for (let index = 0; index < current.length; index += 1) {
+      const node = current[index]
+      // Exit transitions reorder and retain siblings; leave that to the reconciler.
+      if (this.runtime.transitionStates.has(node)) throw unsupported
+      const key = this.context.domKeys.get(node)
+      if (key === undefined) unkeyed.push({ node, index })
+      else if (keyed.has(key)) throw unsupported
+      else keyed.set(key, { node, index })
+    }
+
+    const seen = new Set<string | number>()
+    const matched = new Array<{ readonly node: Node; readonly index: number } | undefined>(items.length)
+    let unkeyedCursor = 0
+    for (let position = 0; position < items.length; position += 1) {
+      const item = items[position]
+      const key = item.key
+      if (key === undefined) {
+        const entry = unkeyed[unkeyedCursor]
+        if (!entry) throw unsupported
+        matched[position] = entry
+        unkeyedCursor += 1
+        continue
+      }
+      if (seen.has(key)) throw unsupported
+      seen.add(key)
+      const entry = keyed.get(key)
+      if (entry && this.matches(item, entry.node)) matched[position] = entry
+    }
+    if (unkeyedCursor !== unkeyed.length) throw unsupported
+
+    const retained = new Set<Node>()
+    for (const entry of matched) if (entry) retained.add(entry.node)
+    removeNodeBatch(parent, current.filter(node => !retained.has(node)), this.context)
+
+    const desired = new Array<Node>(items.length)
+    const inserted: Node[] = []
+    const existing: Node[] = []
+    const existingIndices: number[] = []
+    for (let position = 0; position < items.length; position += 1) {
+      const entry = matched[position]
+      if (entry) {
+        const node = this.patchItem(parent, items[position], entry.node)
+        desired[position] = node
+        existing.push(node)
+        existingIndices.push(entry.index)
+      } else {
+        this.visitedViews = true
+        const nodes = outputNodes(this.hooks.render(items[position].value, identityOf(items[position].path)))
+        if (nodes.length !== 1) throw unsupported
+        commitStagedSubtree(nodes[0], this.context)
+        desired[position] = nodes[0]
+        inserted.push(nodes[0])
+      }
+    }
+
+    reorderKnownKeyedChildren(parent, existing, existingIndices)
+    let anchor: Node | null = null
+    for (let position = desired.length - 1; position >= 0; position -= 1) {
+      const node = desired[position]
+      if (node.parentNode !== parent) parent.insertBefore(node, anchor)
+      anchor = node
+    }
+    for (const node of inserted) bindInsertedSubtree(node, this.context)
+  }
+}
+
+export type HostPatchResult = "patched" | "unsupported" | "unsupported-after-views"
+
+/**
+ * Patch a View body onto its single mounted root element. The root must stay
+ * the same element; a body that changes its root type is left to the caller.
+ */
+export function patchHostBody(
+  root: Node,
+  graph: ViewGraphValue,
+  identity: Identity,
+  ownerKey: string,
+  context: DomRenderContext,
+  runtime: DomViewRuntime,
+  hooks: HostPatchHooks,
+): HostPatchResult {
+  if (context.hydrating || context.activeTransaction?.animation || ownGraphKind(graph) !== "element") return "unsupported"
+  const item = elementItem(graph, undefined, identity)
+  const patch = new HostPatch(context, runtime, ownerKey, hooks)
+  if (item.kind !== "element" || !patch.patchableElement(item, root)) return "unsupported"
+  discardDomCollections(runtime, ownerKey)
+  try {
+    patch.patchElement(root, item)
+    return "patched"
+  } catch (error) {
+    if (error !== unsupported) throw error
+    return patch.visitedViews ? "unsupported-after-views" : "unsupported"
+  }
+}

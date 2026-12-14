@@ -13,6 +13,7 @@ export {
   gpuIslandView,
 } from "./graph/nodes.js"
 export { renderViewNodeAt } from "./graph/renderer.js"
+export { keyedViewIdentity, viewTypeIdentity } from "./identity.js"
 export { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "./internal-layout.js"
 export { mapStateArrayData, reactiveIdentity } from "./state.js"
 export { collectionCount, collectionIsEmpty } from "./collection-members.js"

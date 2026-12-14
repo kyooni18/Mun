@@ -35,8 +35,7 @@ import {
   type KeyedCollectionViewNode,
   type CompiledPatchValues,
   type GPUIslandViewNode,
-  type StateMutation,
-} from "@mun-ui/core/internal/runtime"
+  type StateMutation, viewTypeIdentity } from "@mun-ui/core/internal/runtime"
 import { compositorMotionPropertyMask, layoutMotionPropertyMask, motionPropertyBit, paintMotionPropertyMask } from "@mun-ui/core/internal/motion-abi"
 import { renderToHTML } from "./ssr.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
@@ -60,6 +59,7 @@ import { seedQueryCache } from "@mun-ui/core/query"
 import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas } from "./gpu-island.js"
 import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion } from "./dom-motion.js"
 import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
+import { patchHostBody, type HostPatchHooks } from "./dom-host-patch.js"
 import { safeBoundingRect, invalidateLazyScrollParents, lazyScrollParent, lazyMeasurementIndex, lazyRangeForElement, boundedLazyRange, sameLazyRange, lazySpacer } from "./dom-lazy.js"
 import { nodeKey, inheritBoundaryRootKeys, releaseDomSubtree, reconcileDomChildren, reconcileDomNode, reconcileDomRange } from "./dom-reconcile.js"
 import { appendNodeBatch, removeNodeBatch } from "./dom-reconcile.js"
@@ -1404,6 +1404,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     render: (props?: Record<string, unknown>) => Node,
     identity: readonly (string | number)[],
     force = false,
+    patchTarget?: Element,
   ): Node => {
     const key = viewIdentityKey(identity)
     context.visitedStateIdentities.add(key)
@@ -1505,25 +1506,36 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
           // bound live nodes directly. Evaluate the graph once, validate the
           // complete shape before touching the DOM, and retain the generic
           // renderer/reconciler as the exact fallback for every other case.
-          if (force && previousOuterModifiers.length === 0 && boundary.children.size === 0
-            && boundary.currentNodes.length === 1 && !context.activeTransaction?.animation) {
+          const target = patchTarget ?? (force && boundary.currentNodes.length === 1 ? boundary.currentNodes[0] : undefined)
+          if (target && previousOuterModifiers.length === 0 && !context.activeTransaction?.animation) {
             const graph = node.render(resolvedProps)
-            if (patchKeyedCollectionBoundary(boundary, graph, context, runtime)
-              || patchFlatKeyedHostBoundary(boundary, graph, context)
-              || patchFlatHostBoundary(boundary, graph, context)) {
+            if (force && boundary.children.size === 0
+              && (patchKeyedCollectionBoundary(boundary, graph, context, runtime)
+                || patchFlatKeyedHostBoundary(boundary, graph, context)
+                || patchFlatHostBoundary(boundary, graph, context))) {
               boundary.pendingMutations.length = 0
               return reusableBoundaryOutput(boundary, context)
+            }
+            const patched = patchHostBody(target, graph, [...identity, "body"], key, context, runtime, hostPatchHooks)
+            if (patched === "patched") {
+              boundary.pendingMutations.length = 0
+              return patchTarget ?? reusableBoundaryOutput(boundary, context)
             }
             // A previously proven collection may leave its capability set.
             // Drop the executor before the generic renderer takes ownership;
             // collection() is suppressed during this candidate pass so it
             // cannot retain detached nodes produced for reconciliation.
             discardDomCollections(runtime, boundary.key)
+            const forcedAll = runtime.forceAll
+            // Child Views the abandoned patch already visited must render
+            // again, not be reused, so this pass records their complete graph.
+            if (patched === "unsupported-after-views") runtime.forceAll = true
             runtime.suppressCollectionDirect = true
             try {
               return renderViewNodeAt(graph, renderer, [...identity, "body"])
             } finally {
               runtime.suppressCollectionDirect = false
+              runtime.forceAll = forcedAll
             }
           }
           return render(resolvedProps)
@@ -1571,6 +1583,30 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
   }
 
   runtime && Object.assign(runtime, { materializeView })
+
+  const hostPatchHooks: HostPatchHooks = {
+    view(node, identity, patchTarget) {
+      const viewIdentity = [...identity, "view-type", viewTypeIdentity(node.host, node.name), "view", node.name]
+      return materializeView(
+        node,
+        (props = node.props) => renderViewNodeAt(node.render(props), renderer, [...viewIdentity, "body"]),
+        viewIdentity,
+        false,
+        patchTarget,
+      )
+    },
+    render(value, identity) {
+      // Rows rendered during a patch are reconciled or moved by the patch, so
+      // collections inside them must not take direct DOM ownership.
+      const suppressed = runtime!.suppressCollectionDirect
+      runtime!.suppressCollectionDirect = true
+      try {
+        return renderViewNodeAt(value, renderer, identity)
+      } finally {
+        runtime!.suppressCollectionDirect = suppressed
+      }
+    },
+  }
 
   renderer = {
     element(type, props, ...children) {
