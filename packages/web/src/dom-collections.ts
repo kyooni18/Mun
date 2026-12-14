@@ -1156,42 +1156,53 @@ export function patchFlatKeyedHostBoundary(boundary: DomViewBoundary, value: Vie
   const rootElement = root as Element
   if (rootElement.namespaceURI !== HTML_NS || rootElement.localName.toLowerCase() !== plan.rootType.toLowerCase()) return false
   const parent = domContentContainer(rootElement)
-  const currentChildren = [...parent.childNodes]
-  const keyed = new Map<string | number, Element>()
-  const oldIndex = new Map<Element, number>()
-  for (let index = 0; index < currentChildren.length; index += 1) {
-    const child = currentChildren[index]
-    const key = context.domKeys.get(child)
-    if (child.nodeType !== 1 || key === undefined || keyed.has(key)) return false
-    const element = child as Element
-    keyed.set(key, element)
-    oldIndex.set(element, index)
+  // The plan already guarantees unique keys. When they match in order,
+  // we can validate and patch by position without building reorder indexes.
+  const currentChildren: Element[] = []
+  let ordered = parent.childNodes.length === plan.rows.length
+  for (let child = parent.firstChild; child; child = child.nextSibling) {
+    if (child.nodeType !== 1) return false
+    if (ordered && context.domKeys.get(child) !== plan.rows[currentChildren.length].key) ordered = false
+    currentChildren.push(child as Element)
+  }
+
+  const positions = ordered ? undefined : new Map<string | number, number>()
+  if (positions) {
+    for (let index = 0; index < currentChildren.length; index += 1) {
+      const key = context.domKeys.get(currentChildren[index])
+      if (key === undefined || positions.has(key)) return false
+      positions.set(key, index)
+    }
   }
 
   const matched: Array<{ readonly live: Element; readonly text: Text; readonly position: number } | undefined> = new Array(plan.rows.length)
-  const desiredKeys = new Set<string | number>()
   for (let index = 0; index < plan.rows.length; index += 1) {
     const row = plan.rows[index]
-    desiredKeys.add(row.key)
-    const live = keyed.get(row.key)
-    if (!live) continue
+    const position = positions ? positions.get(row.key) : index
+    if (position === undefined) continue
+    positions?.delete(row.key)
+    const live = currentChildren[position]
     if (live.parentNode !== parent || live.namespaceURI !== HTML_NS
       || live.localName.toLowerCase() !== row.type.toLowerCase()) return false
-    const content = domContentContainer(live)
-    if (content.childNodes.length !== 1 || content.firstChild?.nodeType !== 3) return false
-    const position = oldIndex.get(live)
-    if (position === undefined) return false
-    matched[index] = { live, text: content.firstChild as Text, position }
+    const text = live.firstChild
+    if (text?.nodeType !== 3 || text.nextSibling) return false
+    matched[index] = { live, text: text as Text, position }
   }
 
-  const stale = currentChildren.filter(child => {
-    const key = context.domKeys.get(child)
-    return key !== undefined && !desiredKeys.has(key)
-  })
   patchDomProps(rootElement, plan.rootProps, context)
   context.hasDomKeys = true
   context.keyedParents.add(parent)
-  removeNodeBatch(parent, stale, context)
+  if (!positions) {
+    for (let index = 0; index < matched.length; index += 1) {
+      const { live, text } = matched[index]!
+      const row = plan.rows[index]
+      patchDomProps(live, row.props, context)
+      if (text.nodeValue !== row.text) text.nodeValue = row.text
+    }
+    return true
+  }
+  // Only unmatched positions remain, still in their original DOM order.
+  removeNodeBatch(parent, Array.from(positions.values(), index => currentChildren[index]), context)
 
   const desired: Element[] = new Array(plan.rows.length)
   const existingDesired: Element[] = []
