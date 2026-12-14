@@ -2,7 +2,7 @@
 import { chromium } from "@playwright/test"
 const url = process.argv[2] ?? "http://localhost:5277/"
 const secs = Number(process.argv[3] ?? 8)
-const browser = await chromium.launch({ headless: true, args: process.env.MUN_UNCAPPED ? ["--disable-frame-rate-limit", "--disable-gpu-vsync"] : [], ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
+const browser = await chromium.launch({ headless: !process.env.MUN_HEADED, args: process.env.MUN_UNCAPPED ? ["--disable-frame-rate-limit", "--disable-gpu-vsync"] : [], ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
 const errors = []
 page.on("pageerror", e => errors.push(String(e)))
