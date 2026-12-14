@@ -3,7 +3,7 @@ import test from "node:test"
 import { JSDOM } from "jsdom"
 import { Button, Element, ForEach, State, Text, defineView, initializer } from "../packages/core/dist/index.js"
 import { memoizedCollectionContent } from "../packages/core/dist/internal-runtime.js"
-import { mount } from "../packages/web/dist/index.js"
+import { mount, renderToHTML } from "../packages/web/dist/index.js"
 import { transformMunSource } from "../packages/compiler/dist/index.js"
 
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
@@ -175,4 +175,23 @@ export function body() {
   assert.ok(!memoized(compile(`Element("li", null, Element("button", { onClick: () => save(limit) }, "x"))`, "const limit = picked.value + 1")),
     "a handler must not keep a per-render local")
   assert.ok(!memoized(compile(`Element("li", null, Text(item.label))`)), "Views own their own updates")
+})
+
+test("a hydrated app keeps its server nodes when a class resolves to nothing", async () => {
+  const rows = State([row(1), row(2)])
+  const App = view("EmptyClass", () => Element("ul", null, ForEach(rows.value, item => item.id,
+    item => Element("li", { className: item.id === 1 ? "on" : "" }, Element("span", null, item.label)))))
+  const dom = new JSDOM(`<div id=app>${renderToHTML(App())}</div>`)
+  const container = dom.window.document.getElementById("app")
+  const server = [...container.querySelectorAll("li")]
+  let created = 0
+  const createElement = dom.window.document.createElement.bind(dom.window.document)
+  dom.window.document.createElement = (...args) => { if (["ul", "li", "span"].includes(args[0])) created += 1; return createElement(...args) }
+  const stop = mount(App(), container, { hydrate: true })
+  assert.equal(created, 0, "node reuse builds no candidate elements")
+  assert.deepEqual([...container.querySelectorAll("li")], server)
+  rows.value = [row(1), row(2, "changed")]
+  await flush()
+  assert.equal(server[1].textContent, "changed")
+  stop()
 })

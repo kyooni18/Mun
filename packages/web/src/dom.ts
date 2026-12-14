@@ -1135,6 +1135,14 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     children.forEach(child => appendDomChild(fragment, child, context))
     return fragment
   }
+  // Rows built here are what the patcher finds mounted on the first update, so
+  // remember their inputs now. A row that later fails hydration is replaced by
+  // the reconciler, which drops the record with the write.
+  const recordRowMemo = (node: Parameters<NonNullable<typeof rowMemoValues>>[0], entry: { readonly item: unknown; readonly index: number }, row: Node): void => {
+    const values = node.memo && row.nodeType === 1 ? rowMemoValues(node, entry.item, entry.index) : undefined
+    if (values) context.rowMemos.set(row, { item: reactiveIdentity(entry.item), values })
+  }
+
   const renderValue = (value: unknown): Node => {
     const text = value === null || value === undefined || value === false ? "" : String(value)
     const reuse = runtime?.hydrationReuse
@@ -1753,14 +1761,17 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
         const direct = renderHydratedCompiledCollection(node, identity, ownerKey)
         if (direct) return direct
         const children: Node[] = []
-        for (const entry of keyedCollectionEntries(node)) children.push(renderEntry(entry))
+        for (const entry of keyedCollectionEntries(node)) {
+          const row = renderEntry(entry)
+          recordRowMemo(node, entry, row)
+          children.push(row)
+        }
         return renderFragment(children)
       }
       const fragment = context.document.createDocumentFragment()
       for (const entry of keyedCollectionEntries(node)) {
         const row = renderEntry(entry)
-        const values = node.memo && row.nodeType === 1 ? rowMemoValues(node, entry.item, entry.index) : undefined
-        if (values) context.rowMemos.set(row, { item: reactiveIdentity(entry.item), values })
+        recordRowMemo(node, entry, row)
         appendDomChild(fragment, row, context)
       }
       return fragment
