@@ -17,6 +17,7 @@ import { reconcileDomRange, removeNodeBatch } from "./dom-reconcile.js"
 import { directKeyedPatchPropsSafe, discardDomCollections, ownGraphDataValue, ownGraphKind, registerGenericStateCollection, reorderKnownKeyedChildren, safeGraphArrayValues } from "./dom-collections.js"
 
 type Identity = readonly (string | number)[]
+type NodeOfKind<Kind> = Extract<ViewGraphValue, { readonly kind: Kind }>
 
 export interface HostPatchHooks {
   /** Materialize a child View. Returns `target` itself when patched in place. */
@@ -62,13 +63,13 @@ function patchableTag(type: unknown): type is string {
   return typeof type === "string" && type === type.toLowerCase() && !type.includes("-") && !reconciledTags.has(type)
 }
 
+// Graph nodes are read the way the core traversal reads them. Only arrays the
+// author supplied are snapshotted.
 function elementItem(value: ViewGraphValue, key: string | number | undefined, path: Path | Identity): Item {
-  const type = ownGraphDataValue(value, "type")
-  const props = ownGraphDataValue(value, "props") as Record<string, unknown> | null | undefined
-  const children = safeGraphArrayValues(ownGraphDataValue(value, "children"))
+  const { type, props, children } = value as NodeOfKind<"element">
   const ownKey = props ? ownGraphDataValue(props, "key") : undefined
   const resolvedKey = key ?? (typeof ownKey === "string" || typeof ownKey === "number" ? ownKey : undefined)
-  return patchableTag(type) && children && directKeyedPatchPropsSafe(props ?? null, true, true)
+  return patchableTag(type) && directKeyedPatchPropsSafe(props ?? null, true, true)
     ? { kind: "element", key: resolvedKey, type, props: props ?? null, children, value, path }
     : { kind: "opaque", key: resolvedKey, value, path }
 }
@@ -103,8 +104,7 @@ class HostPatch {
     } else if (kind === "view") {
       items.push({ kind: "view", key: undefined, node: graph as ViewHostNode, value: graph, path })
     } else if (kind === "fragment") {
-      const children = safeGraphArrayValues(ownGraphDataValue(graph, "children"))
-      if (!children) throw unsupported
+      const { children } = graph as NodeOfKind<"fragment">
       for (let index = 0; index < children.length; index += 1) this.flatten(children[index], { up: path, segment: "fragment", index }, items)
     } else if (kind === "collection") {
       const node = graph as KeyedCollectionViewNode
@@ -121,18 +121,17 @@ class HostPatch {
   }
 
   private flattenModified(value: ViewGraphValue, path: Path | Identity, items: Item[]): void {
-    const modifiers = safeGraphArrayValues(ownGraphDataValue(value, "modifiers"))
-    if (!modifiers) throw unsupported
+    const { modifiers, content } = value as NodeOfKind<"modified">
     let key: string | number | undefined
     let keys: (string | number)[] | undefined
     let onlyKeys = true
     for (const modifier of modifiers) {
-      const name = ownGraphDataValue(modifier, "name")
+      const { name } = modifier
       if (name !== "keyed" && name !== "id") {
         onlyKeys = false
         continue
       }
-      const argument = safeGraphArrayValues(ownGraphDataValue(modifier, "arguments"))?.[0]
+      const argument = modifier.arguments[0]
       if (typeof argument !== "string" && typeof argument !== "number") throw unsupported
       key = argument
       ;(keys ??= []).push(argument)
@@ -142,7 +141,6 @@ class HostPatch {
       items.push({ kind: "opaque", key, value, path })
       return
     }
-    const content = ownGraphDataValue(value, "content") as ViewGraphValue
     const kind = ownGraphKind(content)
     if (kind !== "element" && kind !== "view") throw unsupported
     let contentPath: Path | Identity = path
@@ -190,6 +188,18 @@ class HostPatch {
 
   patchElement(element: Element, item: Item & { kind: "element" }): void {
     patchDomProps(element, item.props, this.context)
+    // Most elements hold exactly one string. Skip flattening and matching.
+    if (item.children.length === 1) {
+      const child = item.children[0]
+      const live = element.firstChild
+      if ((typeof child === "string" || typeof child === "number") && live && live.nodeType === 3
+        && !live.nextSibling && !this.context.domKeys.has(live)) {
+        const text = String(child)
+        noteAuthoredText(live as Text, text)
+        if (live.nodeValue !== text) live.nodeValue = text
+        return
+      }
+    }
     const items: Item[] = []
     for (let index = 0; index < item.children.length; index += 1) {
       this.flatten(item.children[index], { up: item.path, segment: "element", index }, items)
