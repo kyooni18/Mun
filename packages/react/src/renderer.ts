@@ -496,9 +496,11 @@ function applyProps(content: ReactNode, extra: Record<string, unknown>): ReactNo
     // .onHover + .onLongPressGesture); run the inner handler first, then the new one.
     const composed: Record<string, unknown> = {}
     for (const key of Object.keys(appliedExtra)) {
+      // Only handler names are read back: `current.key` is a React warning getter.
+      if (!/^on[A-Z]/.test(key)) continue
       const next = appliedExtra[key]
       const before = current[key]
-      if (typeof next === "function" && typeof before === "function" && before !== next && /^on[A-Z]/.test(key)) {
+      if (typeof next === "function" && typeof before === "function" && before !== next) {
         composed[key] = (...args: unknown[]) => { (before as (...values: unknown[]) => void)(...args); (next as (...values: unknown[]) => void)(...args) }
       }
     }
