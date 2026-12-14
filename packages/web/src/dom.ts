@@ -58,7 +58,9 @@ import { cancelWebContentTransition, playWebTextContentTransition, prepareWebSym
 import { applyPatchIR, definePatchIR, type PatchIR } from "./patch-ir.js"
 import { readStatePayload, StateAdopter, type MunStatePayload } from "./state-payload.js"
 import { seedQueryCache } from "@mun-ui/core/query"
-import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas } from "./gpu-island.js"
+import { setGPUIslandCanvasDisposer } from "./gpu-island-registry.js"
+
+let gpuIslandRuntime: Promise<typeof import("./gpu-island.js")> | undefined
 import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion } from "./dom-motion.js"
 import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
 import { patchHostBody, rowMemoValues, type HostPatchHooks } from "./dom-host-patch.js"
@@ -1779,9 +1781,15 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
         "data-mun-gpu-fallback": node.ir.fallback,
       }, [])
       if (canvas.nodeType === 1 && (canvas as Element).localName === "canvas") {
-        mountParticleFieldGPUIslandCanvas(canvas as HTMLCanvasElement, node, {
-          experimentalResidentCompute: context.experimentalResidentCompute === true
-            || node.options.experimentalResidentCompute === true,
+        // The island runtime is loaded on first use; a canvas disposed before
+        // it arrives is never started.
+        const element = canvas as HTMLCanvasElement
+        const experimentalResidentCompute = context.experimentalResidentCompute === true
+          || node.options.experimentalResidentCompute === true
+        let cancelled = false
+        setGPUIslandCanvasDisposer(element, () => { cancelled = true })
+        void (gpuIslandRuntime ??= import("./gpu-island.js")).then(runtime => {
+          if (!cancelled) runtime.mountParticleFieldGPUIslandCanvas(element, node, { experimentalResidentCompute })
         })
       }
       return canvas

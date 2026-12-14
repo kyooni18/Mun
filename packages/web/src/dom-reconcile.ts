@@ -10,7 +10,7 @@ import { domContentContainer, type DomRenderContext } from "./shared.js"
 import { disposeFocusScope } from "./focus.js"
 import { disposeWebPresentation } from "./presentation.js"
 import { cancelWebContentTransition, playWebTextContentTransition, prepareWebSymbolContentTransition } from "./content-transition.js"
-import { disposeParticleFieldGPUIslandCanvas } from "./gpu-island.js"
+import { disposeGPUIslandCanvas } from "./gpu-island-registry.js"
 import { resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, captureLayoutNeighborhood, captureLayoutChildren } from "./dom-motion.js"
 import { runtimeFor, bindCandidateNode, commitStagedSubtree, canExitWithTransition, beginExitTransition, removeDomNode, bindInsertedSubtree } from "./dom.js"
 
@@ -248,7 +248,7 @@ export function releaseDomSubtree(node: Node, context: DomRenderContext, retaine
   if (compiledRoot) runtime?.compiledTemplates.delete(compiledRoot.key)
   if (node.nodeType === 1) {
     const element = node as Element
-    if (element.localName === "canvas") disposeParticleFieldGPUIslandCanvas(element as HTMLCanvasElement)
+    if (element.localName === "canvas") disposeGPUIslandCanvas(element as HTMLCanvasElement)
     context.refElements.delete(element)
     if (element.hasAttribute("data-mun-presentation")) disposeWebPresentation(element as HTMLElement)
     cancelWebContentTransition(element)
