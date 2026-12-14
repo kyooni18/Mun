@@ -64,14 +64,24 @@ times. Baseline is `113ff70`.
 
 | Goal | Rows | Before | After | Vue | Target | Met |
 |---|---|---|---|---|---|---|
-| 1. One-row update, steady | 1k | 1.1 | 0.8 | 0.5 | ≤ 1.0 | yes |
-| 1. One-row update, steady | 5k | 4.8 | 3.1 | 1.7 | ≤ 1.0 | no |
-| 1. One-row update, steady (quiet A/B) | 10k | 15.1 | 5.6 | 3.2 | ≤ 1.0 | no |
-| 1. Select, steady (quiet A/B) | 10k | 8.2 | 2.5 | — | | |
-| 2. Hydrate | 5k | 43–68 | 72 | 7.4 | ≤ 10 | no |
-| 3. Mount | 5k | 72–117 | 116 | 65 | ≤ 45 | no |
-| 4. Bundle, gzip KB | — | 148 | 150 | 28 | ≤ 60 | no |
-| Heap, KB | 5k | 3978 | 4115 | 4926 | below Vue | yes |
+| 1. One-row update, steady | 1k | 1.1 | 0.6 | 0.4 | ≤ 1.0 | yes |
+| 1. One-row update, steady | 5k | 4.8 | 2.0 | 1.1 | ≤ 1.0 | no |
+| 1. One-row update, steady | 10k | 15.1 | 3.6 | 2.1 | ≤ 1.0 | no |
+| 1. Select, steady | 10k | 8.2 | 1.6 | 2.0 | ≤ 1.0 | no (beats Vue) |
+| 2. Hydrate | 1k | 8.3 | 2.7 | 1.2 | ≤ 10 | yes |
+| 2. Hydrate | 5k | 43–68 | 11.2 | 4.9 | ≤ 10 | no (A/B: 10.5) |
+| 3. Mount | 5k | 72–117 | 54.4 | 44.8 | ≤ 45 | no |
+| 4. Bundle, entry gzip KB | — | 148 | 104.6 | 28.4 | ≤ 60 | no |
+| Heap, KB | 5k | 3978 | 2551 | 4925 | below Vue | yes |
+| Heap, KB | 10k | — | 4456 | 9587 | below Vue | yes |
+
+"After" is the final run (`results/2026-12-15-final-compare.txt`, 11 rounds,
+load average about 15) unless marked A/B. `benchmark:browser` output is in
+`results/2026-12-15-final-browser.txt`.
+
+Cost of the lazy rows: updating every row (`full`) at 5k went from about 24 to
+27 ms, because that update builds every unbuilt row at once. Mün was already
+5× behind Vue there.
 
 "Quiet A/B" rows are from interleaved runs of the commit before and after
 each change, taken when load was lower.
@@ -108,26 +118,37 @@ Semantic note: a row whose raw object is mutated directly, rather than through
 its State proxy, is not redrawn until its identity changes. Proxy mutations
 still invalidate every row.
 
-### Goals 2 to 4: measured reasons
+### Goals 2 to 4: what changed
 
-- **Hydrate.** In a 5k profile, the render pass takes about 45% of the time,
-  per-element prop verification about 15%, and activation about 40%. Activation
-  is `rememberDomProps`, seven browser-feature syncs and `addEventListener` per
-  button. Vue does the same listener work in 7 ms, so the gap is constant
-  per-element overhead across three passes, not architecture. Reaching 10 ms
-  needs a shaped-row hydrate that checks the server DOM against the compiled
-  row shape and skips graph construction. Delegated or lazy row events would
-  change listener semantics and need approval.
-- **Mount.** This has the same per-element costs as hydrate without the
-  verify pass. Template cloning only works once rows skip the graph, which
-  depends on the same shaped-row work.
-- **Bundle.** The per-module list is in
-  `results/2026-12-15-mun-bundle-modules.txt`. The largest pieces this app does
-  not use are GPU islands (7.0 KB gzip), content transitions (7.7), motion and
-  animation (about 20), control styles (3.5) and corners (2.6). They are
-  imported statically by `dom.ts`. Getting to 60 KB needs these features to
-  register themselves when used, which changes when they load and is a design
-  change, not a trim.
+Lazy rows were approved as a semantic change. A compiler-proven row (memo plus
+static shape, plain attributes, text and event handlers only) is not built into
+the graph on hydrate or mount. One capture listener per event type on the
+container builds a row when an event first reaches it. Because listeners added
+during the capture phase still fire in the same dispatch, no event is replayed.
+A patch to the row builds it the same way.
+
+- **Hydrate** (5k: 47.3 → 10.5 ms in A/B). Rows after the first are checked by
+  comparing the server row's `outerHTML` with the shape's HTML writer, then
+  reused unbuilt. A row whose HTML differs is built and patched normally, which
+  a test covers. The remaining time is the first row, the string comparisons,
+  and the page shell. Vue still takes half the time because it does not check
+  rows at all.
+- **Mount** (5k: 79.3 → 51.7 ms in A/B). Rows after the first are written as
+  one HTML string and parsed with a single `<template>`. They also skip the
+  initial binding walk. In a profile, the parse is now the largest part. The
+  gap left to Vue is about 10 ms of State snapshotting, keyed entry building
+  and teardown bookkeeping.
+- **Bundle** (151.7 → 104.6 KB). The GPU island runtime now loads on first use,
+  and the content transition runtime loads when a view first declares a
+  transition. Element motion and the animation engine were reachable only
+  through content transitions, so they left the entry chunk too. Semantic
+  change: a canvas or a transition used in the same task as the first mount
+  starts after its chunk arrives, and a text change in that window is not
+  animated. What is left is the core graph, State, modifiers and views
+  (about 30 KB) and the DOM renderer with collections (about 35 KB), which
+  this app does use. Reaching 60 KB would require splitting the renderer
+  itself, for example making hydration, controls and corners separate
+  entries. That is an API change and was not made.
 
 ## What changed
 
