@@ -99,6 +99,39 @@ function elementItem(value: ViewGraphValue, key: string | number | undefined, pa
     : { kind: "opaque", key: resolvedKey, value, path }
 }
 
+type RowEntry = { readonly item: unknown; readonly index: number; readonly key: string }
+
+/** One memo row per collection item on every update, so it allocates only itself until expanded. */
+class MemoRow implements MemoItem {
+  readonly kind = "memo"
+  readonly item: unknown
+  private expanded: Item | undefined
+
+  constructor(
+    private readonly patch: HostPatch,
+    private readonly node: KeyedCollectionViewNode,
+    private readonly entry: RowEntry,
+    readonly key: string,
+    readonly values: readonly unknown[],
+    private readonly identity: Identity,
+  ) {
+    // A row keeps its identity whether it arrives raw or behind a State proxy.
+    this.item = reactiveIdentity(entry.item)
+  }
+
+  get path(): Path { return { up: this.identity, segment: "fragment", index: this.entry.index } }
+  get value(): ViewGraphValue { return this.expand().value }
+
+  expand(): Item {
+    if (this.expanded) return this.expanded
+    const built: Item[] = []
+    const { entry } = this
+    this.patch.flatten(this.node.content(entry.item, entry.index, entry.key), this.path, built)
+    if (built.length !== 1 || built[0].key !== this.key) throw unsupported
+    return this.expanded = built[0]
+  }
+}
+
 class HostPatch {
   visitedViews = false
 
@@ -140,19 +173,17 @@ class HostPatch {
       if (split) {
         this.context.splitRows.set(cacheKey!, split)
         for (const entry of split.entries) {
-          const rowPath: Path = { up: identity, segment: "fragment", index: entry.index }
-          items.push(this.memoItem(node, entry, keyedCollectionChildKey(entry.key, 0), split.values[entry.index], rowPath))
+          items.push(new MemoRow(this, node, entry, keyedCollectionChildKey(entry.key, 0), split.values[entry.index], identity))
         }
         return
       }
       if (cacheKey) this.context.splitRows.delete(cacheKey)
       for (const entry of keyedCollectionEntries(node)) {
-        const rowPath: Path = { up: identity, segment: "fragment", index: entry.index }
         const values = rowMemoValues(node, entry.item, entry.index)
         if (values) {
-          items.push(this.memoItem(node, entry, keyedCollectionChildKey(entry.key, 0), values, rowPath))
+          items.push(new MemoRow(this, node, entry, keyedCollectionChildKey(entry.key, 0), values, identity))
         } else {
-          this.flatten(node.content(entry.item, entry.index, entry.key), rowPath, items)
+          this.flatten(node.content(entry.item, entry.index, entry.key), { up: identity, segment: "fragment", index: entry.index }, items)
         }
       }
     } else if (kind === "modified") {
@@ -162,18 +193,6 @@ class HostPatch {
     }
   }
 
-  private memoItem(node: KeyedCollectionViewNode, entry: { readonly item: unknown; readonly index: number; readonly key: string }, key: string, values: readonly unknown[], path: Path): Item {
-    let expanded: Item | undefined
-    const expand = (): Item => {
-      if (expanded) return expanded
-      const built: Item[] = []
-      this.flatten(node.content(entry.item, entry.index, entry.key), path, built)
-      if (built.length !== 1 || built[0].key !== key) throw unsupported
-      return expanded = built[0]
-    }
-    // A row keeps its identity whether it arrives raw or behind a State proxy.
-    return { kind: "memo", key, item: reactiveIdentity(entry.item), values, expand, path, get value() { return expand().value } }
-  }
 
   private flattenModified(value: ViewGraphValue, path: Path | Identity, items: Item[]): void {
     const { modifiers, content } = value as NodeOfKind<"modified">
