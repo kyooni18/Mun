@@ -67,7 +67,7 @@ interface StateRecord<T> {
   preparedRootArrayReplacement?: {
     readonly previousRaw: object
     readonly nextRaw: object
-    readonly refs: Map<object, number>
+    readonly refs?: Map<object, number>
     readonly snapshot: readonly unknown[]
     readonly mutationClock: number
     readonly localized?: {
@@ -185,7 +185,8 @@ export function mapStateArrayData<Item, Result>(
 
   const next = new Array<Result>(length)
   const snapshot = new Array<unknown>(length)
-  const refs = new Map<object, number>()
+  const previousRefs = record.rootArrayRefs
+  let refs: Map<object, number> | undefined
   let preparable = true
   let localizedIndex = -1
   let localizedPrevious: unknown
@@ -195,7 +196,7 @@ export function mapStateArrayData<Item, Result>(
     try { descriptor = Object.getOwnPropertyDescriptor(raw, String(index)) } catch { return fallback() }
     if (!descriptor || !("value" in descriptor)) return fallback()
     const item = unwrap(descriptor.value)
-    if (reactiveContainer(item) && !record.rootArrayRefs.has(item as object)) return fallback()
+    if (typeof item === "object" && item !== null && !previousRefs.has(item) && reactiveContainer(item)) return fallback()
     const mapped = mapper(item as Item, index)
     next[index] = mapped
     snapshot[index] = mapped
@@ -208,18 +209,21 @@ export function mapStateArrayData<Item, Result>(
         localizedValue = mappedRaw
       }
     }
-    if (!preparable || !reactiveContainer(mappedRaw)) continue
-    const count = refs.get(mappedRaw as object)
-    if (count !== undefined) {
-      refs.set(mappedRaw as object, count + 1)
-      continue
+    // A single changed slot can transfer ownership in place. Only build
+    // counts once a second change proves we need a full replacement.
+    if (!preparable || localizedIndex !== -2) continue
+    const start = refs ? index : 0
+    refs ??= new Map<object, number>()
+    for (let slot = start; slot <= index; slot += 1) {
+      const row = slot === index ? mappedRaw : unwrap(snapshot[slot])
+      if (!reactiveContainer(row)) continue
+      const count = refs.get(row)
+      if (count === undefined && !previousRefs.has(row) && !shallowReactiveRow(row)) {
+        preparable = false
+        break
+      }
+      refs.set(row, (count ?? 0) + 1)
     }
-    if (!record.rootArrayRefs.has(mappedRaw as object) && !shallowReactiveRow(mappedRaw)) {
-      preparable = false
-      refs.clear()
-      continue
-    }
-    refs.set(mappedRaw as object, 1)
   }
   if (preparable) {
     Object.freeze(snapshot)
@@ -586,10 +590,49 @@ function replaceShallowRootArrayOwnership(
     return undefined
   }
 
+  const transferSingleSlot = (changedIndex: number, changedPrevious: unknown, changedNext: unknown): boolean => {
+    const previousReactive = reactiveContainer(changedPrevious)
+    const nextReactive = reactiveContainer(changedNext)
+    const previousCount = previousReactive ? previousRefs.get(changedPrevious as object) : undefined
+    const nextCount = nextReactive ? previousRefs.get(changedNext as object) : undefined
+    if ((!previousReactive || previousCount !== undefined)
+      && (!nextReactive || nextCount !== undefined || shallowReactiveRow(changedNext))) {
+      const previousOwner = owners.get(previousRaw)
+      if (previousOwner) {
+        removeOwnerRecord(previousOwner, record)
+        record.owners.delete(previousOwner)
+      }
+      attach(record, ownerFor(nextRaw))
+      if (changedIndex >= 0) {
+        if (previousReactive) {
+          if (previousCount === 1) {
+            previousRefs.delete(changedPrevious as object)
+            detachReactiveLeaf(record, changedPrevious)
+          } else {
+            previousRefs.set(changedPrevious as object, (previousCount as number) - 1)
+          }
+        }
+        if (nextReactive) {
+          previousRefs.set(changedNext as object, (nextCount ?? 0) + 1)
+          if (nextCount === undefined) attachShallowLeaf(record, changedNext as object)
+        }
+      }
+      setRootArrayFastPath(record, previousRefs, true)
+      return true
+    }
+    return false
+  }
+
   const prepared = record.preparedRootArrayReplacement
   record.preparedRootArrayReplacement = undefined
   if (prepared && prepared.previousRaw === previousRaw && prepared.nextRaw === nextRaw
     && prepared.mutationClock === reactiveMutationClock) {
+    if (!prepared.refs) {
+      const change = prepared.localized
+      return transferSingleSlot(change?.index ?? -1, change?.previous, change?.value)
+        ? { snapshot: prepared.snapshot, localized: change }
+        : undefined
+    }
     const nextRefs = prepared.refs
     const previousOwner = owners.get(previousRaw)
     if (previousOwner) {
@@ -638,40 +681,10 @@ function replaceShallowRootArrayOwnership(
       changedPrevious = previousRow
       changedNext = nextRow
     }
-    if (safe) {
-      const previousReactive = reactiveContainer(changedPrevious)
-      const nextReactive = reactiveContainer(changedNext)
-      const previousCount = previousReactive ? previousRefs.get(changedPrevious as object) : undefined
-      const nextCount = nextReactive ? previousRefs.get(changedNext as object) : undefined
-      if ((!previousReactive || previousCount !== undefined)
-        && (!nextReactive || nextCount !== undefined || shallowReactiveRow(changedNext))) {
-        const previousOwner = owners.get(previousRaw)
-        if (previousOwner) {
-          removeOwnerRecord(previousOwner, record)
-          record.owners.delete(previousOwner)
-        }
-        attach(record, ownerFor(nextRaw))
-        if (changedIndex >= 0) {
-          if (previousReactive) {
-            if (previousCount === 1) {
-              previousRefs.delete(changedPrevious as object)
-              detachReactiveLeaf(record, changedPrevious)
-            } else {
-              previousRefs.set(changedPrevious as object, (previousCount as number) - 1)
-            }
-          }
-          if (nextReactive) {
-            previousRefs.set(changedNext as object, (nextCount ?? 0) + 1)
-            if (nextCount === undefined) attachShallowLeaf(record, changedNext as object)
-          }
-        }
-        setRootArrayFastPath(record, previousRefs, true)
-        return {
-          ...(changedIndex >= 0
-            ? { localized: { index: changedIndex, previous: changedPrevious, value: changedNext } }
-            : {}),
-        }
-      }
+    if (safe && transferSingleSlot(changedIndex, changedPrevious, changedNext)) {
+      return changedIndex >= 0
+        ? { localized: { index: changedIndex, previous: changedPrevious, value: changedNext } }
+        : {}
     }
   }
 

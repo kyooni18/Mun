@@ -702,6 +702,23 @@ test("compiler State array map helper preserves State semantics while avoiding r
   unsubscribe()
 })
 
+test("localized compiler maps keep shared rows reactive until their last occurrence is replaced", () => {
+  const shared = { count: 0 }
+  const state = State([shared, shared, { count: 2 }])
+  let notifications = 0
+  const unsubscribe = subscribeState(state, () => { notifications += 1 })
+  const retained = state.value[0]
+  mapStateArrayData(state, (row, index) => index === 0 ? { count: 1 } : row)
+  retained.count++
+  assert.equal(notifications, 2)
+  mapStateArrayData(state, (row, index) => index === 1 ? { count: 3 } : row)
+  retained.count++
+  assert.equal(notifications, 3)
+  state.value[1].count++
+  assert.equal(notifications, 4)
+  unsubscribe()
+})
+
 test("State reuses reactive ownership for additional subscribers", () => {
   let ownKeysCalls = 0
   const tracked = new Proxy({ nested: { count: 0 } }, {
