@@ -1901,3 +1901,19 @@ test("State array length truncation detaches removed shallow rows", () => {
   assert.equal(notifications, 0)
   unsubscribe()
 })
+
+test("a hole plus an extra key is not mistaken for a dense single-slot replacement", () => {
+  const rows = [{ value: 0 }, { value: 1 }]
+  const state = State(rows)
+  let notifications = 0
+  const stop = subscribeState(state, () => { notifications += 1 })
+  // Same own-key count as a dense two-row array: "0", "extra", "length".
+  const next = [rows[0]]
+  next.length = 2
+  next.extra = { value: 2 }
+  state.value = next
+  notifications = 0
+  state.value.extra.value = 3
+  assert.equal(notifications, 1)
+  stop()
+})
