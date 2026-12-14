@@ -39,6 +39,8 @@ import {
 import { compositorMotionPropertyMask, layoutMotionPropertyMask, motionPropertyBit, paintMotionPropertyMask } from "@mun-ui/core/internal/motion-abi"
 import { renderToHTML } from "./ssr.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
+import { installLazyRowActivation, rowGraphMatchesShape } from "./lazy-rows.js"
+import { compileHtmlRow, primitiveRowValues, type HtmlRowWriter } from "./row-html.js"
 import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
 import { disposeContinuousCorners } from "./continuous-corners.js"
 import { disposeTextLayout, noteAuthoredText } from "./text-layout.js"
@@ -1267,6 +1269,59 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     }
     return renderFragment(roots)
   }
+  /**
+   * Hydrates memoized, compiler-shaped rows without building them. The first
+   * row hydrates normally and proves the shape covers every prop but event
+   * handlers. Each later row is kept only if its server HTML equals the SSR row
+   * writer's output; it is then skipped by the hydration cursor and activated on
+   * its first event or patch (lazy-rows.ts). Any other row hydrates normally.
+   */
+  const renderLazyHydratedRows = (node: KeyedCollectionViewNode, renderEntry: (entry: ReturnType<typeof keyedCollectionEntries>[number]) => Node): Node => {
+    const reuse = runtime!.hydrationReuse!
+    const children: Node[] = []
+    const entries = keyedCollectionEntries(node)
+    const memo = node.memo
+    const shape = node.shape
+    let write: HtmlRowWriter | undefined
+    // A row's DOM key is its entry key plus a fixed child suffix.
+    let keySuffix: string | undefined
+    const events = new Set<string>()
+    for (const entry of entries) {
+      const previous = children.at(-1)
+      const live = previous?.nextSibling
+      if (write && live && live.nodeType === 1 && context.lazyHydratedRows) {
+        const values = memo!(entry.item, entry.index)
+        if (primitiveRowValues(values) && (live as Element).outerHTML === write(values)) {
+          // The cursor is inside this row: drop the row's ancestors and step past it.
+          const depth = reuse.ancestors.lastIndexOf(live)
+          if (depth >= 0 || reuse.next === live) {
+            if (depth >= 0) reuse.ancestors.length = depth
+            reuse.next = advanceHydrationPostorder(live, reuse)
+            if (keySuffix !== undefined) context.domKeys.set(live, entry.key + keySuffix)
+            context.rowMemos.set(live, { item: reactiveIdentity(entry.item), values })
+            context.lazyHydratedRows.set(live as Element, { content: node.content, item: entry.item, index: entry.index, key: entry.key })
+            children.push(live)
+            continue
+          }
+        }
+      }
+      const row = renderEntry(entry)
+      recordRowMemo(node, entry, row)
+      if (children.length === 0 && memo && shape && row.nodeType === 1 && entries.length > 1
+        && rowGraphMatchesShape(node.content(entry.item, entry.index, entry.key), shape, events)) {
+        const key = context.domKeys.get(row)
+        if (key === undefined || (typeof key === "string" && key.startsWith(entry.key))) {
+          keySuffix = key === undefined ? undefined : key.slice(entry.key.length)
+          write = compileHtmlRow(shape)
+          context.lazyHydratedRows ??= new WeakMap()
+          context.lazyRowEvents ??= new Set()
+          for (const event of events) context.lazyRowEvents.add(event)
+        }
+      }
+      children.push(row)
+    }
+    return renderFragment(children)
+  }
   type DomTemplateFactory = (renderSlot: (index: number) => Node) => Node
   const templateFactories = new WeakMap<object, DomTemplateFactory>()
   const compileTemplate = (value: CompiledTemplateValue): DomTemplateFactory => {
@@ -1763,13 +1818,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       if (runtime?.hydrationReuse) {
         const direct = renderHydratedCompiledCollection(node, identity, ownerKey)
         if (direct) return direct
-        const children: Node[] = []
-        for (const entry of keyedCollectionEntries(node)) {
-          const row = renderEntry(entry)
-          recordRowMemo(node, entry, row)
-          children.push(row)
-        }
-        return renderFragment(children)
+        return renderLazyHydratedRows(node, renderEntry)
       }
       const fragment = context.document.createDocumentFragment()
       for (const entry of keyedCollectionEntries(node)) {
@@ -1917,6 +1966,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       && options.experimentalResidentCompute.enabled === true
       && options.experimentalResidentCompute.gpu !== false)
   let stopped = false
+  let lazyRowCleanup = () => {}
   let scheduled = false
   let pendingTransaction: Transaction | undefined
   const animationsDisabled = (): boolean => typeof options.disablesAnimations === "function"
@@ -2895,6 +2945,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       const attemptedHydration = context.hydrating
       if (attemptedHydration) trimHydrationContainerWhitespace(container)
       const existingChildren = directChildNodes(container)
+      context.lazyHydratedRows = undefined
+      context.lazyRowEvents = undefined
       if (attemptedHydration) {
         context.hydrationLiveNodes = new WeakSet<Node>()
         const hydrationReuse: DomHydrationReuseState = {
@@ -2945,6 +2997,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         context.hydrationLiveNodes = undefined
       }
       if (attemptedHydration && !hydrationReuseMatched) {
+        context.lazyHydratedRows = undefined
+        context.lazyRowEvents = undefined
         // Fast live-node reuse is only an optimization. Unsupported props,
         // parser-inserted structure, form controls, SVG, or any other
         // conservative rejection must still get the original identity-
@@ -2977,8 +3031,14 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         for (const child of existingChildren) {
           activateReusedHydratedTree(child, context, node => bindCandidateNode(node, node, context))
         }
+        lazyRowCleanup()
+        lazyRowCleanup = installLazyRowActivation(container, context)
       } else {
-        hydrated = attemptedHydration
+        // Lazy rows were never built, so the candidate hydrator cannot use them.
+        const lazyRows = context.lazyHydratedRows !== undefined
+        context.lazyHydratedRows = undefined
+        context.lazyRowEvents = undefined
+        hydrated = attemptedHydration && !lazyRows
           && existingChildren.length === outputChildren.length
           && outputChildren.every((child, index) => hydrateNode(child, existingChildren[index], context))
         if (hydrated) {
@@ -3054,6 +3114,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
     return () => {
       if (stopped) return
       stopped = true
+      lazyRowCleanup()
       let failed = false
       let failure: unknown
       const cleanup = (action: () => void) => {

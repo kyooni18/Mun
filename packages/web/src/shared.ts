@@ -646,6 +646,9 @@ export interface DomRenderContext {
   eventTargetCount: number
   readonly domKeys: WeakMap<Node, string | number | undefined>
   /** What each skippable collection row last rendered. Any other writer must drop the entry. */
+  /** Hydrated rows not yet activated (see lazy-rows.ts), and the events that activate them. */
+  lazyHydratedRows?: WeakMap<Element, import("./lazy-rows.js").LazyHydratedRow>
+  lazyRowEvents?: Set<string>
   rowMemos: WeakMap<Node, { readonly item: unknown; readonly values: readonly unknown[] }>
   /** Keys and memo values each split collection last computed, by owner and identity. */
   readonly splitRows: Map<string, SplitCollectionRows>

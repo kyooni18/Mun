@@ -268,6 +268,67 @@ export function body() {
   assert.match(shaped, /&lt;a &amp;/)
 })
 
+test("hydrated shaped rows stay unbuilt until an event or update reaches them", async () => {
+  const compiled = transformMunSource(`import { Element, ForEach, State } from "@mun-ui/core"
+export const rows = State([1, 2, 3, 4].map(id => ({ id, label: "row " + id })))
+export const picked = State(0)
+export function body() {
+  return Element("ul", null, ForEach(rows.value, item => item.id, item => Element("li", { className: item.id === picked.value ? "on" : "" },
+    Element("span", null, item.label),
+    Element("button", { onClick: () => { picked.value = item.id } }, "x"))))
+}
+`, "Rows.mun.ts")
+  assert.match(compiled, /memoizedCollectionContent\(/)
+  const scope = { ...core, ...runtime }
+  const app = new Function(...Object.keys(scope), `${compiled.replace(/^import .*$/gm, "").replace(/^export /gm, "")}; return { rows, picked, body }`)(...Object.values(scope))
+  const App = view("LazyRows", () => app.body())
+  const html = renderToHTML(App())
+  const hydrate = edit => {
+    const dom = new JSDOM(`<div id=app>${html}</div>`)
+    const container = dom.window.document.getElementById("app")
+    edit?.(container)
+    const server = [...container.querySelectorAll("li")]
+    const stop = mount(App(), container, { hydrate: true })
+    assert.deepEqual([...container.querySelectorAll("li")], server, "server rows are reused")
+    return { container, server, stop }
+  }
+  const click = (container, index) => container.querySelectorAll("button")[index].dispatchEvent(new container.ownerDocument.defaultView.MouseEvent("click", { bubbles: true }))
+
+  const { container, server, stop } = hydrate()
+  click(container, 2)
+  await flush()
+  assert.equal(app.picked.value, 3, "an unbuilt row's handler runs on its first event")
+  assert.equal(server[2].className, "on")
+  app.rows.value = app.rows.value.map(item => item.id === 4 ? { ...item, label: "four" } : item)
+  await flush()
+  assert.equal(server[3].textContent, "fourx", "an update patches an unbuilt row in place")
+  click(container, 3)
+  await flush()
+  assert.equal(app.picked.value, 4, "a patched row binds its handler")
+  stop()
+
+  // A server row that differs from the client hydrates the ordinary way.
+  app.picked.value = 0
+  const edited = hydrate(container => { container.querySelectorAll("span")[1].textContent = "stale" })
+  assert.equal(edited.server[1].textContent, "row 2x")
+  click(edited.container, 1)
+  await flush()
+  assert.equal(app.picked.value, 2)
+  edited.stop()
+})
+
+test("only an event handler may be missing from a row's shape", async () => {
+  const { rowGraphMatchesShape } = await import("../packages/web/dist/lazy-rows.js")
+  const shape = ["li", [["className", 0]], ["button", [], 1]]
+  const graph = props => Element("li", { className: "" }, Element("button", props, "x"))
+  const events = new Set()
+  assert.ok(rowGraphMatchesShape(graph({ onClick: () => {} }), shape, events))
+  assert.deepEqual([...events], ["click"])
+  assert.ok(!rowGraphMatchesShape(graph({ title: "t" }), shape, new Set()), "an unshaped attribute")
+  assert.ok(!rowGraphMatchesShape(graph({ ref: () => {} }), shape, new Set()), "a ref")
+  assert.ok(!rowGraphMatchesShape(Element("li", { className: "" }, Text("x")), shape, new Set()), "a View child")
+})
+
 test("the runtime's animatable modifier list matches the API manifest", () => {
   const animatable = core.swiftUIApiManifest.modifiers.filter(modifier => modifier.compat?.animatable).map(modifier => modifier.name)
   assert.deepEqual([...core.swiftUIAnimatableModifierNames], animatable)

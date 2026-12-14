@@ -203,6 +203,7 @@ export function activateReusedHydratedTree(
     return
   }
   const element = node as Element
+  if (context.lazyHydratedRows?.has(element)) return
   activateHydratedProps(element, element, context, true)
   bind(node)
   const content = domContentContainer(element)
