@@ -76,6 +76,15 @@ interface StateRecord<T> {
       readonly value: unknown
     }
   }
+  /**
+   * Edge-counted ownership: every owned raw container with the number of owned
+   * containers (or the root) that point at it, and the container children it was
+   * counted with. A container without container children stores the bare count. Present only after a full graph reconcile; any other ownership
+   * path clears it, so the next replacement falls back to a full reconcile.
+   */
+  edges?: Map<object, OwnershipEdge | number>
+  /** Edge count after the last full reconcile; bounds growth from leaked cycles. */
+  edgeBaseline?: number
   transaction: Transaction
   batchDepth: number
   pendingNotification: boolean
@@ -83,6 +92,13 @@ interface StateRecord<T> {
   pendingMutations: StateMutation[]
   observedMutationClock: number
 }
+
+interface OwnershipEdge {
+  count: number
+  readonly children: readonly object[]
+}
+
+const noChildren: readonly object[] = Object.freeze([])
 
 interface ReactiveOwner {
   raw: object
@@ -356,6 +372,11 @@ function endBatch(record: StateRecord<unknown>): void {
 }
 
 function attach(record: StateRecord<unknown>, owner: ReactiveOwner): void {
+  record.edges = undefined
+  attachOwner(record, owner)
+}
+
+function attachOwner(record: StateRecord<unknown>, owner: ReactiveOwner): void {
   if (ownerHasRecord(owner, record)) return
   addOwnerRecord(owner, record)
   record.owners.add(owner)
@@ -418,6 +439,7 @@ function detach(record: StateRecord<unknown>): void {
   }
   for (const owner of record.owners) removeOwnerRecord(owner, record)
   record.owners.clear()
+  record.edges = undefined
   clearRootArrayFastPath(record)
 }
 
@@ -757,7 +779,90 @@ function replaceShallowRootArrayOwnership(
 function reconcile(record: StateRecord<unknown>): void {
   detach(record)
   if (attachShallowRootArray(record, record.current)) return
-  attachGraph(record, record.current)
+  const edges = new Map<object, OwnershipEdge | number>()
+  countEdges(record, edges, record.current)
+  record.edges = edges
+  record.edgeBaseline = edges.size
+}
+
+/** The reactive containers directly reachable from one raw container, read by descriptor. */
+function containerChildren(raw: object): readonly object[] {
+  let properties: readonly PropertyKey[]
+  // Proxies may block reflection; the container itself stays reactive, as in attachGraph.
+  try { properties = Reflect.ownKeys(raw) } catch { return noChildren }
+  let children: object[] | undefined
+  for (const property of properties) {
+    let descriptor: PropertyDescriptor | undefined
+    try { descriptor = Object.getOwnPropertyDescriptor(raw, property) } catch { continue }
+    if (!descriptor || !("value" in descriptor)) continue
+    const child = unwrap(descriptor.value)
+    if (reactiveContainer(child)) (children ??= []).push(child)
+  }
+  return children ?? noChildren
+}
+
+/** Count one more edge to `value`, owning and descending into it on its first edge. */
+function countEdges(record: StateRecord<unknown>, edges: Map<object, OwnershipEdge | number>, value: unknown): void {
+  const pending: unknown[] = [value]
+  while (pending.length > 0) {
+    const raw = unwrap(pending.pop())
+    if (!reactiveContainer(raw)) continue
+    const edge = edges.get(raw)
+    if (typeof edge === "number") {
+      edges.set(raw, edge + 1)
+      continue
+    }
+    if (edge) {
+      edge.count += 1
+      continue
+    }
+    const children = containerChildren(raw)
+    edges.set(raw, children.length === 0 ? 1 : { count: 1, children })
+    attachOwner(record, ownerFor(raw))
+    for (let index = children.length - 1; index >= 0; index -= 1) pending.push(children[index])
+  }
+}
+
+/** Remove one edge to `value`, releasing it and its counted children on its last edge. */
+function uncountEdges(record: StateRecord<unknown>, edges: Map<object, OwnershipEdge | number>, value: unknown): void {
+  const pending: unknown[] = [value]
+  while (pending.length > 0) {
+    const raw = unwrap(pending.pop())
+    if (typeof raw !== "object" || raw === null) continue
+    const edge = edges.get(raw)
+    if (edge === undefined) continue
+    if (typeof edge === "number") {
+      if (edge > 1) {
+        edges.set(raw, edge - 1)
+        continue
+      }
+    } else if (--edge.count > 0) {
+      continue
+    }
+    edges.delete(raw)
+    const owner = owners.get(raw)
+    if (owner) {
+      removeOwnerRecord(owner, record)
+      record.owners.delete(owner)
+    }
+    if (typeof edge !== "number") for (const child of edge.children) pending.push(child)
+  }
+}
+
+/**
+ * Move ownership from `previous` to `next` touching only what changed: shared
+ * subtrees keep their owners. Counts are added before they are removed so a
+ * value present in both is never released. A cycle that becomes unreachable
+ * keeps its owners, which can only cause extra notifications; growth past twice
+ * the last full reconcile triggers a full one.
+ */
+function replaceCountedOwnership(record: StateRecord<unknown>, previous: unknown, next: unknown): boolean {
+  const edges = record.edges
+  if (!edges || record.rootArrayRefs) return false
+  countEdges(record, edges, next)
+  uncountEdges(record, edges, previous)
+  if (edges.size > 2 * (record.edgeBaseline ?? 0) + 64) reconcile(record)
+  return true
 }
 
 function detachReactiveLeaf(record: StateRecord<unknown>, value: unknown): void {
@@ -1308,9 +1413,13 @@ export function State<T>(initial: T): StateRef<T> {
         ? replaceShallowRootArrayOwnership(record as StateRecord<unknown>, previous, rawNext)
         : undefined
       const preservedShallowOwnership = shallowReplacement !== undefined
-      if (!preservedShallowOwnership) detach(record as StateRecord<unknown>)
       record.current = wrap(rawNext, record as StateRecord<unknown>) as T
-      if (record.listeners.size && !preservedShallowOwnership) reconcile(record as StateRecord<unknown>)
+      if (record.listeners.size && !preservedShallowOwnership
+        && !replaceCountedOwnership(record as StateRecord<unknown>, previous, rawNext)) {
+        reconcile(record as StateRecord<unknown>)
+      } else if (!record.listeners.size && !preservedShallowOwnership) {
+        detach(record as StateRecord<unknown>)
+      }
       const localized = shallowReplacement?.localized
       notify(record as StateRecord<unknown>, localized
         ? {

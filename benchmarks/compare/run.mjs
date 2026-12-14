@@ -22,7 +22,8 @@ const steadyOperations = list("COMPARE_STEADY", "single,select,full")
 const steadyUpdates = Number(process.env.COMPARE_STEADY_UPDATES ?? 50)
 const out = resolve("browser-benchmark-dist/compare")
 
-for (const target of [...frameworks, "ssr"]) {
+// COMPARE_NO_BUILD=1 reuses browser-benchmark-dist/compare, e.g. to A/B saved bundles under other names.
+for (const target of process.env.COMPARE_NO_BUILD ? [] : [...frameworks, "ssr"]) {
   execFileSync("npx", ["vite", "build", "--config", "benchmarks/compare/vite.config.ts"], { env: { ...process.env, COMPARE_TARGET: target }, stdio: ["ignore", "ignore", "inherit"] })
 }
 
@@ -46,7 +47,9 @@ for (const name of frameworks) {
   results.bundle[name] = { entryGzip: gzipSync(readFileSync(join(out, name, "app.js")), { level: 9 }).length, bytes: total(files.map(code => code.length)), gzip: total(files.map(code => gzipSync(code, { level: 9 }).length)), chunks: files.length }
 }
 
-const { renderers } = await import(pathToFileURL(join(out, "ssr/ssr.js")).href)
+const { renderers: built } = await import(pathToFileURL(join(out, "ssr/ssr.js")).href)
+// A saved bundle named "<name>-base" hydrates the markup of <name>.
+const renderers = new Proxy(built, { get: (target, name) => target[name] ?? target[String(name).replace(/-base$/, "")] })
 const markup = {}
 for (const count of sizes) {
   for (const name of frameworks) {
@@ -158,30 +161,39 @@ const steady = async (page, args) => page.evaluate(async ({ count, operation, va
   return times.slice(1)
 }, args)
 
-async function series(page, args) {
-  const samples = []
-  for (let i = 0; i < rounds + warmups; i++) {
-    const value = await timed(page, args)
-    if (i >= warmups) samples.push(value)
-  }
-  return stats(samples)
-}
-
+// Every implementation has its own page and samples alternate between them, so a
+// burst of background load lands on all of them instead of on whichever ran then.
 for (const count of sizes) {
   const table = results.sizes[count] = {}
-  for (const name of frameworks) {
-    const page = await open(name)
-    const record = (key, value) => { (table[key] ??= {})[name] = value }
-    record("mount", await series(page, { kind: "mount", count }))
-    if (renderers[name]) record("hydrate", await series(page, { kind: "hydrate", count, html: markup[`${name}-${count}`] }))
-    for (const operation of operations) record(operation, await series(page, { kind: "update", count, operation }))
-    for (const operation of steadyOperations) {
-      for (const variant of ["steady", "burst", "focused"]) {
-        record(`${operation}:${variant}`, stats(await steady(page, { count, operation, variant, updates: steadyUpdates })))
+  const record = (key, name, value) => { (table[key] ??= {})[name] = value }
+  const pages = Object.fromEntries(await Promise.all(frameworks.map(async name => [name, await open(name)])))
+  const alternate = async (key, names, sample) => {
+    const samples = Object.fromEntries(names.map(name => [name, []]))
+    for (let i = 0; i < rounds + warmups; i++) {
+      for (const name of names) {
+        const value = await sample(pages[name], name)
+        if (i >= warmups) samples[name].push(...[value].flat())
       }
     }
-    await page.close()
+    for (const name of names) record(key, name, stats(samples[name]))
+  }
+  await alternate("mount", frameworks, page => timed(page, { kind: "mount", count }))
+  await alternate("hydrate", frameworks.filter(name => renderers[name]), (page, name) => timed(page, { kind: "hydrate", count, html: markup[`${name}-${count}`] }))
+  for (const operation of operations) await alternate(operation, frameworks, page => timed(page, { kind: "update", count, operation }))
+  // A steady sample is one mount with updates 2..N; a few mounts per implementation.
+  const steadyRounds = Math.max(1, Math.round(rounds / 5))
+  for (const operation of steadyOperations) {
+    for (const variant of ["steady", "burst", "focused"]) {
+      const samples = Object.fromEntries(frameworks.map(name => [name, []]))
+      for (let i = 0; i < steadyRounds; i++) {
+        for (const name of frameworks) samples[name].push(...await steady(pages[name], { count, operation, variant, updates: steadyUpdates }))
+      }
+      for (const name of frameworks) record(`${operation}:${variant}`, name, stats(samples[name]))
+    }
+  }
+  for (const name of frameworks) await pages[name].close()
 
+  for (const name of frameworks) {
     const memory = await open(name)
     const session = await memory.context().newCDPSession(memory)
     const heap = async () => {
@@ -191,10 +203,10 @@ for (const count of sizes) {
     }
     const empty = await heap()
     await memory.evaluate(count => { window.__stop = window.__impl.mount(document.getElementById("root"), count, false) }, count)
-    record("heapKB", { median: (await heap() - empty) / 1024 })
+    record("heapKB", name, { median: (await heap() - empty) / 1024 })
     await memory.close()
-    console.error(`done ${name} ${count}`)
   }
+  console.error(`done ${count}`)
 }
 await browser.close()
 server.close()
