@@ -90,16 +90,24 @@ function queueStyleWrite(element: Element, property: string, value: string): voi
   writes.set(property, value)
   if (styleWriteScheduled) return
   styleWriteScheduled = true
-  queueMicrotask(() => {
-    styleWriteScheduled = false
-    const batch = [...pendingStyleWrites]
-    pendingStyleWrites.clear()
-    for (const [target, properties] of batch) {
-      const style = (target as Element & { style?: CSSStyleDeclaration }).style
-      if (!style) continue
-      for (const [name, next] of properties) style.setProperty(name, next)
-    }
-  })
+  queueMicrotask(flushStyleWrites)
+}
+
+/**
+ * Applies this frame's batched style writes now. A reader that must see the
+ * frame's layout (a text transition overlay following its host) calls it
+ * before measuring; the scheduled flush then finds nothing left to do.
+ */
+export function flushStyleWrites(): void {
+  styleWriteScheduled = false
+  if (pendingStyleWrites.size === 0) return
+  const batch = [...pendingStyleWrites]
+  pendingStyleWrites.clear()
+  for (const [target, properties] of batch) {
+    const style = (target as Element & { style?: CSSStyleDeclaration }).style
+    if (!style) continue
+    for (const [name, next] of properties) style.setProperty(name, next)
+  }
 }
 
 function removePendingStyleWrite(element: Element, property?: string): void {

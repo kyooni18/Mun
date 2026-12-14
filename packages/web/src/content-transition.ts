@@ -1,6 +1,7 @@
 import { Animation, type ContentTransition, type SymbolReplacementFallback, type TextTransitionDirection } from "@mun-ui/core/compat"
 import { createInterpolator } from "@mun-ui/animation"
 import { munMotion, type MotionHandle } from "./element-motion.js"
+import { flushStyleWrites } from "./motion.js"
 import {
   createSvgPathInterpolator,
   mapSvgPathBetweenViewBoxes,
@@ -929,6 +930,9 @@ function runTextTransition(
     const raw = pendingRaw
     pendingRaw = undefined
     if (done || raw === undefined) return
+    // Layout animations ticked after this one queue their writes behind
+    // this microtask; apply them first so the read sees this frame.
+    flushStyleWrites()
     const rect = element.isConnected ? hostFrame(element) : undefined
     if (!rect) { tracked.cancel(); return }
     if (!anchored) { anchored = true; localize(rect) }
