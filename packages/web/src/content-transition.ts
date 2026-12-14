@@ -619,6 +619,16 @@ interface HostFrame extends ContentRect { sx: number; sy: number }
 function hostFrame(element: Element): HostFrame | undefined {
   const rect = normalizedRect(element)
   if (!rect) return undefined
+  // CSS zoom on <html>/<body> applies to the fixed overlay a second time:
+  // rects are in zoomed pixels, the overlay's own px are multiplied again.
+  const root = element.ownerDocument.documentElement
+  const zoom = root.offsetWidth > 0 ? root.getBoundingClientRect().width / root.offsetWidth : 1
+  if (zoom > 0 && Math.abs(zoom - 1) > 0.01 && Math.abs(zoom - 1) < 20) {
+    const { offsetWidth, offsetHeight } = element as Partial<HTMLElement>
+    const sx = offsetWidth && offsetWidth > 0 ? rect.width / zoom / offsetWidth : 1
+    const sy = offsetHeight && offsetHeight > 0 ? rect.height / zoom / offsetHeight : 1
+    return { left: rect.left / zoom, top: rect.top / zoom, width: rect.width / zoom / (Math.abs(sx - 1) > 0.01 ? sx : 1), height: rect.height / zoom / (Math.abs(sy - 1) > 0.01 ? sy : 1), sx: Math.abs(sx - 1) > 0.01 ? sx : 1, sy: Math.abs(sy - 1) > 0.01 ? sy : 1 }
+  }
   const { offsetWidth, offsetHeight } = element as Partial<HTMLElement>
   const axis = (visual: number, layout: number | undefined) =>
     typeof layout === "number" && layout > 0 && Math.abs(visual - layout) > 1 ? { size: layout, scale: visual / layout } : { size: visual, scale: 1 }
@@ -1231,5 +1241,8 @@ export function playWebTextContentTransition(
   if (!overlay) return undefined
   const oldBox = beforeRect ?? rect
   const specs = textTransitionSpecs(element, overlay, oldBox, rect, from, to, descriptor)
-  return runTextTransition(element, overlay, rect, specs, animation, to, handoff)
+  // Text settles like SwiftUI's default: with no animation chosen the glyphs
+  // ride a spring, not an ease-in-out. An explicit animation is kept as is.
+  const motion = animation === Animation.default ? Animation.snappy(animation.descriptor.duration, 0.2) : animation
+  return runTextTransition(element, overlay, rect, specs, motion, to, handoff)
 }
