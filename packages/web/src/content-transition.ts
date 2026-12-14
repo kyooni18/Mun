@@ -637,15 +637,44 @@ function hostFrame(element: Element): HostFrame | undefined {
   return { left: rect.left, top: rect.top, width: x.size, height: y.size, sx: x.scale, sy: y.scale }
 }
 
+/**
+ * The overlay is absolutely positioned in document space, not fixed to the
+ * layout viewport: pinch-zoom and scrolling move the page and the overlay
+ * together, so the two can never drift apart. Per-frame translation is
+ * relative to the document origin, measured once here.
+ */
+const overlayOrigins = new WeakMap<Element, { x: number; y: number }>()
+
+function documentOffset(overlay: Element, zoom: number): { x: number; y: number } {
+  const win = overlay.ownerDocument.defaultView
+  const rect = overlay.getBoundingClientRect()
+  return { x: rect.left / zoom + (win?.scrollX ?? 0), y: rect.top / zoom + (win?.scrollY ?? 0) }
+}
+
+function rootZoom(document: Document): number {
+  const root = document.documentElement
+  const zoom = root.offsetWidth > 0 ? root.getBoundingClientRect().width / root.offsetWidth : 1
+  return zoom > 0 && Math.abs(zoom - 1) > 0.01 && Math.abs(zoom - 1) < 20 ? zoom : 1
+}
+
+/** Translation that puts the overlay on `rect` (viewport coordinates) in its document-anchored space. */
+function overlayTranslate(overlay: Element, rect: { left: number; top: number }): string {
+  const win = overlay.ownerDocument.defaultView
+  const origin = overlayOrigins.get(overlay) ?? { x: 0, y: 0 }
+  return `translate(${rect.left + (win?.scrollX ?? 0) - origin.x}px, ${rect.top + (win?.scrollY ?? 0) - origin.y}px)`
+}
+
 function makeTextOverlay(element: Element, rect: ContentRect): HTMLDivElement | undefined {
   const document = element.ownerDocument
   if (!document.body) return undefined
   const overlay = document.createElement("div")
   overlay.setAttribute("aria-hidden", "true")
   overlay.setAttribute("data-mun-text-transition-layer", "")
-  overlay.style.cssText = `position:fixed;left:0;top:0;width:${rect.width}px;height:${rect.height}px;transform:translate(${rect.left}px, ${rect.top}px);transform-origin:0 0;pointer-events:none;overflow:visible;z-index:2147483645;`
+  overlay.style.cssText = `position:absolute;left:0;top:0;width:${rect.width}px;height:${rect.height}px;transform-origin:0 0;pointer-events:none;overflow:visible;z-index:2147483645;`
   copyTextStyle(element, overlay)
   document.body.appendChild(overlay)
+  overlayOrigins.set(overlay, documentOffset(overlay, rootZoom(document)))
+  overlay.style.transform = overlayTranslate(overlay, rect)
   return overlay
 }
 
@@ -887,7 +916,7 @@ function runTextTransition(
     anchor = rect
     const progress = unitProgress(raw)
     const scaled = rect.sx !== 1 || rect.sy !== 1
-    overlay.style.transform = `translate(${rect.left}px, ${rect.top}px)${scaled ? ` scale(${rect.sx}, ${rect.sy})` : ""}`
+    overlay.style.transform = `${overlayTranslate(overlay, rect)}${scaled ? ` scale(${rect.sx}, ${rect.sy})` : ""}`
     for (const glyph of glyphs) {
       const { fromLook, toLook } = glyph.spec
       const x = glyph.x0 + (glyph.x1 - glyph.x0) * raw
@@ -1243,6 +1272,6 @@ export function playWebTextContentTransition(
   const specs = textTransitionSpecs(element, overlay, oldBox, rect, from, to, descriptor)
   // Text settles like SwiftUI's default: with no animation chosen the glyphs
   // ride a spring, not an ease-in-out. An explicit animation is kept as is.
-  const motion = animation === Animation.default ? Animation.snappy(animation.descriptor.duration, 0.2) : animation
+  const motion = animation === Animation.default ? Animation.snappy(animation.descriptor.duration * 0.5, 0.2) : animation
   return runTextTransition(element, overlay, rect, specs, motion, to, handoff)
 }
