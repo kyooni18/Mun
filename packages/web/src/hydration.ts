@@ -203,7 +203,7 @@ export function activateReusedHydratedTree(
     return
   }
   const element = node as Element
-  activateHydratedProps(element, element, context)
+  activateHydratedProps(element, element, context, true)
   bind(node)
   const content = domContentContainer(element)
   for (let child = content.firstChild; child; child = child.nextSibling) {

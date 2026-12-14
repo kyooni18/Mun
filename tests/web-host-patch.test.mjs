@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { JSDOM } from "jsdom"
 import { Button, Element, ForEach, State, Text, defineView, initializer } from "../packages/core/dist/index.js"
-import { memoizedCollectionContent } from "../packages/core/dist/internal-runtime.js"
+import * as core from "../packages/core/dist/index.js"
+import * as runtime from "../packages/core/dist/internal-runtime.js"
+const { memoizedCollectionContent } = runtime
 import { mount, renderToHTML } from "../packages/web/dist/index.js"
 import { transformMunSource } from "../packages/compiler/dist/index.js"
 
@@ -194,4 +196,32 @@ test("a hydrated app keeps its server nodes when a class resolves to nothing", a
   await flush()
   assert.equal(server[1].textContent, "changed")
   stop()
+})
+
+test("a shaped row is written to HTML exactly as its graph would be", () => {
+  const source = `import { Element, ForEach, State, defineView, initializer } from "@mun-ui/core"
+const rows = State([
+  { id: 1, label: "<a & \\"b\\">", width: 2, title: "t" },
+  { id: 2, label: "", width: Infinity, title: null },
+  { id: 3, label: false, width: 0, title: undefined },
+])
+export const picked = State(1)
+export function body() {
+  return Element("ul", null, ForEach(rows.value, item => item.id, (item, index) => Element("li",
+    { className: item.id === picked.value ? "on" : "", title: item.title, "aria-checked": item.id === 1, hidden: item.id === 3, tabIndex: item.width },
+    Element("a", { href: item.id === 3 ? "javascript:alert(1)" : "/x", style: { width: item.width, color: "red" }, onClick: () => index }, item.label, " #", item.id),
+    Element("input", { disabled: false, value: item.label }))))
+}
+`
+  const compiled = transformMunSource(source, "Rows.mun.ts")
+  assert.match(compiled, /memoizedCollectionContent\(/)
+  const render = code => {
+    const body = code.replace(/^import .*$/gm, "").replace(/^export /gm, "")
+    const scope = { ...core, ...runtime }
+    const make = new Function(...Object.keys(scope), `${body}; return body`)
+    return renderToHTML(make(...Object.values(scope))())
+  }
+  const shaped = render(compiled)
+  assert.equal(shaped, render(compiled.replace("memoizedCollectionContent(", "((content) => content)(")))
+  assert.match(shaped, /&lt;a &amp;/)
 })

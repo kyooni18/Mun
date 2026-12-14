@@ -239,6 +239,12 @@ export interface KeyedCollectionEntry {
 /** One compiler-proven flat host row with one primitive text slot. */
 export type CollectionRowMemo = (item: any, index: number) => readonly unknown[]
 
+/** A literal, or the index of a memo value. */
+export type CollectionRowOperand = number | { readonly v: unknown }
+export type CollectionRowAttribute = readonly [name: string, value: CollectionRowOperand | { readonly style: readonly (readonly [string, CollectionRowOperand])[] }]
+/** The static form of a memoized row: `[tag, attributes, ...children]`. */
+export type CollectionRowShape = readonly [tag: string, attributes: readonly CollectionRowAttribute[], ...children: (CollectionRowOperand | CollectionRowShape)[]]
+
 export interface CompiledCollectionRow {
   readonly type: string
   readonly props: Record<string, unknown> | null
@@ -285,6 +291,7 @@ export interface KeyedCollectionViewNode {
   readonly compiled?: CompiledCollectionPlan
   /** Every value a row renders; see `memoizedCollectionContent`. */
   readonly memo?: CollectionRowMemo
+  readonly shape?: CollectionRowShape
   readonly onDuplicateKey?: (displayKey: string, occurrence: number) => void
   /** Compatibility materialization. Renderers should use collection(). */
   readonly children: readonly ViewGraphChild[]

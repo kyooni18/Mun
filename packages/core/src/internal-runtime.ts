@@ -24,6 +24,8 @@ export type {
   CompiledPatchIR,
   CompiledPatchLocation,
   CompiledPatchValues,
+  CollectionRowOperand,
+  CollectionRowShape,
   CompiledCollectionPlan,
   CompiledCollectionRow,
   CompiledTemplateSlotKind,

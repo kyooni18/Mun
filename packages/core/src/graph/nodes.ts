@@ -8,7 +8,7 @@ import type {
   CompiledTemplateDescriptor,
   CompiledTemplateValue,
   CompiledPatchLocation,
-  CollectionRowMemo, CompiledCollectionPlan,
+  CollectionRowMemo, CollectionRowShape, CompiledCollectionPlan,
   CompiledViewBodyPlan,
   ForeignComponentDescriptor,
   ForeignComponentOptions,
@@ -217,18 +217,18 @@ export function compiledCollectionContent<Content extends (...arguments_: any[])
   return content
 }
 
-const collectionRowMemos = new WeakMap<Function, CollectionRowMemo>()
+const collectionRowMemos = new WeakMap<Function, { readonly memo: CollectionRowMemo; readonly shape?: CollectionRowShape }>()
 
 /**
  * Attach the compiler's list of every value a row renders. A renderer may skip
  * a row whose item and listed values are all unchanged.
  */
-export function memoizedCollectionContent<Content extends (...arguments_: any[]) => ViewGraphValue>(content: Content, memo: CollectionRowMemo): Content {
-  collectionRowMemos.set(content, memo)
+export function memoizedCollectionContent<Content extends (...arguments_: any[]) => ViewGraphValue>(content: Content, memo: CollectionRowMemo, shape?: CollectionRowShape): Content {
+  collectionRowMemos.set(content, { memo, shape })
   return content
 }
 
-export function collectionRowMemoOf(content: Function): CollectionRowMemo | undefined {
+export function collectionRowMemoOf(content: Function): { readonly memo: CollectionRowMemo; readonly shape?: CollectionRowShape } | undefined {
   return collectionRowMemos.get(content)
 }
 
@@ -291,6 +291,7 @@ export function keyedCollectionView(
     readonly indexIndependent?: boolean
     readonly compiled?: CompiledCollectionPlan
     readonly memo?: CollectionRowMemo
+    readonly shape?: CollectionRowShape
     readonly readItems?: KeyedCollectionViewNode["readItems"]
     readonly onDuplicateKey?: KeyedCollectionViewNode["onDuplicateKey"]
   } = {},
@@ -319,7 +320,7 @@ export function keyedCollectionView(
     content: bindEnvironmentScope(createEnvironmentScope(), fallbackContent),
     indexIndependent: options.indexIndependent === true,
     ...(options.compiled ? { compiled: options.compiled } : {}),
-    ...(memo ? { memo } : {}),
+    ...(memo ? { memo, shape: options.shape } : {}),
     ...(options.readItems ? { readItems: options.readItems } : {}),
     ...(options.onDuplicateKey ? { onDuplicateKey: options.onDuplicateKey } : {}),
   } as Omit<KeyedCollectionViewNode, "children"> & { readonly children: readonly ViewGraphChild[] }

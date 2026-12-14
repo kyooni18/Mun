@@ -10,6 +10,9 @@ import { unwrapCompilerExpression as unwrap } from "./effect-analysis.js"
  * on every update, so what they read does not matter. Event handlers are kept
  * from the earlier render, so they may only capture what cannot go stale: the
  * item, State references and module bindings.
+ *
+ * The same proof yields the row's static shape, with each value left as a slot,
+ * so an HTML renderer can write the row without building its graph.
  */
 
 const unsupportedProps = new Set(["children", "key", "ref", "unsafeHTML", "innerHTML", "outerHTML", "textContent", "innerText", "dangerouslySetInnerHTML", "__proto__"])
@@ -72,11 +75,15 @@ function handlerCapturesStable(handler: ts.ArrowFunction, row: ts.ArrowFunction 
   return visit(handler.body)
 }
 
-/**
- * The source of `(item, index) => [...values]` listing every value the row
- * renders, or undefined when the row cannot be proven safe to skip.
- */
-export function rowMemoSource(content: ts.Expression, sourceFile: ts.SourceFile, scope: RowMemoScope): string | undefined {
+export interface RowMemoSource {
+  /** Source of `(item, index) => [...values]` listing every value the row renders. */
+  readonly memo: string
+  /** Source of the row's `CollectionRowShape` literal. */
+  readonly shape: string
+}
+
+/** The row's memo and shape, or undefined when it cannot be proven safe to skip. */
+export function rowMemoSource(content: ts.Expression, sourceFile: ts.SourceFile, scope: RowMemoScope): RowMemoSource | undefined {
   const row = unwrap(content)
   if (!ts.isArrowFunction(row) && !ts.isFunctionExpression(row)) return undefined
   if (row.asteriskToken || row.modifiers?.length || row.parameters.length < 1 || row.parameters.length > 2) return undefined
@@ -93,44 +100,62 @@ export function rowMemoSource(content: ts.Expression, sourceFile: ts.SourceFile,
   const values: string[] = []
   const indexName = row.parameters[1] && (row.parameters[1].name as ts.Identifier).text
   let usesIndex = false
-  const value = (expression: ts.Expression): boolean => {
+  /** Shape operand: a slot number, or a literal wrapped in `{ v }`. */
+  const value = (expression: ts.Expression): string | undefined => {
     const bare = unwrap(expression)
     if (ts.isStringLiteralLike(bare) || ts.isNumericLiteral(bare) || bare.kind === ts.SyntaxKind.NullKeyword
-      || bare.kind === ts.SyntaxKind.TrueKeyword || bare.kind === ts.SyntaxKind.FalseKeyword) return true
-    if (!readOnly(bare)) return false
-    values.push(expression.getText(sourceFile))
-    return true
+      || bare.kind === ts.SyntaxKind.TrueKeyword || bare.kind === ts.SyntaxKind.FalseKeyword) return `{ v: ${bare.getText(sourceFile)} }`
+    if (!readOnly(bare)) return undefined
+    return String(values.push(expression.getText(sourceFile)) - 1)
   }
-  const element = (expression: ts.Expression): boolean => {
+  const element = (expression: ts.Expression): string | undefined => {
     const call = unwrap(expression)
-    if (!ts.isCallExpression(call) || !scope.isElementCall(call)) return false
+    if (!ts.isCallExpression(call) || !scope.isElementCall(call)) return undefined
     const [type, props, ...children] = call.arguments
-    if (!type || !ts.isStringLiteral(type) || type.text !== type.text.toLowerCase() || type.text.includes("-") || unsupportedTags.has(type.text)) return false
+    if (!type || !ts.isStringLiteral(type) || type.text !== type.text.toLowerCase() || type.text.includes("-") || unsupportedTags.has(type.text)) return undefined
+    const attributes: string[] = []
     if (props && unwrap(props).kind !== ts.SyntaxKind.NullKeyword) {
       const object = unwrap(props)
-      if (!ts.isObjectLiteralExpression(object)) return false
+      if (!ts.isObjectLiteralExpression(object)) return undefined
       for (const property of object.properties) {
-        if (!ts.isPropertyAssignment(property) || !(ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))) return false
+        if (!ts.isPropertyAssignment(property) || !(ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))) return undefined
         const name = property.name.text
-        if (unsupportedProps.has(name) || name.startsWith("data-mun-")) return false
+        if (unsupportedProps.has(name) || name.startsWith("data-mun-")) return undefined
         if (/^on/i.test(name)) {
           const handler = unwrap(property.initializer)
-          if (!ts.isArrowFunction(handler) || !handlerCapturesStable(handler, row, scope)) return false
+          if (!ts.isArrowFunction(handler) || !handlerCapturesStable(handler, row, scope)) return undefined
           if (indexName && new RegExp(`\\b${indexName}\\b`).test(handler.getText(sourceFile))) usesIndex = true
-        } else if (name === "style" && ts.isObjectLiteralExpression(unwrap(property.initializer))) {
-          for (const entry of (unwrap(property.initializer) as ts.ObjectLiteralExpression).properties) {
-            if (!ts.isPropertyAssignment(entry) || ts.isComputedPropertyName(entry.name) || !value(entry.initializer)) return false
+          continue
+        }
+        const style = name === "style" ? unwrap(property.initializer) : undefined
+        if (style && ts.isObjectLiteralExpression(style)) {
+          const entries: string[] = []
+          for (const entry of style.properties) {
+            if (!ts.isPropertyAssignment(entry) || ts.isComputedPropertyName(entry.name)) return undefined
+            const operand = value(entry.initializer)
+            if (operand === undefined) return undefined
+            entries.push(`[${JSON.stringify(entry.name.text)}, ${operand}]`)
           }
-        } else if (!value(property.initializer)) return false
+          attributes.push(`["style", { style: [${entries.join(", ")}] }]`)
+          continue
+        }
+        const operand = value(property.initializer)
+        if (operand === undefined) return undefined
+        attributes.push(`[${JSON.stringify(name)}, ${operand}]`)
       }
     }
-    return children.every(child => {
+    const content: string[] = []
+    for (const child of children) {
       const bare = unwrap(child)
-      return ts.isCallExpression(bare) ? element(bare) : !ts.isSpreadElement(child) && value(child)
-    })
+      const part = ts.isCallExpression(bare) ? element(bare) : ts.isSpreadElement(child) ? undefined : value(child)
+      if (part === undefined) return undefined
+      content.push(part)
+    }
+    return `[${[JSON.stringify(type.text), `[${attributes.join(", ")}]`, ...content].join(", ")}]`
   }
-  if (!element(result)) return undefined
+  const shape = element(result)
+  if (shape === undefined) return undefined
   if (usesIndex) values.push(indexName!)
   const parameters = row.parameters.map(parameter => (parameter.name as ts.Identifier).text).join(", ")
-  return `(${parameters}) => [${values.join(", ")}]`
+  return { memo: `(${parameters}) => [${values.join(", ")}]`, shape }
 }

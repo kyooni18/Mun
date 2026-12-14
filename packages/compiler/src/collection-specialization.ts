@@ -497,7 +497,7 @@ export function lowerCompiledCollections(source: string): string {
           edits.push({
             start: compiled.content.getStart(sourceFile),
             end: compiled.content.end,
-            replacement: `memoizedCollectionContent(${compiled.content.getText(sourceFile)}, ${memo})`,
+            replacement: `memoizedCollectionContent(${compiled.content.getText(sourceFile)}, ${memo.memo}, ${memo.shape})`,
           })
         }
         if (rowPlan) {

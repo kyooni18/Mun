@@ -698,7 +698,7 @@ const ForEachType = defineBuiltinView<ForEachProps<unknown>>(
       {
         indexIndependent: false,
         compiled,
-        memo: collectionRowMemoOf(content),
+        ...collectionRowMemoOf(content),
         ...(stateSource ? { readItems: () => requireCollectionItems(stateSource.value) } : {}),
         onDuplicateKey: display => warnForEachIdentity(`ForEach contains duplicate key "${display}"; state identity is ambiguous.`),
       },
