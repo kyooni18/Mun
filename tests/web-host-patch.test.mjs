@@ -305,7 +305,22 @@ export function body() {
   click(container, 3)
   await flush()
   assert.equal(app.picked.value, 4, "a patched row binds its handler")
+  click(container, 0)
+  await flush()
+  assert.equal(app.picked.value, 1, "a row left unbuilt across updates still activates")
   stop()
+
+  // An initial mount builds the same unbuilt rows from the shape's HTML.
+  app.picked.value = 0
+  const fresh = new JSDOM("<div id=app></div>").window.document.getElementById("app")
+  const stopFresh = mount(App(), fresh)
+  // Shape-built rows keep the server's empty class attribute, as hydrated rows do.
+  assert.equal(fresh.innerHTML.replaceAll(' class=""', ""), renderToHTML(App()).replaceAll(' class=""', ""))
+  click(fresh, 2)
+  await flush()
+  assert.equal(app.picked.value, 3, "a shape-built row's handler runs")
+  assert.equal(fresh.querySelectorAll("li")[2].className, "on")
+  stopFresh()
 
   // A server row that differs from the client hydrates the ordinary way.
   app.picked.value = 0

@@ -649,6 +649,8 @@ export interface DomRenderContext {
   /** Hydrated rows not yet activated (see lazy-rows.ts), and the events that activate them. */
   lazyHydratedRows?: WeakMap<Element, import("./lazy-rows.js").LazyHydratedRow>
   lazyRowEvents?: Set<string>
+  /** True while the first render of an empty container builds its detached tree. */
+  initialMount?: boolean
   rowMemos: WeakMap<Node, { readonly item: unknown; readonly values: readonly unknown[] }>
   /** Keys and memo values each split collection last computed, by owner and identity. */
   readonly splitRows: Map<string, SplitCollectionRows>
