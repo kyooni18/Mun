@@ -18,6 +18,8 @@ const frameworks = list("COMPARE_FRAMEWORKS", "dom,vue,react,react-compiler,mun,
 const rounds = Number(process.env.COMPARE_ROUNDS ?? 15)
 const warmups = Number(process.env.COMPARE_WARMUPS ?? 3)
 const operations = ["single", "tenth", "full", "select", "append", "prepend", "remove", "swap", "reverse", "clear"]
+const steadyOperations = list("COMPARE_STEADY", "single,select,full")
+const steadyUpdates = Number(process.env.COMPARE_STEADY_UPDATES ?? 50)
 const out = resolve("browser-benchmark-dist/compare")
 
 for (const target of [...frameworks, "ssr"]) {
@@ -123,6 +125,39 @@ const timed = async (page, args) => page.evaluate(async ({ kind, count, operatio
   return elapsed
 }, args)
 
+// Steady state: one mount, then updates 2..50 of the same operation. "burst" clicks twice
+// before awaiting; "focused" scrolls the list and focuses a row button, which must keep focus.
+const steady = async (page, args) => page.evaluate(async ({ count, operation, variant, updates }) => {
+  const root = document.getElementById("root")
+  const host = document.createElement("div")
+  if (variant === "focused") host.style.cssText = "height:400px;overflow:auto"
+  root.replaceChildren(host)
+  const settle = () => new Promise(done => setTimeout(done))
+  const stop = window.__impl.mount(host, count, false)
+  await settle()
+  const button = () => [...host.querySelectorAll("button")].find(b => b.textContent === operation)
+  let focused
+  if (variant === "focused") {
+    host.scrollTop = host.scrollHeight / 3
+    focused = host.querySelectorAll("li")[Math.floor(count / 3)]?.querySelector("button")
+    focused?.focus()
+  }
+  const times = []
+  for (let i = 0; i < updates; i++) {
+    const control = button()
+    const start = performance.now()
+    control.click()
+    if (variant === "burst") control.click()
+    await null; await null; await null
+    times.push(performance.now() - start)
+    await settle()
+  }
+  if (focused && document.activeElement !== focused) throw new Error(`${operation}: focus was lost`)
+  stop()
+  host.remove()
+  return times.slice(1)
+}, args)
+
 async function series(page, args) {
   const samples = []
   for (let i = 0; i < rounds + warmups; i++) {
@@ -140,6 +175,11 @@ for (const count of sizes) {
     record("mount", await series(page, { kind: "mount", count }))
     if (renderers[name]) record("hydrate", await series(page, { kind: "hydrate", count, html: markup[`${name}-${count}`] }))
     for (const operation of operations) record(operation, await series(page, { kind: "update", count, operation }))
+    for (const operation of steadyOperations) {
+      for (const variant of ["steady", "burst", "focused"]) {
+        record(`${operation}:${variant}`, stats(await steady(page, { count, operation, variant, updates: steadyUpdates })))
+      }
+    }
     await page.close()
 
     const memory = await open(name)
