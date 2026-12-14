@@ -1,0 +1,5 @@
+body{margin:0;font:14px system-ui;background:#111;color:#fff}
+.fps-title{padding:8px 12px}
+.fps-grid{display:grid;grid-template-columns:repeat(20,1fr);gap:4px;padding:0 12px}
+.fps-tile{padding:6px 0;text-align:center;border-radius:4px}
+#hud{position:fixed;top:8px;right:12px;background:#000a;padding:4px 10px;border-radius:6px;font-weight:700}
