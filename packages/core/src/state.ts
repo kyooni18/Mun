@@ -864,10 +864,59 @@ function uncountEdges(record: StateRecord<unknown>, edges: Map<object, Ownership
 function replaceCountedOwnership(record: StateRecord<unknown>, previous: unknown, next: unknown): boolean {
   const edges = record.edges
   if (!edges || record.rootArrayRefs) return false
-  countEdges(record, edges, next)
-  uncountEdges(record, edges, previous)
+  replacePaired(record, edges, previous, next)
   if (edges.size > 2 * (record.edgeBaseline ?? 0) + 64) reconcile(record)
   return true
+}
+
+/**
+ * A fresh container that replaces one held by a single edge takes over that
+ * edge, and only children that differ by position are counted or released:
+ * a new array with one changed row costs one row, not the whole array. All
+ * counts are added before any are removed, so a child that only moved is
+ * never released.
+ */
+function pairable(edges: Map<object, OwnershipEdge | number>, before: unknown, after: unknown): before is object {
+  if (typeof before !== "object" || before === null) return false
+  const edge = edges.get(before)
+  return edge !== undefined && typeof edge !== "number" && edge.count === 1 && reactiveContainer(after) && !edges.has(after)
+}
+
+function replacePaired(record: StateRecord<unknown>, edges: Map<object, OwnershipEdge | number>, previous: unknown, next: unknown): void {
+  const before = unwrap(previous)
+  const after = unwrap(next)
+  if (before === after) return
+  if (!pairable(edges, before, after)) {
+    countEdges(record, edges, after)
+    uncountEdges(record, edges, before)
+    return
+  }
+  const edge = edges.get(before) as OwnershipEdge
+  const replacement = after as object
+  const children = containerChildren(replacement)
+  const old = edge.children
+  edges.delete(before)
+  const owner = owners.get(before)
+  if (owner) {
+    removeOwnerRecord(owner, record)
+    record.owners.delete(owner)
+  }
+  edges.set(replacement, children.length === 0 ? 1 : { count: 1, children })
+  attachOwner(record, ownerFor(replacement))
+  const length = Math.max(children.length, old.length)
+  let pairs: number[] | undefined
+  for (let index = 0; index < length; index += 1) {
+    const child = children[index]
+    const was = old[index]
+    if (child === was) continue
+    // A changed child replacing a singly held one pairs again, one level down.
+    if (pairable(edges, was, child)) replacePaired(record, edges, was, child)
+    else {
+      if (child !== undefined) countEdges(record, edges, child)
+      ;(pairs ??= []).push(index)
+    }
+  }
+  if (pairs) for (const index of pairs) if (old[index] !== undefined) uncountEdges(record, edges, old[index])
 }
 
 function detachReactiveLeaf(record: StateRecord<unknown>, value: unknown): void {

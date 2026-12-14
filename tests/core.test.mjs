@@ -719,6 +719,14 @@ test("State nested replacement moves ownership only for changed rows", () => {
   shared.count += 1
   assert.equal(notifications, 0)
 
+  // Rows that only change position stay owned through the paired replacement.
+  const [head, second] = state.value.rows
+  state.value = { rows: [second, head, ...state.value.rows.slice(2)], selected: -1 }
+  notifications = 0
+  head.count += 1
+  second.tags.push(2)
+  assert.equal(notifications, 2)
+
   // A nested proxy mutation falls back to a full reconcile and stays exact.
   const added = { count: 7 }
   state.value.rows.push(added)
