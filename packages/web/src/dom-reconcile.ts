@@ -423,7 +423,7 @@ export function placeMatchedChildren(
 }
 
 export function reconcileDomNode(parent: Node, current: Node, next: Node, context: DomRenderContext): Node {
-  context.rowMemos.delete(current)
+  if (context.rowMemos.delete(current)) context.rowMemoGeneration += 1
   const runtime = runtimeFor(context)
   const stagedReuse = runtime?.reuseCandidates.get(next)
   if (stagedReuse === current && next.nodeType === 8) {

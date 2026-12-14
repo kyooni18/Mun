@@ -8,7 +8,7 @@
 // whole body. Both fallbacks start from a consistent DOM because every write
 // made here is one the reconciler would also have made.
 import { viewIdentityKey, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
-import { keyedCollectionChildKey, keyedCollectionEntries, keyedViewIdentity, reactiveIdentity, reactiveMutationVersion, splitCollectionRows, viewTypeIdentity, type KeyedCollectionViewNode } from "@mun-ui/core/internal/runtime"
+import { keyedCollectionChildKey, keyedCollectionEntries, keyedViewIdentity, reactiveIdentity, reactiveMutationVersion, splitCollectionRows, type SplitCollectionRows, viewTypeIdentity, type KeyedCollectionViewNode } from "@mun-ui/core/internal/runtime"
 import { patchDomProps } from "./props.js"
 import { noteAuthoredText } from "./text-layout.js"
 import { domContentContainer, rawTextHtmlElements, type DomRenderContext } from "./shared.js"
@@ -38,6 +38,7 @@ type Item =
   | { readonly kind: "view"; readonly key: string | number | undefined; readonly node: ViewHostNode; readonly value: ViewGraphValue; readonly path: Path | Identity }
   | { readonly kind: "opaque"; readonly key: string | number | undefined; readonly value: ViewGraphValue; readonly path: Path | Identity }
   | MemoItem
+  | RowRange
 
 /** A collection row that is only built if its item or a rendered value changed. */
 interface MemoItem {
@@ -101,6 +102,49 @@ function elementItem(value: ViewGraphValue, key: string | number | undefined, pa
 
 type RowEntry = { readonly item: unknown; readonly index: number; readonly key: string }
 
+/**
+ * Consecutive rows whose item, key and values are the previous render's, at the
+ * nodes that render wrote. While those nodes are still the live children, in
+ * order, there is nothing to visit. Otherwise it expands into its memo rows.
+ */
+class RowRange {
+  readonly kind = "range"
+  readonly key = undefined
+  readonly nodes: Node[] = []
+  // A range is consumed by patchChildren before anything reads it as one item.
+  get value(): ViewGraphValue { throw unsupported }
+  get path(): Path | Identity { throw unsupported }
+
+  constructor(
+    private readonly patch: HostPatch,
+    private readonly node: KeyedCollectionViewNode,
+    private readonly split: SplitCollectionRows,
+    private readonly identity: Identity,
+    private readonly sink: Node[],
+    private readonly start: number,
+  ) {}
+
+  /** The live node after the range, or false when the range is not in place. */
+  follow(live: Node | null): Node | null | false {
+    for (const node of this.nodes) {
+      if (live !== node) return false
+      live = live.nextSibling
+    }
+    return live
+  }
+
+  record(): void {
+    for (let offset = 0; offset < this.nodes.length; offset += 1) this.sink[this.start + offset] = this.nodes[offset]
+  }
+
+  rows(): MemoRow[] {
+    return this.nodes.map((_, offset) => {
+      const entry = this.split.entries[this.start + offset]
+      return new MemoRow(this.patch, this.node, entry, keyedCollectionChildKey(entry.key, 0), this.split.values[entry.index], this.identity, this.sink)
+    })
+  }
+}
+
 /** One memo row per collection item on every update, so it allocates only itself until expanded. */
 class MemoRow implements MemoItem {
   readonly kind = "memo"
@@ -114,11 +158,14 @@ class MemoRow implements MemoItem {
     readonly key: string,
     readonly values: readonly unknown[],
     private readonly identity: Identity,
+    /** Where a split collection collects the node this row ends up at. */
+    readonly sink?: Node[],
   ) {
     // A row keeps its identity whether it arrives raw or behind a State proxy.
     this.item = reactiveIdentity(entry.item)
   }
 
+  get index(): number { return this.entry.index }
   get path(): Path { return { up: this.identity, segment: "fragment", index: this.entry.index } }
   get value(): ViewGraphValue { return this.expand().value }
 
@@ -134,6 +181,8 @@ class MemoRow implements MemoItem {
 
 class HostPatch {
   visitedViews = false
+  /** Row nodes of split collections, recorded once the whole patch succeeds. */
+  readonly splitNodes: [key: string, nodes: Node[]][] = []
 
   constructor(
     private readonly context: DomRenderContext,
@@ -169,11 +218,29 @@ class HostPatch {
       const identity = identityOf(path)
       registerGenericStateCollection(node, identity, this.ownerKey, this.context, this.runtime)
       const cacheKey = node.split && `${this.ownerKey}\u0000${viewIdentityKey(identity)}`
-      const split = cacheKey ? splitCollectionRows(node, this.context.splitRows.get(cacheKey), reactiveMutationVersion()) : undefined
+      const previous = cacheKey ? this.context.splitRows.get(cacheKey) : undefined
+      const split = cacheKey ? splitCollectionRows(node, previous, reactiveMutationVersion()) : undefined
       if (split) {
         this.context.splitRows.set(cacheKey!, split)
+        const recorded = this.context.splitNodes.get(cacheKey!)
+        const nodes = previous && recorded?.generation === this.context.rowMemoGeneration ? recorded.nodes : undefined
+        // Recorded again only if this patch completes.
+        this.context.splitNodes.delete(cacheKey!)
+        const sink = new Array<Node>(split.entries.length)
+        this.splitNodes.push([cacheKey!, sink])
+        let range: RowRange | undefined
         for (const entry of split.entries) {
-          items.push(new MemoRow(this, node, entry, keyedCollectionChildKey(entry.key, 0), split.values[entry.index], identity))
+          const index = entry.index
+          // Reused values are the previous array itself, so identity proves the row unchanged.
+          const prior = nodes && index < previous!.values.length && previous!.values[index] === split.values[index]
+            && previous!.entries[index].key === entry.key ? nodes[index] : undefined
+          if (prior) {
+            if (!range) items.push(range = new RowRange(this, node, split, identity, sink, index))
+            range.nodes.push(prior)
+            continue
+          }
+          range = undefined
+          items.push(new MemoRow(this, node, entry, keyedCollectionChildKey(entry.key, 0), split.values[index], identity, sink))
         }
         return
       }
@@ -294,13 +361,18 @@ class HostPatch {
   }
 
   private remember(item: Item, node: Node): void {
-    if (item.kind === "memo") this.context.rowMemos.set(node, { item: item.item, values: item.values })
+    if (item.kind !== "memo") return
+    this.context.rowMemos.set(node, { item: item.item, values: item.values })
+    if (item instanceof MemoRow && item.sink) item.sink[item.index] = node
   }
 
   private patchItem(parent: Node, item: Item, live: Node): Node {
     if (item.kind === "memo") {
       const previous = this.context.rowMemos.get(live)
-      if (previous && previous.item === item.item && sameValues(previous.values, item.values)) return live
+      if (previous && previous.item === item.item && sameValues(previous.values, item.values)) {
+        if (item instanceof MemoRow && item.sink) item.sink[item.index] = live
+        return live
+      }
       const node = this.patchItem(parent, item.expand(), live)
       this.remember(item, node)
       return node
@@ -331,18 +403,35 @@ class HostPatch {
     // Unchanged structure, by far the most common update: patch in order.
     let live = parent.firstChild
     let aligned = 0
-    while (aligned < items.length && live && this.matches(items[aligned], live)) {
-      live = live.nextSibling
+    while (aligned < items.length && live) {
+      const item = items[aligned]
+      if (item.kind === "range") {
+        const after = item.follow(live)
+        if (after === false) break
+        live = after as ChildNode | null
+      } else if (this.matches(item, live)) {
+        live = live.nextSibling
+      } else {
+        break
+      }
       aligned += 1
     }
     if (aligned === items.length && !live) {
       let node = parent.firstChild
       for (const item of items) {
+        if (item.kind === "range") {
+          item.record()
+          node = item.nodes[item.nodes.length - 1].nextSibling
+          continue
+        }
         const next: ChildNode | null = node!.nextSibling
         this.patchItem(parent, item, node!)
         node = next
       }
       return
+    }
+    if (items.some(item => item.kind === "range")) {
+      items = items.flatMap(item => item.kind === "range" ? item.rows() : [item])
     }
 
     const keyed = new Map<string | number, { readonly node: Node; readonly index: number }>()
@@ -439,6 +528,7 @@ export function patchHostBody(
   discardDomCollections(runtime, ownerKey)
   try {
     patch.patchElement(root, item)
+    for (const [key, nodes] of patch.splitNodes) context.splitNodes.set(key, { generation: context.rowMemoGeneration, nodes })
     return "patched"
   } catch (error) {
     if (error !== unsupported) throw error

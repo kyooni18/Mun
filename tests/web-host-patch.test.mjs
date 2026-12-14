@@ -181,6 +181,15 @@ test("a split row reuses its values only while its item, outer reads and State a
   // An in-place proxy mutation is invisible to identity, so nothing is reused.
   await update(() => { rows.value[0].label = "mutated" })
   assert.deepEqual(labels(), ["mutated", "two", "row 3"])
+  // Unchanged rows are passed over in place, and still move or leave when their order changes.
+  const nodes = [...container.querySelectorAll("li")]
+  assert.deepEqual(await update(() => { rows.value = [rows.value[2], rows.value[1], rows.value[0]] }), [3, 1])
+  assert.deepEqual([...container.querySelectorAll("li")], [nodes[2], nodes[1], nodes[0]])
+  await update(() => { rows.value = [rows.value[0], rows.value[2]] })
+  assert.deepEqual([...container.querySelectorAll("li")], [nodes[2], nodes[0]])
+  assert.deepEqual(labels(), ["row 3", "mutated"])
+  assert.deepEqual(await update(() => { rows.value = [...rows.value, row(4)] }), [4])
+  assert.deepEqual(labels(), ["row 3", "mutated", "row 4"])
   stop()
 })
 

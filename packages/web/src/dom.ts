@@ -1524,6 +1524,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
                 || patchFlatKeyedHostBoundary(boundary, graph, context)
                 || patchFlatHostBoundary(boundary, graph, context))) {
               context.rowMemos = new WeakMap()
+              context.rowMemoGeneration += 1
               boundary.pendingMutations.length = 0
               return reusableBoundaryOutput(boundary, context)
             }
@@ -1960,6 +1961,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       domKeys: new WeakMap(),
       rowMemos: new WeakMap(),
       splitRows: new Map(),
+      splitNodes: new Map(),
+      rowMemoGeneration: 0,
       keyedParents: new WeakSet(),
       hasDomKeys: false,
       domTags: new WeakMap(),

@@ -649,6 +649,10 @@ export interface DomRenderContext {
   rowMemos: WeakMap<Node, { readonly item: unknown; readonly values: readonly unknown[] }>
   /** Keys and memo values each split collection last computed, by owner and identity. */
   readonly splitRows: Map<string, SplitCollectionRows>
+  /** The row nodes each split collection last patched, valid while `rowMemoGeneration` is unchanged. */
+  readonly splitNodes: Map<string, { readonly generation: number; readonly nodes: readonly Node[] }>
+  /** Bumped whenever remembered rows may have been written by anything but HostPatch. */
+  rowMemoGeneration: number
   /** Parents that have ever owned a keyed direct child in this mount. */
   readonly keyedParents: WeakSet<Node>
   hasDomKeys: boolean
