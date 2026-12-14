@@ -712,10 +712,12 @@ export function bindInsertedSubtree(node: Node, context: DomRenderContext): void
   // every newly inserted descendant. This phase only binds runtime metadata;
   // walking props again would repeat event-map work for every live element.
   const content = node.nodeType === 1 ? domContentContainer(node as Element) : node
-  if (content.childNodes.length > 0) {
-    // Reused candidates may replace themselves while binding, so snapshot only
-    // non-empty child ranges. Flat leaf-heavy trees avoid thousands of empty
-    // temporary arrays while keeping replacement semantics unchanged.
+  // Sibling pointers rather than childNodes, which allocates a live list for
+  // every node, leaves included.
+  if (mountingInitialTree) {
+    for (let child = content.firstChild; child; child = child.nextSibling) bindInsertedSubtree(child, context)
+  } else if (content.firstChild) {
+    // Reused candidates may replace themselves while binding, so snapshot.
     for (const child of [...content.childNodes]) bindInsertedSubtree(child, context)
   }
   activateDomPresentation(node)

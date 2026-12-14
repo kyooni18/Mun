@@ -260,10 +260,10 @@ export function releaseDomSubtree(node: Node, context: DomRenderContext, retaine
     disposeAccessibilityElement(element)
     disposeFocusScope(element)
     if (context.eventTargetCount > 0) clearDomEvents(element, context)
-    for (const child of domContentContainer(element).childNodes) releaseDomSubtree(child, context, retained)
+    for (let child = domContentContainer(element).firstChild; child; child = child.nextSibling) releaseDomSubtree(child, context, retained)
     return
   }
-  for (const child of node.childNodes) releaseDomSubtree(child, context, retained)
+  for (let child = node.firstChild; child; child = child.nextSibling) releaseDomSubtree(child, context, retained)
 }
 
 export function replaceDomNode(parent: Node, current: Node, next: Node, context: DomRenderContext): Node {
