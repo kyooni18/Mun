@@ -225,3 +225,8 @@ export function body() {
   assert.equal(shaped, render(compiled.replace("memoizedCollectionContent(", "((content) => content)(")))
   assert.match(shaped, /&lt;a &amp;/)
 })
+
+test("the runtime's animatable modifier list matches the API manifest", () => {
+  const animatable = core.swiftUIApiManifest.modifiers.filter(modifier => modifier.compat?.animatable).map(modifier => modifier.name)
+  assert.deepEqual([...core.swiftUIAnimatableModifierNames], animatable)
+})

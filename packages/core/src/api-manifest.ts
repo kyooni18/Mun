@@ -950,7 +950,7 @@ export function munExtension(kind: MunExtensionSpec["kind"], name: string): MunE
 
 /** Every modifier name the legacy compatibility graph accepts. */
 export const swiftUIStaticModifierNames: ReadonlySet<string> = new Set(modifiers.filter(modifier => modifier.compat).map(modifier => modifier.name))
-export const swiftUIAnimatableModifierNames: ReadonlySet<string> = new Set(modifiers.filter(modifier => modifier.compat?.animatable).map(modifier => modifier.name))
+export { swiftUIAnimatableModifierNames } from "./animatable-modifiers.js"
 /** SDK-backed modifier names (Mün-only compatibility modifiers excluded). */
 export const swiftUICanonicalModifierNames: ReadonlySet<string> = new Set(modifiers.filter(modifier => modifier.signatures.length > 0).map(modifier => modifier.name))
 /** Modifier names native Semantic UI IR implements. */
