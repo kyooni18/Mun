@@ -601,46 +601,92 @@ function copyTextStyle(source: Element, target: HTMLElement): void {
   } catch { /* detached/synthetic DOM can omit computed styles */ }
 }
 
+/**
+ * The overlay is fixed at the viewport origin and translated to the host's
+ * box every frame, so it follows the host through layout animations, scroll
+ * and ancestor transforms instead of staying where the host was at start.
+ */
 function makeTextOverlay(element: Element, rect: ContentRect): HTMLDivElement | undefined {
   const document = element.ownerDocument
   if (!document.body) return undefined
   const overlay = document.createElement("div")
   overlay.setAttribute("aria-hidden", "true")
   overlay.setAttribute("data-mun-text-transition-layer", "")
-  overlay.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;pointer-events:none;overflow:visible;z-index:2147483645;`
+  overlay.style.cssText = `position:fixed;left:0;top:0;width:${rect.width}px;height:${rect.height}px;transform:translate(${rect.left}px, ${rect.top}px);pointer-events:none;overflow:visible;z-index:2147483645;`
   copyTextStyle(element, overlay)
   document.body.appendChild(overlay)
   return overlay
 }
 
-function concealLiveText(element: Element): () => void {
+const concealedProperties = [
+  ["color", "transparent"],
+  ["text-shadow", "none"],
+  ["-webkit-text-fill-color", "transparent"],
+] as const
+
+interface Concealment {
+  /** Re-hides the live text if something rewrote its inline style; returns a new author color, if any. */
+  enforce(): string | undefined
+  /** Restores the author's inline values. Runs at most once. */
+  reveal(): void
+}
+
+/**
+ * Hides the live text while the overlay plays. Author values are captured
+ * here and refreshed whenever another writer (a style patch, a color
+ * animation) replaces the concealment mid-flight, so reveal() restores the
+ * latest author value, never a stale one or our own transparent override.
+ */
+function concealLiveText(element: Element): Concealment {
   const style = (element as HTMLElement).style
-  const properties = ["color", "text-shadow", "-webkit-text-fill-color"] as const
-  const previous = properties.map(name => ({
-    name,
-    value: style.getPropertyValue(name),
-    priority: style.getPropertyPriority(name),
-  }))
-  style.setProperty("color", "transparent", "important")
-  style.setProperty("text-shadow", "none", "important")
-  style.setProperty("-webkit-text-fill-color", "transparent", "important")
-  return () => {
-    for (const item of previous) {
-      if (item.value) style.setProperty(item.name, item.value, item.priority)
-      else style.removeProperty(item.name)
-    }
+  const saved = new Map<string, { value: string; priority: string }>()
+  const conceal = (name: string, value: string) => {
+    saved.set(name, { value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) })
+    style.setProperty(name, value, "important")
+    // Engines without the property ignore the write; nothing to restore.
+    if (style.getPropertyValue(name) !== value) saved.delete(name)
+  }
+  for (const [name, value] of concealedProperties) conceal(name, value)
+  let revealed = false
+  return {
+    enforce() {
+      if (revealed) return undefined
+      let color: string | undefined
+      for (const [name, value] of concealedProperties) {
+        if (!saved.has(name)) continue
+        if (style.getPropertyValue(name) === value && style.getPropertyPriority(name) === "important") continue
+        conceal(name, value)
+        if (name === "color") color = saved.get(name)?.value || undefined
+      }
+      return color
+    },
+    reveal() {
+      if (revealed) return
+      revealed = true
+      for (const [name, value] of concealedProperties) {
+        const item = saved.get(name)
+        if (!item) continue
+        // A writer that replaced the override after the last frame owns the value.
+        if (style.getPropertyValue(name) !== value || style.getPropertyPriority(name) !== "important") continue
+        if (item.value) style.setProperty(name, item.value, item.priority)
+        else style.removeProperty(name)
+      }
+    },
   }
 }
 
-function measureGraphemeRow(overlay: HTMLElement, text: string): { spans: HTMLSpanElement[]; rects: ContentRect[] } {
+/** Grapheme (or whole-string) boxes, relative to a box of `width` laid out with the host's text style. */
+function measureTextRow(overlay: HTMLElement, segments: readonly string[], width: number): ContentRect[] {
   const row = overlay.ownerDocument.createElement("div")
   row.style.cssText = "position:absolute;inset:0;white-space:pre;"
-  const spans = graphemes(text).map(value => {
+  const spans = segments.map(value => {
     const span = overlay.ownerDocument.createElement("span")
     span.textContent = value
     row.appendChild(span)
     return span
   })
+  const previousWidth = overlay.style.width
+  overlay.style.width = `${width}px`
   overlay.appendChild(row)
   const base = overlay.getBoundingClientRect()
   const rects = spans.map(span => {
@@ -648,28 +694,8 @@ function measureGraphemeRow(overlay: HTMLElement, text: string): { spans: HTMLSp
     return { left: rect.left - base.left, top: rect.top - base.top, width: rect.width, height: rect.height }
   })
   row.remove()
-  return { spans, rects }
-}
-
-function visualGlyph(overlay: HTMLElement, value: string, rect: ContentRect): HTMLSpanElement {
-  const span = overlay.ownerDocument.createElement("span")
-  span.textContent = value
-  span.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;white-space:pre;transform-origin:center;`
-  overlay.appendChild(span)
-  return span
-}
-
-/**
- * Old and new text as two whole-string layers. The incoming layer starts
- * hidden so it cannot flash at full opacity before the first motion frame
- * (or during an animation delay).
- */
-function wholeTextLayers(overlay: HTMLElement, rect: ContentRect, from: string, to: string): [HTMLSpanElement, HTMLSpanElement] {
-  const box = { left: 0, top: 0, width: rect.width, height: rect.height }
-  const oldSpan = visualGlyph(overlay, from, box)
-  const newSpan = visualGlyph(overlay, to, box)
-  newSpan.style.opacity = "0"
-  return [oldSpan, newSpan]
+  overlay.style.width = previousWidth
+  return rects
 }
 
 /** A row is usable only when every grapheme got a finite box and the row has width. */
@@ -714,6 +740,199 @@ function stableGraphemePairs(
 }
 
 /**
+ * A point is either absolute (viewport coordinates at the start, where the
+ * old text really was) or relative to the host's box (where the new text
+ * lands). Absolute points are converted against the host box read on the
+ * first frame, so the old row starts exactly where it was drawn and the new
+ * row ends exactly on the live text.
+ */
+interface TextPoint { readonly x: number; readonly y: number; readonly absolute: boolean }
+interface TextLook { readonly opacity: number; readonly scale: number; readonly blur: number }
+
+interface TextGlyphSpec {
+  readonly value: string
+  readonly place: "out" | "in" | "steady"
+  /** Index of the old grapheme this glyph shows (-1: the whole old string). */
+  readonly oldKey?: number
+  /** Index of the new grapheme this glyph becomes (-1: the whole new string). */
+  readonly newKey?: number
+  from: TextPoint
+  readonly to: TextPoint
+  fromLook: TextLook
+  readonly toLook: TextLook
+  span?: HTMLSpanElement
+}
+
+/** What a transition shows right now, handed to the transition that replaces it. */
+interface TextHandoffGlyph {
+  readonly span: HTMLSpanElement
+  readonly newKey?: number
+  readonly x: number
+  readonly y: number
+  readonly look: TextLook
+}
+
+interface TrackedTextTransition {
+  readonly to: string
+  cancel(): void
+  handoff(): TextHandoffGlyph[]
+}
+
+const solid: TextLook = { opacity: 1, scale: 1, blur: 0 }
+const hidden: TextLook = { opacity: 0, scale: 1, blur: 0 }
+const look = (opacity: number, scale = 1, blur = 0): TextLook => ({ opacity, scale, blur })
+const absolutePoint = (box: ContentRect, rect: ContentRect, dx = 0, dy = 0): TextPoint =>
+  ({ x: box.left + rect.left + dx, y: box.top + rect.top + dy, absolute: true })
+const relativePoint = (rect: ContentRect, dx = 0, dy = 0): TextPoint => ({ x: rect.left + dx, y: rect.top + dy, absolute: false })
+
+function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
+  const span = overlay.ownerDocument.createElement("span")
+  span.textContent = spec.value
+  span.style.cssText = "position:absolute;left:0;top:0;white-space:pre;transform-origin:center;"
+  span.setAttribute("data-mun-text-place", spec.place)
+  return span
+}
+
+/**
+ * Plays glyph specs on the overlay with one motion driver. Each frame reads
+ * the host box once (before any write), moves the overlay onto it, re-hides
+ * the live text if another writer exposed it, and paints every glyph. The
+ * last frame puts the new glyphs exactly over the live text, so reveal() is
+ * invisible. Every exit path (finish, cancel, handoff, host gone) reveals
+ * the live text exactly once and removes the overlay.
+ */
+function runTextTransition(
+  element: Element,
+  overlay: HTMLElement,
+  callRect: ContentRect,
+  specs: TextGlyphSpec[],
+  animation: Animation,
+  to: string,
+  handoff: readonly TextHandoffGlyph[] | undefined,
+): MotionHandle {
+  if (handoff) {
+    // Continue from what the previous transition shows: shared glyphs start
+    // at its current place and look, glyphs it was not showing start hidden,
+    // and whatever it showed that has no successor fades out where it is.
+    const byKey = new Map<number, TextHandoffGlyph>()
+    const leftovers = new Set(handoff)
+    for (const glyph of handoff) if (glyph.newKey !== undefined) byKey.set(glyph.newKey, glyph)
+    for (const spec of specs) {
+      if (spec.place === "in") continue
+      const previous = spec.oldKey === undefined ? undefined : byKey.get(spec.oldKey)
+      if (previous && leftovers.has(previous)) {
+        leftovers.delete(previous)
+        spec.from = { x: previous.x, y: previous.y, absolute: true }
+        spec.fromLook = previous.look
+      } else {
+        spec.fromLook = { ...spec.fromLook, opacity: 0 }
+      }
+    }
+    for (const glyph of leftovers) {
+      const point = { x: glyph.x, y: glyph.y, absolute: true }
+      specs.push({ value: glyph.span.textContent ?? "", place: "out", from: point, to: point, fromLook: glyph.look, toLook: { ...glyph.look, opacity: 0 }, span: glyph.span })
+    }
+  }
+  const glyphs = specs.map(spec => {
+    const span = spec.span ?? glyphSpan(overlay, spec)
+    span.setAttribute("data-mun-text-place", spec.place)
+    overlay.appendChild(span)
+    const fades = spec.fromLook.opacity !== spec.toLook.opacity
+    const blurs = spec.fromLook.blur !== 0 || spec.toLook.blur !== 0
+    return { spec, span, fades, blurs, x0: 0, y0: 0, x1: 0, y1: 0, x: 0, y: 0, current: spec.fromLook }
+  })
+  let anchor = callRect
+  const localize = (rect: ContentRect) => {
+    anchor = rect
+    for (const glyph of glyphs) {
+      const { from, to } = glyph.spec
+      glyph.x0 = from.absolute ? from.x - rect.left : from.x
+      glyph.y0 = from.absolute ? from.y - rect.top : from.y
+      glyph.x1 = to.absolute ? to.x - rect.left : to.x
+      glyph.y1 = to.absolute ? to.y - rect.top : to.y
+    }
+  }
+  const paint = (raw: number, rect: ContentRect) => {
+    anchor = rect
+    const progress = unitProgress(raw)
+    overlay.style.transform = `translate(${rect.left}px, ${rect.top}px)`
+    for (const glyph of glyphs) {
+      const { fromLook, toLook } = glyph.spec
+      const x = glyph.x0 + (glyph.x1 - glyph.x0) * raw
+      const y = glyph.y0 + (glyph.y1 - glyph.y0) * raw
+      const scale = fromLook.scale + (toLook.scale - fromLook.scale) * raw
+      const opacity = fromLook.opacity + (toLook.opacity - fromLook.opacity) * progress
+      const blur = fromLook.blur + (toLook.blur - fromLook.blur) * progress
+      glyph.x = x
+      glyph.y = y
+      glyph.current = { opacity, scale, blur }
+      glyph.span.style.transform = x === 0 && y === 0 && scale === 1 ? "" : `translate(${x}px, ${y}px)${scale === 1 ? "" : ` scale(${scale})`}`
+      if (glyph.fades) glyph.span.style.opacity = String(opacity)
+      if (glyph.blurs) glyph.span.style.filter = `blur(${blur}px)`
+    }
+  }
+
+  const concealment = concealLiveText(element)
+  localize(callRect)
+  paint(0, callRect)
+
+  let started = false
+  let anchored = false
+  let done = false
+  let handle: MotionHandle | undefined
+  const end = () => {
+    if (done) return
+    done = true
+    concealment.reveal()
+    overlay.remove()
+    if (activeContentTransitions.get(element) === tracked) activeContentTransitions.delete(element)
+  }
+  const tracked: TrackedTextTransition = {
+    to,
+    cancel() { handle?.cancel(); end() },
+    handoff() {
+      const state = done ? [] : glyphs.map(glyph => ({
+        span: glyph.span,
+        newKey: glyph.spec.newKey,
+        x: anchor.left + glyph.x,
+        y: anchor.top + glyph.y,
+        look: glyph.current,
+      }))
+      tracked.cancel()
+      return state
+    },
+  }
+  activeContentTransitions.set(element, tracked)
+  let pendingRaw: number | undefined
+  const frame = () => {
+    const raw = pendingRaw
+    pendingRaw = undefined
+    if (done || raw === undefined) return
+    const rect = element.isConnected ? normalizedRect(element) : undefined
+    if (!rect) { tracked.cancel(); return }
+    if (!anchored) { anchored = true; localize(rect) }
+    const color = concealment.enforce()
+    if (color) overlay.style.color = color
+    paint(raw, rect)
+  }
+  handle = munMotion.animate({ animation, onUpdate(raw) {
+    if (done) return
+    // A frame delivered while animate() is still starting precedes this
+    // pass's layout animations; it keeps the box measured at the call.
+    if (!started) { paint(raw, anchor); return }
+    // Layout animations of the host or its ancestors step in the same engine
+    // tick, possibly after this callback. Reading the box in a microtask runs
+    // after every writer of this frame and before it renders, so the overlay
+    // never trails the host by a frame.
+    if (pendingRaw === undefined) queueMicrotask(frame)
+    pendingRaw = raw
+  } })
+  started = true
+  void handle.finished.then(end, end)
+  return { finished: handle.finished, cancel: tracked.cancel }
+}
+
+/**
  * Per-grapheme replacement for labels and words. Shared graphemes stay on
  * screen and glide to their new box if the layout shifted; only the
  * graphemes that actually changed leave and arrive. With `roll` they roll
@@ -722,67 +941,51 @@ function stableGraphemePairs(
  * appear at their final position, outgoing ones leave from where they were.
  * Returns undefined when the text is too long to match or cannot be measured.
  */
-function playGraphemeReplacement(
-  element: Element,
+function graphemeReplacementSpecs(
   overlay: HTMLElement,
-  rect: ContentRect,
+  oldBox: ContentRect,
+  newBox: ContentRect,
   from: string,
   to: string,
-  animation: Animation,
-  reveal: () => void,
   roll: number | undefined,
-): MotionHandle | undefined {
+): TextGlyphSpec[] | undefined {
   const oldValues = graphemes(from)
   const newValues = graphemes(to)
   // LCS gives stable repeated-grapheme matching, but its matrix is O(n*m).
   // Long prose is better served by a bounded whole-text fallback than by
   // allocating a large table for an effect intended primarily for labels.
   if (oldValues.length * newValues.length > maximumGraphemeMatchingCells) return undefined
-  const oldLayout = measureGraphemeRow(overlay, from).rects
-  const newLayout = measureGraphemeRow(overlay, to).rects
+  const oldLayout = measureTextRow(overlay, oldValues, oldBox.width)
+  const newLayout = measureTextRow(overlay, newValues, newBox.width)
   if (!measuredRow(oldLayout, oldValues.length) || !measuredRow(newLayout, newValues.length)) return undefined
+  // Pairs are judged in one frame: both rows relative to their own box.
   const pairs = stableGraphemePairs(oldValues, newValues, oldLayout, newLayout)
   const matchedNew = new Set(pairs.values())
-  const leaving: HTMLSpanElement[] = []
-  const entering: HTMLSpanElement[] = []
-  const shifting: { glyph: HTMLSpanElement; dx: number; dy: number }[] = []
+  const distance = Math.max(4, newBox.height * 0.58)
+  const specs: TextGlyphSpec[] = []
   for (let index = 0; index < oldValues.length; index += 1) {
-    const fromRect = oldLayout[index]
-    const glyph = visualGlyph(overlay, oldValues[index], fromRect)
     const match = pairs.get(index)
+    const from = absolutePoint(oldBox, oldLayout[index])
     if (match === undefined) {
-      glyph.setAttribute("data-mun-text-place", "out")
-      leaving.push(glyph)
-      continue
+      specs.push({
+        value: oldValues[index], place: "out", oldKey: index, from,
+        to: absolutePoint(oldBox, oldLayout[index], 0, roll === undefined ? 0 : roll * distance),
+        fromLook: solid, toLook: roll === undefined ? look(0, 0.88) : hidden,
+      })
+    } else {
+      specs.push({ value: oldValues[index], place: "steady", oldKey: index, newKey: match, from, to: relativePoint(newLayout[match]), fromLook: solid, toLook: solid })
     }
-    glyph.setAttribute("data-mun-text-place", "steady")
-    const dx = newLayout[match].left - fromRect.left
-    const dy = newLayout[match].top - fromRect.top
-    if (dx !== 0 || dy !== 0) shifting.push({ glyph, dx, dy })
   }
   for (let index = 0; index < newValues.length; index += 1) {
     if (matchedNew.has(index)) continue
-    const glyph = visualGlyph(overlay, newValues[index], newLayout[index])
-    glyph.setAttribute("data-mun-text-place", "in")
-    glyph.style.opacity = "0"
-    entering.push(glyph)
+    specs.push({
+      value: newValues[index], place: "in", newKey: index,
+      from: relativePoint(newLayout[index], 0, roll === undefined ? 0 : -roll * distance),
+      to: relativePoint(newLayout[index]),
+      fromLook: roll === undefined ? look(0, 0.88) : hidden, toLook: solid,
+    })
   }
-  const distance = Math.max(4, rect.height * 0.58)
-  const handle = munMotion.animate({ animation, onUpdate(raw) {
-    const progress = unitProgress(raw)
-    const exit = roll === undefined ? `scale(${1 - raw * 0.12})` : `translateY(${roll * distance * raw}px)`
-    const enter = roll === undefined ? `scale(${0.88 + raw * 0.12})` : `translateY(${-roll * distance * (1 - raw)}px)`
-    for (const glyph of leaving) {
-      glyph.style.opacity = String(1 - progress)
-      glyph.style.transform = exit
-    }
-    for (const glyph of entering) {
-      glyph.style.opacity = String(progress)
-      glyph.style.transform = enter
-    }
-    for (const { glyph, dx, dy } of shifting) glyph.style.transform = `translate(${dx * raw}px, ${dy * raw}px)`
-  } })
-  return finishTracked(element, handle, () => { reveal(); overlay.remove() })
+  return specs
 }
 
 /**
@@ -823,70 +1026,89 @@ function isNumberLike(value: string): boolean {
  * rolls three digits while the colon holds still, and "9" -> "10" grows a new
  * leading place without the ones place leaving its column.
  */
-function playOdometerRoll(
-  element: Element,
+function odometerSpecs(
   overlay: HTMLElement,
-  rect: ContentRect,
+  oldBox: ContentRect,
+  newBox: ContentRect,
   from: string,
   to: string,
   direction: number,
-  animation: Animation,
-  reveal: () => void,
-): MotionHandle | undefined {
-  if (!isNumberLike(from) || !isNumberLike(to)) return undefined
+): TextGlyphSpec[] | undefined {
   const oldValues = graphemes(from)
   const newValues = graphemes(to)
   const places = Math.max(oldValues.length, newValues.length)
   if (places > maximumOdometerPlaces) return undefined
-  const oldLayout = measureGraphemeRow(overlay, from).rects
-  const newLayout = measureGraphemeRow(overlay, to).rects
-  const fallbackRect = { left: 0, top: 0, width: 0, height: rect.height }
-  const leaving: HTMLSpanElement[] = []
-  const entering: HTMLSpanElement[] = []
-  const shifting: { glyph: HTMLSpanElement; dx: number; dy: number }[] = []
+  const oldLayout = measureTextRow(overlay, oldValues, oldBox.width)
+  const newLayout = measureTextRow(overlay, newValues, newBox.width)
+  const fallbackRect = { left: 0, top: 0, width: 0, height: newBox.height }
+  const distance = Math.max(4, newBox.height * 0.58)
+  const specs: TextGlyphSpec[] = []
   for (let place = 0; place < places; place += 1) {
     const oldIndex = oldValues.length - 1 - place
     const newIndex = newValues.length - 1 - place
     const before = oldIndex >= 0 ? oldValues[oldIndex] : undefined
     const after = newIndex >= 0 ? newValues[newIndex] : undefined
     if (before !== undefined && before === after) {
-      const fromRect = oldLayout[oldIndex] ?? fallbackRect
-      const toRect = newLayout[newIndex] ?? fallbackRect
-      const glyph = visualGlyph(overlay, after, fromRect)
-      glyph.setAttribute("data-mun-text-place", "steady")
-      // Proportional digits can reflow a steady place sideways; glide it to
+      // Proportional digits can reflow a steady place sideways; it glides to
       // its final column instead of snapping. Monospaced digits never move.
-      const dx = toRect.left - fromRect.left
-      const dy = toRect.top - fromRect.top
-      if (dx !== 0 || dy !== 0) shifting.push({ glyph, dx, dy })
+      specs.push({
+        value: after, place: "steady", oldKey: oldIndex, newKey: newIndex,
+        from: absolutePoint(oldBox, oldLayout[oldIndex] ?? fallbackRect),
+        to: relativePoint(newLayout[newIndex] ?? fallbackRect),
+        fromLook: solid, toLook: solid,
+      })
       continue
     }
     if (before !== undefined) {
-      const glyph = visualGlyph(overlay, before, oldLayout[oldIndex] ?? fallbackRect)
-      glyph.setAttribute("data-mun-text-place", "out")
-      leaving.push(glyph)
+      const rect = oldLayout[oldIndex] ?? fallbackRect
+      specs.push({
+        value: before, place: "out", oldKey: oldIndex,
+        from: absolutePoint(oldBox, rect), to: absolutePoint(oldBox, rect, 0, direction * distance),
+        fromLook: solid, toLook: hidden,
+      })
     }
     if (after !== undefined) {
-      const glyph = visualGlyph(overlay, after, newLayout[newIndex] ?? fallbackRect)
-      glyph.setAttribute("data-mun-text-place", "in")
-      glyph.style.opacity = "0"
-      entering.push(glyph)
+      const rect = newLayout[newIndex] ?? fallbackRect
+      specs.push({
+        value: after, place: "in", newKey: newIndex,
+        from: relativePoint(rect, 0, -direction * distance), to: relativePoint(rect),
+        fromLook: hidden, toLook: solid,
+      })
     }
   }
-  const distance = Math.max(4, rect.height * 0.58)
-  const handle = munMotion.animate({ animation, onUpdate(raw) {
-    const progress = unitProgress(raw)
-    for (const glyph of leaving) {
-      glyph.style.opacity = String(1 - progress)
-      glyph.style.transform = `translateY(${direction * distance * raw}px)`
-    }
-    for (const glyph of entering) {
-      glyph.style.opacity = String(progress)
-      glyph.style.transform = `translateY(${-direction * distance * (1 - raw)}px)`
-    }
-    for (const { glyph, dx, dy } of shifting) glyph.style.transform = `translate(${dx * raw}px, ${dy * raw}px)`
-  } })
-  return finishTracked(element, handle, () => { reveal(); overlay.remove() })
+  return specs
+}
+
+/**
+ * Old and new text as two whole-string layers, each placed where the host's
+ * text alignment puts it in its own box. The incoming layer starts hidden so
+ * it cannot flash before the first motion frame (or during a delay).
+ */
+function wholeTextSpecs(
+  overlay: HTMLElement,
+  oldBox: ContentRect,
+  newBox: ContentRect,
+  from: string,
+  to: string,
+  exit: { dx?: number; dy?: number; look: TextLook },
+  enter: { dx?: number; dy?: number; look: TextLook },
+): TextGlyphSpec[] {
+  const zero = { left: 0, top: 0, width: 0, height: 0 }
+  const [oldRect = zero] = measureTextRow(overlay, [from], oldBox.width)
+  const [newRect = zero] = measureTextRow(overlay, [to], newBox.width)
+  const safe = (rect: ContentRect) => measuredRow([rect], 1) ? rect : zero
+  return [
+    {
+      value: from, place: "out", oldKey: -1,
+      from: absolutePoint(oldBox, safe(oldRect)), to: absolutePoint(oldBox, safe(oldRect), exit.dx, exit.dy),
+      fromLook: solid, toLook: exit.look,
+    },
+    {
+      value: to, place: "in", newKey: -1,
+      from: relativePoint(safe(newRect), enter.dx, enter.dy), to: relativePoint(safe(newRect)),
+      fromLook: enter.look, toLook: solid,
+    },
+  ]
 }
 
 function textPushVector(element: Element, direction: TextTransitionDirection): { x: number; y: number } {
@@ -899,6 +1121,56 @@ function textPushVector(element: Element, direction: TextTransitionDirection): {
   return { x: direction === "leading" ? leading : -leading, y: 0 }
 }
 
+function textTransitionSpecs(
+  element: Element,
+  overlay: HTMLElement,
+  oldBox: ContentRect,
+  newBox: ContentRect,
+  from: string,
+  to: string,
+  descriptor: ContentTransition["descriptor"],
+): TextGlyphSpec[] {
+  if (descriptor.kind === "numericText") {
+    const numeric = isNumberLike(from) && isNumberLike(to)
+    // Words have no magnitude: they roll up unless countsDown says otherwise.
+    const direction = descriptor.countsDown !== undefined
+      ? descriptor.countsDown ? 1 : -1
+      : numeric ? numericDirection(from, to, descriptor.value) : -1
+    const replaced = numeric
+      ? odometerSpecs(overlay, oldBox, newBox, from, to, direction)
+      : graphemeReplacementSpecs(overlay, oldBox, newBox, from, to, direction)
+    if (replaced) return replaced
+    // Graphemes could not be measured (or the text is huge): roll the whole
+    // string as one block.
+    const distance = Math.max(4, newBox.height * 0.58)
+    return wholeTextSpecs(overlay, oldBox, newBox, from, to, { dy: direction * distance, look: hidden }, { dy: -direction * distance, look: hidden })
+  }
+  if (descriptor.kind === "blurReplace") {
+    const radius = descriptor.radius
+    return wholeTextSpecs(overlay, oldBox, newBox, from, to, { look: look(0, 1.035, radius) }, { look: look(0, 0.965, radius) })
+  }
+  if (descriptor.kind === "push") {
+    const vector = textPushVector(element, descriptor.direction)
+    const distance = Math.max(6, (vector.y === 0 ? newBox.width : newBox.height) * 0.32)
+    return wholeTextSpecs(
+      overlay, oldBox, newBox, from, to,
+      { dx: vector.x * distance, dy: vector.y * distance, look: hidden },
+      { dx: -vector.x * distance, dy: -vector.y * distance, look: hidden },
+    )
+  }
+  if (descriptor.kind === "scale") {
+    const targetScale = descriptor.scale
+    return wholeTextSpecs(overlay, oldBox, newBox, from, to, { look: look(0, targetScale) }, { look: look(0, targetScale) })
+  }
+  if (descriptor.kind === "interpolate") {
+    const interpolated = graphemeReplacementSpecs(overlay, oldBox, newBox, from, to, undefined)
+    if (interpolated) return interpolated
+  }
+  // .opacity, and .interpolate text that is too long to match or cannot be
+  // measured: cross-fade the whole string.
+  return wholeTextSpecs(overlay, oldBox, newBox, from, to, { look: hidden }, { look: hidden })
+}
+
 /** Animate replacement of the single text payload inside a stable Text View. */
 export function playWebTextContentTransition(
   element: Element,
@@ -909,92 +1181,23 @@ export function playWebTextContentTransition(
   beforeRect?: ContentRect,
 ): MotionHandle | undefined {
   const descriptor = transition.descriptor
-  if (descriptor.kind === "identity" || from === to || !animation || reducedMotion(element)) return undefined
+  // The text changed: whatever is playing is either continued below or
+  // finished now, so a stale overlay never shows the previous string.
+  const previous = activeContentTransitions.get(element) as Partial<TrackedTextTransition> | undefined
+  if (descriptor.kind === "identity" || from === to || !animation || reducedMotion(element)) {
+    if (from !== to) replaceActiveTransition(element, undefined)
+    return undefined
+  }
+  // Take over the previous overlay's glyphs before reading styles: the live
+  // text is concealed while it plays, and copying its transparent color is
+  // what made a re-triggered Text vanish.
+  const handoff = previous?.to === from && typeof previous.handoff === "function" ? previous.handoff() : undefined
+  replaceActiveTransition(element, undefined)
   const rect = normalizedRect(element) ?? beforeRect
   if (!rect) return undefined
   const overlay = makeTextOverlay(element, rect)
   if (!overlay) return undefined
-  replaceActiveTransition(element, undefined)
-  const reveal = concealLiveText(element)
-
-  if (descriptor.kind === "numericText") {
-    const numeric = isNumberLike(from) && isNumberLike(to)
-    // Words have no magnitude: they roll up unless countsDown says otherwise.
-    const direction = descriptor.countsDown !== undefined
-      ? descriptor.countsDown ? 1 : -1
-      : numeric ? numericDirection(from, to, descriptor.value) : -1
-    const replaced = numeric
-      ? playOdometerRoll(element, overlay, rect, from, to, direction, animation, reveal)
-      : playGraphemeReplacement(element, overlay, rect, from, to, animation, reveal, direction)
-    if (replaced) return replaced
-    // Graphemes could not be measured (or the text is huge): roll the whole
-    // string as one block.
-    const [oldSpan, newSpan] = wholeTextLayers(overlay, rect, from, to)
-    const distance = Math.max(4, rect.height * 0.58)
-    const handle = munMotion.animate({ animation, onUpdate(raw) {
-      const progress = unitProgress(raw)
-      oldSpan.style.opacity = String(1 - progress)
-      oldSpan.style.transform = `translateY(${direction * distance * raw}px)`
-      newSpan.style.opacity = String(progress)
-      newSpan.style.transform = `translateY(${-direction * distance * (1 - raw)}px)`
-    } })
-    return finishTracked(element, handle, () => { reveal(); overlay.remove() })
-  }
-
-  if (descriptor.kind === "blurReplace") {
-    const [oldSpan, newSpan] = wholeTextLayers(overlay, rect, from, to)
-    const radius = descriptor.radius
-    const handle = munMotion.animate({ animation, onUpdate(raw) {
-      const progress = unitProgress(raw)
-      oldSpan.style.opacity = String(1 - progress)
-      oldSpan.style.filter = `blur(${radius * progress}px)`
-      oldSpan.style.transform = `scale(${1 + raw * 0.035})`
-      newSpan.style.opacity = String(progress)
-      newSpan.style.filter = `blur(${radius * (1 - progress)}px)`
-      newSpan.style.transform = `scale(${0.965 + raw * 0.035})`
-    } })
-    return finishTracked(element, handle, () => { reveal(); overlay.remove() })
-  }
-
-  if (descriptor.kind === "push") {
-    const [oldSpan, newSpan] = wholeTextLayers(overlay, rect, from, to)
-    const vector = textPushVector(element, descriptor.direction)
-    const distance = Math.max(6, (vector.y === 0 ? rect.width : rect.height) * 0.32)
-    const handle = munMotion.animate({ animation, onUpdate(raw) {
-      const progress = unitProgress(raw)
-      oldSpan.style.opacity = String(1 - progress)
-      oldSpan.style.transform = `translate(${vector.x * distance * raw}px, ${vector.y * distance * raw}px)`
-      newSpan.style.opacity = String(progress)
-      newSpan.style.transform = `translate(${-vector.x * distance * (1 - raw)}px, ${-vector.y * distance * (1 - raw)}px)`
-    } })
-    return finishTracked(element, handle, () => { reveal(); overlay.remove() })
-  }
-
-  if (descriptor.kind === "scale") {
-    const [oldSpan, newSpan] = wholeTextLayers(overlay, rect, from, to)
-    const targetScale = descriptor.scale
-    const handle = munMotion.animate({ animation, onUpdate(raw) {
-      const progress = unitProgress(raw)
-      oldSpan.style.opacity = String(1 - progress)
-      oldSpan.style.transform = `scale(${1 + (targetScale - 1) * raw})`
-      newSpan.style.opacity = String(progress)
-      newSpan.style.transform = `scale(${targetScale + (1 - targetScale) * raw})`
-    } })
-    return finishTracked(element, handle, () => { reveal(); overlay.remove() })
-  }
-
-  if (descriptor.kind === "interpolate") {
-    const interpolated = playGraphemeReplacement(element, overlay, rect, from, to, animation, reveal, undefined)
-    if (interpolated) return interpolated
-  }
-
-  // .opacity, and .interpolate text that is too long to match or cannot be
-  // measured: cross-fade the whole string.
-  const [oldSpan, newSpan] = wholeTextLayers(overlay, rect, from, to)
-  const handle = munMotion.animate({ animation, onUpdate(raw) {
-    const progress = unitProgress(raw)
-    oldSpan.style.opacity = String(1 - progress)
-    newSpan.style.opacity = String(progress)
-  } })
-  return finishTracked(element, handle, () => { reveal(); overlay.remove() })
+  const oldBox = beforeRect ?? rect
+  const specs = textTransitionSpecs(element, overlay, oldBox, rect, from, to, descriptor)
+  return runTextTransition(element, overlay, rect, specs, animation, to, handoff)
 }

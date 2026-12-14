@@ -453,7 +453,7 @@ test("numericText rolls only the changed places of a numeric readout", async () 
   assert.equal(colon.style.transform, "")
   assert.equal(colon.style.opacity, "")
   // Counting up: the old digits leave upward.
-  assert.match(document.querySelector('[data-mun-text-place="out"]').style.transform, /translateY\(-/)
+  assert.match(document.querySelector('[data-mun-text-place="out"]').style.transform, /translate\([^,]+, -/)
   await wait(90)
   assert.equal(document.querySelector("[data-mun-text-transition-layer]"), null)
 
@@ -489,8 +489,9 @@ test("numericText and interpolate on words move only the letters that change", a
     await wait(25)
     const steady = document.querySelector('[data-mun-text-place="steady"]')
     assert.equal(steady.style.opacity, "")
-    if (transition === ContentTransition.interpolate) assert.doesNotMatch(document.querySelector('[data-mun-text-place="out"]').style.transform, /translateY/)
-    else assert.match(document.querySelector('[data-mun-text-place="out"]').style.transform, /translateY\(-/)
+    const leaving = document.querySelector('[data-mun-text-place="out"]').style.transform
+    if (transition === ContentTransition.interpolate) assert.doesNotMatch(leaving, /translate\([^,]+, -/)
+    else assert.match(leaving, /translate\([^,]+, -/)
     await wait(90)
     assert.equal(document.querySelector("[data-mun-text-transition-layer]"), null)
     assert.equal(container.firstElementChild.style.getPropertyValue("color"), "")
