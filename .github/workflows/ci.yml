@@ -37,6 +37,7 @@ jobs:
           printf "overrides:\n  react: %s\n  react-dom: %s\n  '@types/react': %s\n  '@types/react-dom': %s\n" \
             "${{ matrix.react }}" "${{ matrix.react }}" "$TYPES_REACT" "$TYPES_REACT_DOM" >> pnpm-workspace.yaml
           pnpm install --no-frozen-lockfile --ignore-scripts
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test
       - run: pnpm run demo:build
       - run: pnpm run demo:vue:build

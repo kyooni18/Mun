@@ -32,13 +32,17 @@ test('VS Code exporter creates an installable VSIX with loadable isolated client
   const result = spawnSync(process.execPath, [resolve(root, 'editors/vscode/export.mjs'), output], { encoding: 'utf8' })
   assert.equal(result.status, 0, result.stderr)
   assert.equal(existsSync(output), true)
-  const listing = spawnSync('unzip', ['-l', output], { encoding: 'utf8' })
+  // Windows has no unzip; its bsdtar reads zip archives, as export.mjs relies on to write them.
+  const windows = process.platform === 'win32'
+  const listing = spawnSync(windows ? 'tar' : 'unzip', [windows ? '-tf' : '-l', output], { encoding: 'utf8' })
   assert.equal(listing.status, 0, listing.stderr)
   assert.match(listing.stdout, /extension\.cjs/u)
   assert.match(listing.stdout, /extension\.vsixmanifest/u)
   const isolated = mkdtempSync(resolve(tmpdir(), 'mun-vsix-load-'))
   try {
-    const extraction = spawnSync('unzip', ['-q', output, '-d', isolated], { encoding: 'utf8' })
+    const extraction = windows
+      ? spawnSync('tar', ['-xf', output, '-C', isolated], { encoding: 'utf8' })
+      : spawnSync('unzip', ['-q', output, '-d', isolated], { encoding: 'utf8' })
     assert.equal(extraction.status, 0, extraction.stderr)
     const { pathToFileURL } = await import('node:url')
     const { LspClient } = await import(pathToFileURL(resolve(isolated, 'extension/client.mjs')).href)
