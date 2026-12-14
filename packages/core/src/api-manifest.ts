@@ -447,8 +447,8 @@ const values = Object.freeze([
       ...["identity", "opacity", "interpolate"].map(name => ({
         signature: name, contract: "exact" as const, native: "divergent" as const, divergence: "Native content changes are not animated (see .contentTransition(_:)).", web: "approximation" as const,
       })),
-      { signature: "numericText(countsDown:)", parameters: [labeled("countsDown", "boolean", false)], contract: "exact", native: "divergent", divergence: "Native content changes are not animated. On Web, only changed digit places roll; with no argument the direction follows the change in the displayed number instead of always rolling up.", web: "approximation" },
-      { signature: "numericText(value:)", parameters: [labeled("value", "number")], contract: "exact", native: "divergent", divergence: "Native content changes are not animated. On Web, only changed digit places roll.", web: "approximation" },
+      { signature: "numericText(countsDown:)", parameters: [labeled("countsDown", "boolean", false)], contract: "exact", native: "divergent", divergence: "Native content changes are not animated. On Web, only changed digit places (or, in words, changed letters) roll; with no argument the direction follows the change in the displayed number instead of always rolling up.", web: "approximation" },
+      { signature: "numericText(value:)", parameters: [labeled("value", "number")], contract: "exact", native: "divergent", divergence: "Native content changes are not animated. On Web, only changed digit places (or, in words, changed letters) roll.", web: "approximation" },
     ],
   },
   {

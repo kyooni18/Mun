@@ -231,9 +231,8 @@ changed roll: the old glyph slides out and fades while the new one slides in.
 Unchanged digits and separators such as `:` stay still. When the text gets
 longer (`9` → `10`), the new leading place rolls in. With no argument, the
 direction follows the numeric change (up when the value grows); `countsDown:`
-sets it explicitly. Text that isn't number-like falls back to rolling the
-whole string. Reduced motion swaps the text without animating it. Native Mün
-validates the transition but swaps the content without animating it.
+sets it explicitly. Reduced motion swaps the text without animating it. Native
+Mün validates the transition but swaps the content without animating it.
 
 ```swift
 struct Countdown: View {
@@ -253,6 +252,38 @@ struct Countdown: View {
 ```
 
 Going from `0:10` to `0:09`, both digit places roll down and `0:` stays put.
+
+Words and labels work letter by letter. `.numericText` matches the letters
+the old and new text share, in order from the left, and keeps them on
+screen; if the new text is wider or narrower, they slide to their new
+position. Only the other letters roll: the old ones roll out and the new ones
+roll in at their final position. Words roll up unless `countsDown: true` is
+given. `.interpolate` matches letters the same way, but the changed letters
+fade in place instead of rolling. A shared letter that would have to travel
+more than about two letter widths on its own isn't kept: it fades out and a
+new copy appears, so letters don't slide across each other. If the letters
+can't be measured, or the text is very long, `.numericText` rolls the whole
+string and `.interpolate` cross-fades it.
+
+```swift
+struct PlayButton: View {
+  @State var playing = false
+
+  var body: some View {
+    VStack(spacing: 12) {
+      Text(playing ? "Pause" : "Play")
+        .font(.title)
+        .contentTransition(.numericText())
+        .animation(.easeOut(duration: 0.3), value: playing)
+      Button("Toggle") { playing.toggle() }
+    }
+  }
+}
+```
+
+Going from `Play` to `Pause`, `P` and `a` stay on screen while `l` and `y`
+roll out and `u`, `s` and `e` roll in. From `Loading` to `Done`, only the `o`
+stays.
 
 ## Expansion order
 

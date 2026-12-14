@@ -166,8 +166,8 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 | ContentTransition | `identity` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated (see .contentTransition(_:)). |
 | ContentTransition | `opacity` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated (see .contentTransition(_:)). |
 | ContentTransition | `interpolate` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated (see .contentTransition(_:)). |
-| ContentTransition | `numericText(countsDown:)` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated. On Web, only changed digit places roll; with no argument the direction follows the change in the displayed number instead of always rolling up. |
-| ContentTransition | `numericText(value:)` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated. On Web, only changed digit places roll. |
+| ContentTransition | `numericText(countsDown:)` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated. On Web, only changed digit places (or, in words, changed letters) roll; with no argument the direction follows the change in the displayed number instead of always rolling up. |
+| ContentTransition | `numericText(value:)` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated. On Web, only changed digit places (or, in words, changed letters) roll. |
 | Transaction | `init(animation:)` | source-contract subset | native semantic parity | web approximation | A static Animation or nil. |
 
 ## Mün extensions and compatibility spellings
