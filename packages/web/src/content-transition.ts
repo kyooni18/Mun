@@ -792,7 +792,9 @@ export function playWebTextContentTransition(
   const reveal = concealLiveText(element)
 
   if (descriptor.kind === "numericText") {
-    const direction = numericDirection(from, to, descriptor.value)
+    const direction = descriptor.countsDown === undefined
+      ? numericDirection(from, to, descriptor.value)
+      : descriptor.countsDown ? 1 : -1
     const odometer = playOdometerRoll(element, overlay, rect, from, to, direction, animation, reveal)
     if (odometer) return odometer
     // Not a numeric readout: roll the whole string as one block.

@@ -442,6 +442,17 @@ const values = Object.freeze([
   },
   {
     kind: "value",
+    name: "ContentTransition",
+    members: [
+      ...["identity", "opacity", "interpolate"].map(name => ({
+        signature: name, contract: "exact" as const, native: "divergent" as const, divergence: "Native content changes are not animated (see .contentTransition(_:)).", web: "approximation" as const,
+      })),
+      { signature: "numericText(countsDown:)", parameters: [labeled("countsDown", "boolean", false)], contract: "exact", native: "divergent", divergence: "Native content changes are not animated. On Web, only changed digit places roll; with no argument the direction follows the change in the displayed number instead of always rolling up.", web: "approximation" },
+      { signature: "numericText(value:)", parameters: [labeled("value", "number")], contract: "exact", native: "divergent", divergence: "Native content changes are not animated. On Web, only changed digit places roll.", web: "approximation" },
+    ],
+  },
+  {
+    kind: "value",
     name: "Transaction",
     members: [
       { signature: "init(animation:)", parameters: [labeled("animation")], contract: "subset", subset: "A static Animation or nil.", native: "parity", web: "approximation" },
@@ -567,6 +578,20 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   },
   {
     kind: "modifier",
+    name: "contentTransition",
+    signatures: [{
+      signature: "contentTransition(_:)",
+      parameters: [positional("transition")],
+      contract: "subset",
+      subset: "ContentTransition values listed under values.ContentTransition, plus the Mün extensions .blurReplace(radius:), .push(from:) and .scale(_:).",
+      native: "divergent",
+      divergence: "Native Mün validates the transition but swaps the content without animating it; the Web renderer animates it.",
+      web: "parity",
+    }],
+    compat: { signatures: ["contentTransition(_:)"], lowering: { kind: "ordered", labels: [] } },
+  },
+  {
+    kind: "modifier",
     name: "animation",
     signatures: [
       { signature: "animation(_:value:)", parameters: [positional("animation"), labeled("value")], contract: "subset", subset: "Animation values listed under values.Animation; nil is not accepted.", native: "parity", web: "approximation" },
@@ -630,7 +655,6 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   },
   compatModifier("scaleEffect", ["scaleEffect(_:anchor:)", "scaleEffect(x:y:anchor:)"], "approximation", { animatable: true, lowering: { kind: "hybrid", objectLabels: ["x", "y"], orderedLabels: ["anchor"] } }),
   compatModifier("rotationEffect", ["rotationEffect(_:anchor:)"], "approximation", { animatable: true, lowering: { kind: "ordered", labels: ["anchor"] } }),
-  compatModifier("contentTransition", ["contentTransition(_:)"], "parity", { lowering: { kind: "ordered", labels: [] } }),
   compatModifier("sheet", ["sheet(isPresented:onDismiss:content:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "onDismiss"] } }),
   compatModifier("alert", ["alert(_:isPresented:actions:)", "alert(_:isPresented:actions:message:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "actions", "message"] } }),
   compatModifier("mask", ["mask(_:)"], "approximation", { deprecated: "use mask(alignment:_:)." }),
@@ -772,6 +796,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
 const extensions = Object.freeze([
   { kind: "view", name: "Window", status: "extension", signatures: ["init(_:width:height:content:)"], reason: "Desktop window root. SwiftUI scenes (WindowGroup) are not part of the View tree Mün compiles." },
   { kind: "value", name: "Color", status: "extension", signatures: ["init(_:)"], reason: "Color(\"#RRGGBB\") / Color(\"#RRGGBBAA\") is a hex sRGB color. SwiftUI's same spelling looks up an asset-catalog color; Mün has no asset catalogs, so the string is a hex literal." },
+  { kind: "value", name: "ContentTransition", status: "extension", signatures: ["blurReplace(radius:)", "push(from:)", "scale(_:)"], reason: "Text replacement styles SwiftUI offers only as view transitions (.blurReplace, .push(from:), .scale). Usable as .contentTransition(.blurReplace()), .contentTransition(.push(from: .up)) or .contentTransition(.scale(0.9)); every argument is optional." },
   { kind: "view", name: "RadioGroup", status: "compatibility", signatures: ["init(_:_:)"], reason: "Pre-Picker radio control with option records.", replacement: "Picker(\"Title\", selection: $value) { Text(\"Label\").tag(value) }.pickerStyle(.radioGroup)" },
   { kind: "view", name: "Column", status: "compatibility", signatures: ["init(spacing:alignment:content:)"], reason: "Legacy alias.", replacement: "VStack(alignment:spacing:content:)" },
   { kind: "view", name: "Row", status: "compatibility", signatures: ["init(spacing:alignment:content:)"], reason: "Legacy alias.", replacement: "HStack(alignment:spacing:content:)" },

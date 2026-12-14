@@ -257,6 +257,8 @@ export function lowerContentTransitionArgument(source: string): string {
   }
   const numeric = value.match(/^\.numericText\s*\(([\s\S]*)\)$/)
   if (numeric) {
+    const countsDown = numeric[1].trim().match(/^countsDown\s*:\s*([\s\S]+)$/)
+    if (countsDown) return `ContentTransition.numericText({ countsDown: ${lowerImplicitMemberShorthand(lowerShorthand(countsDown[1].trim()))} })`
     const argument = numeric[1].trim().replace(/^value\s*:\s*/, "")
     return argument
       ? `ContentTransition.numericText(${lowerImplicitMemberShorthand(lowerShorthand(argument))})`

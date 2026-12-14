@@ -123,3 +123,12 @@ struct TaskRow: View {
     assert.match(diagnoseMunSource(invalid, "Sources/Tasks.mun", { target: "native" })[0].message, /Binding/)
   }
 })
+
+// Native validates content transitions but does not animate them (documented
+// divergence); the Web renderer rolls the changed digit places.
+test("canonical .mun accepts SwiftUI contentTransition values", () => {
+  const numeric = 'Text("x").contentTransition(.numericText()).animation(.easeOut(duration: 0.3), value: amount)'
+  assert.doesNotThrow(() => compileMunUiProgram(view(numeric)))
+  assert.doesNotThrow(() => compileMunUiProgram(view('Text("x").contentTransition(.numericText(countsDown: true))')))
+  assert.throws(() => compileMunUiProgram(view('Text("x").contentTransition(.push(from: .sideways))')), /sideways|push/)
+})

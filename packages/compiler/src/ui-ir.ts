@@ -52,7 +52,7 @@ import {
 import { assertCanonicalMunSource } from "./analysis.js"
 import { describeValueType, displayMunType, parseMunType, runtimeTypeName, validateCanonicalDeclarations, valueMatchesType, type MunType } from "./value-types.js"
 import { resolveContractCall, swiftTypeName } from "./native-contract.js"
-import { lowerAnimationValue, lowerColor, lowerPaint, lowerTransitionValue, nativeValueImplementations, parseMemberChain, lowerFontValue, lowerFontWeight } from "./native-values.js"
+import { lowerAnimationValue, lowerColor, lowerPaint, lowerTransitionValue, nativeContentTransitionExtensions, nativeValueImplementations, parseMemberChain, lowerFontValue, lowerFontWeight } from "./native-values.js"
 import {
   semanticViewLookupCandidates,
   semanticViewsForStructs,
@@ -106,7 +106,7 @@ export function nativeLoweringMetadata(): {
     views: Object.keys(nativeViews).sort(),
     modifiers: Object.keys(nativeModifiers).sort(),
     values: nativeValueImplementations(),
-    extensions: ["Window.init(_:width:height:content:)", "Color.init(_:)"],
+    extensions: ["Window.init(_:width:height:content:)", "Color.init(_:)", ...nativeContentTransitionExtensions()],
   }
 }
 

@@ -12,10 +12,10 @@ Snapshot: 5785 reference symbols of 107536 public symbols (sha256 761859433b7a�
 | Surface | Native semantic parity | Deliberate divergence | Compatibility-only | Unsupported (listed) |
 | --- | --- | --- | --- | --- |
 | View initializers | 19 | 7 | 4 | 29 Views |
-| Modifier overloads | 26 | 2 | 99 | 18 modifiers |
-| Value members | 48 | 19 | 4 | — |
+| Modifier overloads | 26 | 3 | 98 | 18 modifiers |
+| Value members | 48 | 24 | 4 | — |
 
-Native lowering implements 26 View overloads, 28 modifier overloads and 67 value members; `pnpm check:swiftui-manifest` proves these sets equal the native claims above.
+Native lowering implements 26 View overloads, 29 modifier overloads and 72 value members; `pnpm check:swiftui-manifest` proves these sets equal the native claims above.
 
 ## Views
 
@@ -69,6 +69,7 @@ Native lowering implements 26 View overloads, 28 modifier overloads and 67 value
 | View | `.opacity(_:)` | source-contract parity | native semantic parity | web parity |  |
 | View | `.offset(x:y:)` | source-contract parity | native semantic parity | web approximation |  |
 | View | `.transition(_:)` | source-contract subset | native semantic parity | web approximation | AnyTransition values listed under values.AnyTransition. |
+| View | `.contentTransition(_:)` | source-contract subset | deliberate divergence | web parity | ContentTransition values listed under values.ContentTransition, plus the Mün extensions .blurReplace(radius:), .push(from:) and .scale(_:). Native Mün validates the transition but swaps the content without animating it; the Web renderer animates it. |
 | View | `.animation(_:value:)` | source-contract subset | native semantic parity | web approximation | Animation values listed under values.Animation; nil is not accepted. |
 | View | `.id(_:)` | source-contract subset | native semantic parity | web parity | String or number identity values. |
 | View | `.disabled(_:)` | source-contract parity | native semantic parity | web approximation |  |
@@ -86,7 +87,7 @@ Native lowering implements 26 View overloads, 28 modifier overloads and 67 value
 | View | `.lineLimit(_:reservesSpace:)` | source-contract subset | compatibility-only | web approximation | Compatibility Web graph only, with web-oriented value families. |
 | View | `.multilineTextAlignment(_:)` | source-contract parity | native semantic parity | web approximation |  |
 
-Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; rejected by canonical `.mun`): `.scaleEffect`, `.rotationEffect`, `.contentTransition`, `.sheet`, `.alert`, `.mask`, `.aspectRatio`, `.scaledToFit`, `.scaledToFill`, `.fixedSize`, `.position`, `.zIndex`, `.clipShape`, `.clipped`, `.resizable`, `.border`, `.stroke`, `.shadow`, `.blur`, `.brightness`, `.contrast`, `.saturation`, `.grayscale`, `.hueRotation`, `.colorInvert`, `.colorMultiply`, `.blendMode`, `.compositingGroup`, `.drawingGroup`, `.luminanceToAlpha`, `.tint`, `.fontDesign`, `.fontWidth`, `.underline`, `.strikethrough`, `.monospaced`, `.monospacedDigit`, `.kerning`, `.tracking`, `.baselineOffset`, `.lineSpacing`, `.minimumScaleFactor`, `.truncationMode`, `.textCase`, `.allowsTightening`, `.hidden`, `.allowsHitTesting`, `.onTapGesture`, `.onLongPressGesture`, `.onHover`, `.preferredColorScheme`, `.controlSize`, `.scrollDisabled`, `.scrollIndicators`, `.scrollBounceBehavior`, `.scrollClipDisabled`, `.scrollDismissesKeyboard`, `.accessibilityHint`, `.accessibilityValue`, `.accessibilityHidden`, `.accessibilityIdentifier`, `.accessibilityHeading`, `.accessibilitySortPriority`, `.ignoresSafeArea`, `.safeAreaPadding`, `.gridCellColumns`, `.gridCellUnsizedAxes`, `.gridCellAnchor`, `.gridColumnAlignment`, `.transformEffect`, `.projectionEffect`, `.rotation3DEffect`, `.backgroundStyle`, `.dynamicTypeSize`, `.focusable`, `.buttonStyle`, `.toggleStyle`, `.textFieldStyle`, `.textEditorStyle`, `.listStyle`, `.labelStyle`, `.progressViewStyle`, `.listRowInsets`, `.listRowBackground`, `.listRowSeparator`, `.listSectionSeparator`, `.symbolRenderingMode`, `.symbolVariant`, `.draggable`, `.dropDestination`, `.accessibilityElement`, `.accessibilityAction`, `.margin`, `.gap`, `.fontSize`, `.foreground`, `.style`, `.className`, `.withProps`, `.keyed`, `.elementRef`, `.modifier`, `.continuousCorners`, `.keyframeAnimation`.
+Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; rejected by canonical `.mun`): `.scaleEffect`, `.rotationEffect`, `.sheet`, `.alert`, `.mask`, `.aspectRatio`, `.scaledToFit`, `.scaledToFill`, `.fixedSize`, `.position`, `.zIndex`, `.clipShape`, `.clipped`, `.resizable`, `.border`, `.stroke`, `.shadow`, `.blur`, `.brightness`, `.contrast`, `.saturation`, `.grayscale`, `.hueRotation`, `.colorInvert`, `.colorMultiply`, `.blendMode`, `.compositingGroup`, `.drawingGroup`, `.luminanceToAlpha`, `.tint`, `.fontDesign`, `.fontWidth`, `.underline`, `.strikethrough`, `.monospaced`, `.monospacedDigit`, `.kerning`, `.tracking`, `.baselineOffset`, `.lineSpacing`, `.minimumScaleFactor`, `.truncationMode`, `.textCase`, `.allowsTightening`, `.hidden`, `.allowsHitTesting`, `.onTapGesture`, `.onLongPressGesture`, `.onHover`, `.preferredColorScheme`, `.controlSize`, `.scrollDisabled`, `.scrollIndicators`, `.scrollBounceBehavior`, `.scrollClipDisabled`, `.scrollDismissesKeyboard`, `.accessibilityHint`, `.accessibilityValue`, `.accessibilityHidden`, `.accessibilityIdentifier`, `.accessibilityHeading`, `.accessibilitySortPriority`, `.ignoresSafeArea`, `.safeAreaPadding`, `.gridCellColumns`, `.gridCellUnsizedAxes`, `.gridCellAnchor`, `.gridColumnAlignment`, `.transformEffect`, `.projectionEffect`, `.rotation3DEffect`, `.backgroundStyle`, `.dynamicTypeSize`, `.focusable`, `.buttonStyle`, `.toggleStyle`, `.textFieldStyle`, `.textEditorStyle`, `.listStyle`, `.labelStyle`, `.progressViewStyle`, `.listRowInsets`, `.listRowBackground`, `.listRowSeparator`, `.listSectionSeparator`, `.symbolRenderingMode`, `.symbolVariant`, `.draggable`, `.dropDestination`, `.accessibilityElement`, `.accessibilityAction`, `.margin`, `.gap`, `.fontSize`, `.foreground`, `.style`, `.className`, `.withProps`, `.keyed`, `.elementRef`, `.modifier`, `.continuousCorners`, `.keyframeAnimation`.
 
 ## Values
 
@@ -162,6 +163,11 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 | AnyTransition | `asymmetric(insertion:removal:)` | source-contract parity | native semantic parity | web approximation |  |
 | AnyTransition | `combined(with:)` | source-contract parity | native semantic parity | web approximation |  |
 | AnyTransition | `animation(_:)` | source-contract parity | native semantic parity | web approximation |  |
+| ContentTransition | `identity` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated (see .contentTransition(_:)). |
+| ContentTransition | `opacity` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated (see .contentTransition(_:)). |
+| ContentTransition | `interpolate` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated (see .contentTransition(_:)). |
+| ContentTransition | `numericText(countsDown:)` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated. On Web, only changed digit places roll; with no argument the direction follows the change in the displayed number instead of always rolling up. |
+| ContentTransition | `numericText(value:)` | source-contract parity | deliberate divergence | web approximation | Native content changes are not animated. On Web, only changed digit places roll. |
 | Transaction | `init(animation:)` | source-contract subset | native semantic parity | web approximation | A static Animation or nil. |
 
 ## Mün extensions and compatibility spellings
@@ -170,6 +176,7 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 | --- | --- | --- | --- | --- |
 | Window | `init(_:width:height:content:)` | Mün extension | Desktop window root. SwiftUI scenes (WindowGroup) are not part of the View tree Mün compiles. | — |
 | Color | `init(_:)` | Mün extension | Color("#RRGGBB") / Color("#RRGGBBAA") is a hex sRGB color. SwiftUI's same spelling looks up an asset-catalog color; Mün has no asset catalogs, so the string is a hex literal. | — |
+| ContentTransition | `blurReplace(radius:)`, `push(from:)`, `scale(_:)` | Mün extension | Text replacement styles SwiftUI offers only as view transitions (.blurReplace, .push(from:), .scale). Usable as .contentTransition(.blurReplace()), .contentTransition(.push(from: .up)) or .contentTransition(.scale(0.9)); every argument is optional. | — |
 | RadioGroup | `init(_:_:)` | compatibility-only | Pre-Picker radio control with option records. | Picker("Title", selection: $value) { Text("Label").tag(value) }.pickerStyle(.radioGroup) |
 | Column | `init(spacing:alignment:content:)` | compatibility-only | Legacy alias. | VStack(alignment:spacing:content:) |
 | Row | `init(spacing:alignment:content:)` | compatibility-only | Legacy alias. | HStack(alignment:spacing:content:) |

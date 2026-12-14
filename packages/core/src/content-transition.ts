@@ -33,7 +33,7 @@ export type ContentTransitionDescriptor =
   | Readonly<{ kind: "blurReplace"; radius: number }>
   | Readonly<{ kind: "push"; direction: TextTransitionDirection }>
   | Readonly<{ kind: "scale"; scale: number }>
-  | Readonly<{ kind: "numericText"; value?: number }>
+  | Readonly<{ kind: "numericText"; value?: number; countsDown?: boolean }>
   | Readonly<{ kind: "symbolEffect"; effect: SymbolEffect }>
 
 export class ContentTransition {
@@ -66,7 +66,19 @@ export class ContentTransition {
     })
   }
 
-  static numericText(value?: number): ContentTransition {
+  /**
+   * Odometer-style digit roll. With no argument the roll direction follows
+   * the change in the displayed number; `value` names the new value
+   * explicitly (SwiftUI `numericText(value:)`), and `{ countsDown }` fixes
+   * the direction (SwiftUI `numericText(countsDown:)`).
+   */
+  static numericText(value?: number | { readonly countsDown?: boolean }): ContentTransition {
+    if (typeof value === "object" && value !== null) {
+      return new ContentTransition({
+        kind: "numericText",
+        ...(typeof value.countsDown === "boolean" ? { countsDown: value.countsDown } : {}),
+      })
+    }
     return new ContentTransition({
       kind: "numericText",
       ...(typeof value === "number" && Number.isFinite(value) ? { value } : {}),

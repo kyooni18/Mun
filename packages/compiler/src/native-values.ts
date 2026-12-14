@@ -412,6 +412,71 @@ export function lowerTransitionValue(source: string): LoweredTransition {
   return transition
 }
 
+/** SwiftUI ContentTransition members native lowering accepts (validated; see the manifest divergence). */
+const contentTransitionMembers: Readonly<Record<string, (args: ValueArguments) => void>> = {
+  "identity": () => {},
+  "opacity": () => {},
+  "interpolate": () => {},
+  "numericText(countsDown:)": args => { staticBoolean(args.get("countsDown")?.source, false, "numericText countsDown") },
+  "numericText(value:)": () => {},
+}
+
+const textPushEdges = ["up", "down", "leading", "trailing"]
+
+/** Mün ContentTransition extensions; every argument is optional. */
+const contentTransitionExtensions: Readonly<Record<string, (args: readonly ValueArgument[], source: string) => void>> = {
+  "blurReplace(radius:)": (args, source) => {
+    if (args.length > 1 || (args[0] && args[0].label !== undefined && args[0].label !== "radius")) throw new SyntaxError(`ContentTransition.blurReplace takes an optional radius: ${source}`)
+    if (args[0]) staticNumber(args[0].source, "blurReplace radius")
+  },
+  "push(from:)": (args, source) => {
+    const edge = args[0] && (args[0].label === undefined || args[0].label === "from") ? implicitMember(args[0].source) : undefined
+    if (args.length > 1 || (args[0] && (!edge || !textPushEdges.includes(edge)))) {
+      throw new SyntaxError(`ContentTransition.push takes an optional from: .up, .down, .leading or .trailing: ${source}`)
+    }
+  },
+  "scale(_:)": (args, source) => {
+    if (args.length > 1 || (args[0] && args[0].label !== undefined && args[0].label !== "scale")) throw new SyntaxError(`ContentTransition.scale takes an optional scale: ${source}`)
+    if (args[0]) staticNumber(args[0].source, "scale")
+  },
+}
+
+/**
+ * Validates a ContentTransition (`.numericText()`, `.opacity`,
+ * `ContentTransition.numericText(value: Double(n))`). Native content changes
+ * are not animated, so nothing reaches the Semantic UI IR.
+ */
+export function validateContentTransitionValue(source: string): void {
+  const chain = parseMemberChain(source)
+  if (!chain || (chain.owner !== undefined && chain.owner !== "ContentTransition") || chain.ownerCall || chain.members.length !== 1) {
+    throw new SyntaxError(`Expected a ContentTransition such as .numericText() or .opacity: ${source}`)
+  }
+  const member = chain.members[0]
+  const extension = Object.entries(contentTransitionExtensions).find(([signature]) => signature.startsWith(`${member.name}(`))
+  if (extension && member.arguments) return extension[1](contractArguments(member.arguments), source)
+  let signature = member.name
+  let args: ValueArguments = new Map()
+  if (!member.arguments) {
+    if (!nativeStaticMember("ContentTransition", member.name)) throw new SyntaxError(`ContentTransition.${member.name} is not a SwiftUI ContentTransition member that Mün implements`)
+  } else {
+    const symbols = nativeValueMemberSymbols("ContentTransition", member.name)
+    if (!symbols) throw new SyntaxError(`ContentTransition.${member.name}(…) is not a SwiftUI ContentTransition member that Mün implements`)
+    // numericText(value:) names the live value (`value: count`), so a
+    // non-literal argument is dynamic rather than a static type mismatch.
+    const supplied = contractArguments(member.arguments).map(argument => ({ ...argument, type: argument.type ?? "dynamic" }))
+    const resolution = resolveContractCall(symbols, supplied, { kind: "value", owner: "ContentTransition", member: member.name })
+    signature = resolution.signature
+    args = resolution.arguments
+  }
+  const validate = contentTransitionMembers[signature]
+  if (!validate) throw new SyntaxError(`ContentTransition.${signature} is not implemented by native Mün: ${source}`)
+  validate(args)
+}
+
+export function nativeContentTransitionExtensions(): readonly string[] {
+  return Object.keys(contentTransitionExtensions).map(signature => `ContentTransition.${signature}`)
+}
+
 /** Value members native lowering implements, as `Type.signature` (implementation metadata). */
 /** SwiftUI semantic text styles with the fixed metrics shared with `@mun-ui/core` `Font`. */
 const semanticFonts: Readonly<Record<string, { readonly size: number; readonly weight?: number }>> = {
@@ -484,6 +549,7 @@ export function nativeValueImplementations(): readonly string[] {
     ...Object.keys(animationModifiers).map(signature => `Animation.${signature}`),
     ...Object.keys(transitionFactories).map(signature => `AnyTransition.${signature}`),
     ...Object.keys(transitionModifiers).map(signature => `AnyTransition.${signature}`),
+    ...Object.keys(contentTransitionMembers).map(signature => `ContentTransition.${signature}`),
   ].sort()
 }
 

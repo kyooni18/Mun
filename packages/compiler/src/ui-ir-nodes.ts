@@ -3,7 +3,7 @@ import { horizontalAlignments, overlayAlignments, paddingEdges } from './native-
 import { munMotionPropertyBit, type MunMotionExecutionPlan, type MunMotionProperty, type MunUiAction, type MunUiAlignment, type MunUiExpression, type MunUiLayout, type MunUiNode, type MunUiOverlayAlignment, type MunUiPaint, type MunUiSelectionOption, type MunUiScalar, type MunUiShapeKind, type SemanticInitializerSymbol, type MunUiTypography } from "@mun-ui/core"
 import { munExtension, swiftUIApiManifest, type SwiftUIViewSpec } from "@mun-ui/core/swiftui-manifest"
 import { parseMunBuilder, type MunBuilderNode, type MunCallExpression, type MunClosureExpression, type MunStructDeclaration } from "./ast.js"
-import { lowerPaint, lowerFontValue, lowerFontWeight } from "./native-values.js"
+import { lowerPaint, lowerFontValue, lowerFontWeight, validateContentTransitionValue } from "./native-values.js"
 import { splitTopLevel } from "./scanner.js"
 import { type ModifierCall, type UiBindings, type ComponentSemanticArgument, UiLowerer } from "./ui-ir.js"
 import { literal, keyPathFromSource, lowerValueExpression, numberValue, bindingState, actionFromClosure, lowerTransition } from "./ui-ir-expressions.js"
@@ -879,6 +879,8 @@ export const nativeModifiers: Readonly<Record<string, (context: NativeModifierCo
   "onAppear(perform:)": context => lifecycle(context, "appear"),
   "onDisappear(perform:)": context => lifecycle(context, "disappear"),
   "transition(_:)": context => context.composer.meta({ transition: lowerTransition(argumentSource(context, "transition")!) }),
+  // Validated only: native content changes are not animated (manifest divergence).
+  "contentTransition(_:)": context => validateContentTransitionValue(argumentSource(context, "transition")!),
   // Resolved up front; it annotates the motion of what precedes it.
   "animation(_:value:)": () => {},
   "id(_:)": context => context.composer.meta({ identityKey: semanticIdentityKey(argumentSource(context, "id"), context.bindings) }),
