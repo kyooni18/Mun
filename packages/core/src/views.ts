@@ -418,7 +418,11 @@ export function Element(tag: string, props: object | ViewBuilderClosure | null =
     children.unshift(props as ViewBuilderClosure)
     props = null
   }
-  return viewElementOwned(tag, props as Record<string, unknown> | null, children.flatMap(child => typeof child === "function" ? resolveBuilderInput(child) : [child]))
+  // Rest arguments already belong to this element. Only builders need expansion.
+  const content = children.some(child => typeof child === "function")
+    ? children.flatMap(child => typeof child === "function" ? resolveBuilderInput(child) : [child])
+    : children as ViewValue[]
+  return viewElementOwned(tag, props as Record<string, unknown> | null, content)
 }
 
 interface ButtonProps {

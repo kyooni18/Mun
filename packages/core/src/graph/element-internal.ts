@@ -5,7 +5,8 @@ export function snapshotElementProps(type: unknown, props: Record<string, unknow
   if (typeof type !== "string" || type.includes("-")) return snapshotRecord(props, true) as Record<string, unknown>
   try {
     const normalized: Record<string, unknown> = {}
-    for (const key of Reflect.ownKeys(props)) {
+    const keys = Reflect.ownKeys(props)
+    for (const key of keys) {
       if (typeof key !== "string") continue
       const descriptor = Object.getOwnPropertyDescriptor(props, key)
       if (!descriptor || !("value" in descriptor)) continue
@@ -20,7 +21,10 @@ export function snapshotElementProps(type: unknown, props: Record<string, unknow
       const normalizedValue = key === "style" && typeof value === "object" && value !== null
         ? (snapshotRecord({ style: value }, true) as Record<string, unknown>).style
         : value
-      Object.defineProperty(normalized, key, { ...descriptor, value: normalizedValue, configurable: true })
+      // Freezing makes writable/configurable flags identical. A computed
+      // property also defines "__proto__" as data without invoking a setter.
+      if (keys.length === 1 && descriptor.enumerable) return Object.freeze({ [key]: normalizedValue })
+      Object.defineProperty(normalized, key, { value: normalizedValue, enumerable: descriptor.enumerable })
     }
     return Object.freeze(normalized)
   } catch {
