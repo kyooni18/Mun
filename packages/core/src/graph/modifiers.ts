@@ -63,7 +63,14 @@ function layerView(content: unknown): unknown {
   return isShapeStyleValue(content) ? shapeStyleView(content) : content
 }
 
-function snapshotStyleRecord(value: unknown): unknown {
+// On a fresh object, assigning an enumerable data property is equivalent to
+// defining it once the object is frozen; "__proto__" must still be defined.
+function copyDescriptor(clone: Record<PropertyKey, unknown>, key: PropertyKey, descriptor: PropertyDescriptor, value: unknown): void {
+  if (descriptor.enumerable && key !== "__proto__") clone[key as string] = value
+  else Object.defineProperty(clone, key, { ...descriptor, value })
+}
+
+export function snapshotStyleRecord(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value
   const array = arrayCheck(value)
   if (array === true) return value
@@ -78,7 +85,7 @@ function snapshotStyleRecord(value: unknown): unknown {
       if (!descriptor || !("value" in descriptor)) continue
       const item = descriptor.value
       if (item !== undefined && typeof item !== "string" && (typeof item !== "number" || !Number.isFinite(item))) continue
-      Object.defineProperty(clone, key, descriptor)
+      copyDescriptor(clone, key, descriptor, item)
     }
     return Object.freeze(clone)
   } catch {
@@ -98,10 +105,7 @@ export function snapshotRecord(value: unknown, snapshotStyle = false): unknown {
     for (const key of Reflect.ownKeys(value)) {
       const descriptor = Object.getOwnPropertyDescriptor(value, key)
       if (!descriptor || !("value" in descriptor)) continue
-      const normalized = snapshotStyle && key === "style"
-        ? { ...descriptor, value: snapshotStyleRecord(descriptor.value) }
-        : descriptor
-      Object.defineProperty(clone, key, normalized)
+      copyDescriptor(clone, key, descriptor, snapshotStyle && key === "style" ? snapshotStyleRecord(descriptor.value) : descriptor.value)
     }
     return Object.freeze(clone)
   } catch {

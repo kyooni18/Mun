@@ -1,4 +1,4 @@
-import { decorate, snapshotRecord } from "./modifiers.js"
+import { decorate, snapshotRecord, snapshotStyleRecord } from "./modifiers.js"
 import type { ModifiableViewNode, ViewGraphChild } from "./types.js"
 
 export function snapshotElementProps(type: unknown, props: Record<string, unknown>): Record<string, unknown> {
@@ -19,12 +19,13 @@ export function snapshotElementProps(type: unknown, props: Record<string, unknow
         || (/^on[A-Za-z]/.test(key) && typeof value === "function")
       if (!supported) continue
       const normalizedValue = key === "style" && typeof value === "object" && value !== null
-        ? (snapshotRecord({ style: value }, true) as Record<string, unknown>).style
+        ? snapshotStyleRecord(value)
         : value
       // Freezing makes writable/configurable flags identical. A computed
       // property also defines "__proto__" as data without invoking a setter.
       if (keys.length === 1 && descriptor.enumerable) return Object.freeze({ [key]: normalizedValue })
-      Object.defineProperty(normalized, key, { value: normalizedValue, enumerable: descriptor.enumerable })
+      if (descriptor.enumerable && key !== "__proto__") normalized[key] = normalizedValue
+      else Object.defineProperty(normalized, key, { value: normalizedValue, enumerable: descriptor.enumerable })
     }
     return Object.freeze(normalized)
   } catch {
