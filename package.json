@@ -177,6 +177,7 @@
     "@mun-ui/web": "workspace:*"
   },
   "devDependencies": {
+    "@babel/core": "7.28.5",
     "@lucide/icons": "^1.61.0",
     "@mun-ui/react": "workspace:*",
     "@mun-ui/vite": "workspace:*",
@@ -190,6 +191,7 @@
     "@vitejs/plugin-vue": "^6.0.10",
     "@vue/server-renderer": "^3.5.44",
     "autoprefixer": "^10.6.1",
+    "babel-plugin-react-compiler": "1.0.0",
     "jsdom": "^26.1.0",
     "postcss": "^8.5.31",
     "react": "^19.3.1",

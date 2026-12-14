@@ -1,7 +1,7 @@
 // Cross-framework browser benchmark. Usage: node benchmarks/compare/run.mjs
 //   COMPARE_SIZES=1000,5000 COMPARE_ROUNDS=15 COMPARE_WARMUPS=3 COMPARE_FRAMEWORKS=mun,vue COMPARE_OUT=results.json
 import { execFileSync } from "node:child_process"
-import { readFileSync, writeFileSync } from "node:fs"
+import { readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { cpus, release } from "node:os"
@@ -14,7 +14,7 @@ const require = createRequire(resolve("package.json"))
 const { chromium } = require("@playwright/test")
 const list = (name, fallback) => (process.env[name] ?? fallback).split(",").map(v => v.trim()).filter(Boolean)
 const sizes = list("COMPARE_SIZES", "100,1000,5000,10000").map(Number)
-const frameworks = list("COMPARE_FRAMEWORKS", "dom,vue,react,mun")
+const frameworks = list("COMPARE_FRAMEWORKS", "dom,vue,react,react-compiler,mun,mun-direct,mun-vue,mun-react")
 const rounds = Number(process.env.COMPARE_ROUNDS ?? 15)
 const warmups = Number(process.env.COMPARE_WARMUPS ?? 3)
 const operations = ["single", "tenth", "full", "select", "append", "prepend", "remove", "swap", "reverse", "clear"]
@@ -27,18 +27,21 @@ for (const target of [...frameworks, "ssr"]) {
 const stats = samples => {
   const sorted = [...samples].sort((a, b) => a - b)
   const at = q => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
-  return { median: at(0.5), p95: at(0.95), min: sorted[0] }
+  // p99 equals the maximum below 100 samples.
+  return { median: at(0.5), p95: at(0.95), p99: at(0.99), min: sorted[0], deviation: Math.sqrt(sorted.reduce((sum, v) => sum + (v - sorted.reduce((a, b) => a + b, 0) / sorted.length) ** 2, 0) / sorted.length) }
 }
 
 const results = {
   environment: { cpu: cpus()[0].model, cores: cpus().length, os: release(), node: process.version, rounds, warmups,
-    versions: Object.fromEntries(["vue", "react", "react-dom", "vite"].map(n => [n, require(`${n}/package.json`).version])) },
+    versions: Object.fromEntries(["vue", "react", "react-dom", "vite", "babel-plugin-react-compiler"].map(n => [n, require(`${n}/package.json`).version])) },
   bundle: {}, ssr: {}, sizes: {},
 }
 
 for (const name of frameworks) {
-  const code = readFileSync(join(out, name, "app.js"))
-  results.bundle[name] = { bytes: code.length, gzip: gzipSync(code, { level: 9 }).length }
+  // Entry plus any chunks it loads lazily.
+  const files = readdirSync(join(out, name)).filter(file => file.endsWith(".js")).map(file => readFileSync(join(out, name, file)))
+  const total = sizes => sizes.reduce((sum, size) => sum + size, 0)
+  results.bundle[name] = { entryGzip: gzipSync(readFileSync(join(out, name, "app.js")), { level: 9 }).length, bytes: total(files.map(code => code.length)), gzip: total(files.map(code => gzipSync(code, { level: 9 }).length)), chunks: files.length }
 }
 
 const { renderers } = await import(pathToFileURL(join(out, "ssr/ssr.js")).href)
@@ -61,7 +64,7 @@ for (const count of sizes) {
 const server = createServer((request, response) => {
   const [, name, file] = new URL(request.url, "http://x").pathname.split("/")
   const send = (type, body) => { response.writeHead(200, { "content-type": type }); response.end(body) }
-  if (file === "app.js") send("text/javascript", readFileSync(join(out, name, "app.js")))
+  if (file?.endsWith(".js")) send("text/javascript", readFileSync(join(out, name, file)))
   else send("text/html", `<!doctype html><meta charset="utf-8"><div id="root"></div><script type="module" src="/${name}/app.js"></script>`)
 })
 await new Promise(done => server.listen(0, "127.0.0.1", done))
@@ -158,9 +161,9 @@ server.close()
 
 const print = (title, table) => {
   console.log(`\n${title}`)
-  console.log(["", ...frameworks].map(v => v.padStart(10)).join(""))
+  console.log(["", ...frameworks].map(v => v.padStart(15)).join(""))
   for (const [key, row] of Object.entries(table)) {
-    console.log([key, ...frameworks.map(name => row[name] ? row[name].median.toFixed(row[name].median < 100 ? 2 : 0) : "—")].map(v => String(v).padStart(10)).join(""))
+    console.log([key, ...frameworks.map(name => row[name] ? row[name].median.toFixed(row[name].median < 100 ? 2 : 0) : "—")].map(v => String(v).padStart(15)).join(""))
   }
 }
 console.log(results.environment)
