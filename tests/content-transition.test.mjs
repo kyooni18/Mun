@@ -426,7 +426,7 @@ test("numericText rolls changing numeric content and host animation suppression 
   disabledDom.window.close()
 })
 
-test("numericText rolls only the changed places of a numeric readout and keeps the whole-string roll for words", async () => {
+test("numericText rolls only the changed places of a numeric readout", async () => {
   let label
   const App = defineView("OdometerText", {
     initializers: [initializer("OdometerText()", args => args.length === 0)],
@@ -457,14 +457,57 @@ test("numericText rolls only the changed places of a numeric readout and keeps t
   await wait(90)
   assert.equal(document.querySelector("[data-mun-text-transition-layer]"), null)
 
-  label.value = "Done"
-  await flush()
-  assert.ok(document.querySelector("[data-mun-text-transition-layer]"))
-  assert.equal(document.querySelectorAll("[data-mun-text-place]").length, 0)
-  await wait(110)
-
   unmount()
   dom.window.close()
+})
+
+test("numericText and interpolate on words move only the letters that change", async () => {
+  for (const transition of [ContentTransition.numericText(), ContentTransition.interpolate]) {
+    let label
+    const App = defineView("WordRoll", {
+      initializers: [initializer("WordRoll()", args => args.length === 0)],
+      state: () => ({ label: label = State("Play") }),
+      body: ({ label }) => Text(label.value)
+        .contentTransition(transition)
+        .animation(Animation.linear(0.06), label.value),
+    })
+    const dom = new JSDOM("<body><div id=app></div></body>", { pretendToBeVisual: true })
+    installGeometry(dom, 80, 24)
+    const document = dom.window.document
+    const container = document.querySelector("#app")
+    const unmount = mount(App(), container)
+    const places = kind => [...document.querySelectorAll(`[data-mun-text-transition-layer] [data-mun-text-place="${kind}"]`)].map(glyph => glyph.textContent)
+
+    label.value = "Pause"
+    await flush()
+    assert.equal(container.textContent, "Pause")
+    assert.deepEqual(places("steady"), ["P", "a"])
+    assert.deepEqual(places("out"), ["l", "y"])
+    assert.deepEqual(places("in"), ["u", "s", "e"])
+    // Incoming letters never flash before the first frame.
+    for (const glyph of document.querySelectorAll('[data-mun-text-place="in"]')) assert.notEqual(glyph.style.opacity, "")
+    await wait(25)
+    const steady = document.querySelector('[data-mun-text-place="steady"]')
+    assert.equal(steady.style.opacity, "")
+    if (transition === ContentTransition.interpolate) assert.doesNotMatch(document.querySelector('[data-mun-text-place="out"]').style.transform, /translateY/)
+    else assert.match(document.querySelector('[data-mun-text-place="out"]').style.transform, /translateY\(-/)
+    await wait(90)
+    assert.equal(document.querySelector("[data-mun-text-transition-layer]"), null)
+    assert.equal(container.firstElementChild.style.getPropertyValue("color"), "")
+
+    // Nothing in common: every letter leaves and arrives, nothing sticks.
+    label.value = "Stop"
+    await flush()
+    assert.deepEqual(places("steady"), [])
+    assert.deepEqual(places("out"), ["P", "a", "u", "s", "e"])
+    assert.deepEqual(places("in"), ["S", "t", "o", "p"])
+    await wait(110)
+    assert.equal(document.querySelector("[data-mun-text-transition-layer]"), null)
+    assert.equal(container.textContent, "Stop")
+
+    unmount()
+    dom.window.close()
+  }
 })
 
 test("blur, push, and scale text replacements use ephemeral accessible overlays and clean up", async () => {
