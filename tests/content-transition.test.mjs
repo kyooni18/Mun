@@ -426,6 +426,47 @@ test("numericText rolls changing numeric content and host animation suppression 
   disabledDom.window.close()
 })
 
+test("numericText rolls only the changed places of a numeric readout and keeps the whole-string roll for words", async () => {
+  let label
+  const App = defineView("OdometerText", {
+    initializers: [initializer("OdometerText()", args => args.length === 0)],
+    state: () => ({ label: label = State("0:59") }),
+    body: ({ label }) => Text(label.value)
+      .contentTransition(ContentTransition.numericText())
+      .animation(Animation.linear(0.06), label.value),
+  })
+  const dom = new JSDOM("<body><div id=app></div></body>", { pretendToBeVisual: true })
+  installGeometry(dom, 80, 24)
+  const document = dom.window.document
+  const container = document.querySelector("#app")
+  const unmount = mount(App(), container)
+  const places = kind => [...document.querySelectorAll(`[data-mun-text-transition-layer] [data-mun-text-place="${kind}"]`)].map(glyph => glyph.textContent)
+
+  label.value = "1:00"
+  await flush()
+  assert.equal(container.textContent, "1:00")
+  assert.deepEqual(places("out"), ["9", "5", "0"])
+  assert.deepEqual(places("in"), ["0", "0", "1"])
+  assert.deepEqual(places("steady"), [":"])
+  await wait(25)
+  const colon = document.querySelector('[data-mun-text-place="steady"]')
+  assert.equal(colon.style.transform, "")
+  assert.equal(colon.style.opacity, "")
+  // Counting up: the old digits leave upward.
+  assert.match(document.querySelector('[data-mun-text-place="out"]').style.transform, /translateY\(-/)
+  await wait(90)
+  assert.equal(document.querySelector("[data-mun-text-transition-layer]"), null)
+
+  label.value = "Done"
+  await flush()
+  assert.ok(document.querySelector("[data-mun-text-transition-layer]"))
+  assert.equal(document.querySelectorAll("[data-mun-text-place]").length, 0)
+  await wait(110)
+
+  unmount()
+  dom.window.close()
+})
+
 test("blur, push, and scale text replacements use ephemeral accessible overlays and clean up", async () => {
   const cases = [
     ContentTransition.blurReplace(7),

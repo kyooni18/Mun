@@ -659,11 +659,108 @@ function visualGlyph(overlay: HTMLElement, value: string, rect: ContentRect): HT
   return span
 }
 
+/**
+ * The magnitude a numeric label shows. Plain numbers parse directly; composite
+ * readouts such as "1:00" or "12 345" compare their digits as one integer,
+ * which orders equal-shaped timers and grouped counts correctly.
+ */
+function numericMagnitude(value: string): number {
+  const plain = Number(value.replaceAll(",", ""))
+  if (value.trim() !== "" && Number.isFinite(plain)) return plain
+  const digits = value.replace(/[^0-9]/g, "")
+  if (!digits) return Number.NaN
+  return (/^\s*[-−]/.test(value) ? -1 : 1) * Number(digits)
+}
+
+/** -1 rolls upward (the value grew), 1 rolls downward. */
 function numericDirection(from: string, to: string, explicit?: number): number {
-  const before = Number(from.replaceAll(",", ""))
-  const after = explicit ?? Number(to.replaceAll(",", ""))
+  const before = numericMagnitude(from)
+  const after = explicit ?? numericMagnitude(to)
   if (Number.isFinite(before) && Number.isFinite(after) && before !== after) return after > before ? -1 : 1
   return -1
+}
+
+// Digits plus the punctuation numeric readouts are built from: separators,
+// signs, time colons, percent and spaces. Anything else (words, currency
+// names) keeps the whole-string roll.
+const numberLikeText = /^[\p{Nd}\s.,:;'’+\-−/%()]+$/u
+const maximumOdometerPlaces = 64
+
+function isNumberLike(value: string): boolean {
+  return /\p{Nd}/u.test(value) && numberLikeText.test(value)
+}
+
+/**
+ * Odometer replacement for numeric readouts: places are aligned from the
+ * right (ones with ones, tens with tens), and only places whose character
+ * differs roll. Unchanged places and separators stay put, so "0:59" -> "1:00"
+ * rolls three digits while the colon holds still, and "9" -> "10" grows a new
+ * leading place without the ones place leaving its column.
+ */
+function playOdometerRoll(
+  element: Element,
+  overlay: HTMLElement,
+  rect: ContentRect,
+  from: string,
+  to: string,
+  direction: number,
+  animation: Animation,
+  reveal: () => void,
+): MotionHandle | undefined {
+  if (!isNumberLike(from) || !isNumberLike(to)) return undefined
+  const oldValues = graphemes(from)
+  const newValues = graphemes(to)
+  const places = Math.max(oldValues.length, newValues.length)
+  if (places > maximumOdometerPlaces) return undefined
+  const oldLayout = measureGraphemeRow(overlay, from).rects
+  const newLayout = measureGraphemeRow(overlay, to).rects
+  const fallbackRect = { left: 0, top: 0, width: 0, height: rect.height }
+  const leaving: HTMLSpanElement[] = []
+  const entering: HTMLSpanElement[] = []
+  const shifting: { glyph: HTMLSpanElement; dx: number; dy: number }[] = []
+  for (let place = 0; place < places; place += 1) {
+    const oldIndex = oldValues.length - 1 - place
+    const newIndex = newValues.length - 1 - place
+    const before = oldIndex >= 0 ? oldValues[oldIndex] : undefined
+    const after = newIndex >= 0 ? newValues[newIndex] : undefined
+    if (before !== undefined && before === after) {
+      const fromRect = oldLayout[oldIndex] ?? fallbackRect
+      const toRect = newLayout[newIndex] ?? fallbackRect
+      const glyph = visualGlyph(overlay, after, fromRect)
+      glyph.setAttribute("data-mun-text-place", "steady")
+      // Proportional digits can reflow a steady place sideways; glide it to
+      // its final column instead of snapping. Monospaced digits never move.
+      const dx = toRect.left - fromRect.left
+      const dy = toRect.top - fromRect.top
+      if (dx !== 0 || dy !== 0) shifting.push({ glyph, dx, dy })
+      continue
+    }
+    if (before !== undefined) {
+      const glyph = visualGlyph(overlay, before, oldLayout[oldIndex] ?? fallbackRect)
+      glyph.setAttribute("data-mun-text-place", "out")
+      leaving.push(glyph)
+    }
+    if (after !== undefined) {
+      const glyph = visualGlyph(overlay, after, newLayout[newIndex] ?? fallbackRect)
+      glyph.setAttribute("data-mun-text-place", "in")
+      glyph.style.opacity = "0"
+      entering.push(glyph)
+    }
+  }
+  const distance = Math.max(4, rect.height * 0.58)
+  const handle = munMotion.animate({ animation, onUpdate(raw) {
+    const progress = unitProgress(raw)
+    for (const glyph of leaving) {
+      glyph.style.opacity = String(1 - progress)
+      glyph.style.transform = `translateY(${direction * distance * raw}px)`
+    }
+    for (const glyph of entering) {
+      glyph.style.opacity = String(progress)
+      glyph.style.transform = `translateY(${-direction * distance * (1 - raw)}px)`
+    }
+    for (const { glyph, dx, dy } of shifting) glyph.style.transform = `translate(${dx * raw}px, ${dy * raw}px)`
+  } })
+  return finishTracked(element, handle, () => { reveal(); overlay.remove() })
 }
 
 function textPushVector(element: Element, direction: TextTransitionDirection): { x: number; y: number } {
@@ -695,9 +792,12 @@ export function playWebTextContentTransition(
   const reveal = concealLiveText(element)
 
   if (descriptor.kind === "numericText") {
+    const direction = numericDirection(from, to, descriptor.value)
+    const odometer = playOdometerRoll(element, overlay, rect, from, to, direction, animation, reveal)
+    if (odometer) return odometer
+    // Not a numeric readout: roll the whole string as one block.
     const oldSpan = visualGlyph(overlay, from, { left: 0, top: 0, width: rect.width, height: rect.height })
     const newSpan = visualGlyph(overlay, to, { left: 0, top: 0, width: rect.width, height: rect.height })
-    const direction = numericDirection(from, to, descriptor.value)
     const distance = Math.max(4, rect.height * 0.58)
     const handle = munMotion.animate({ animation, onUpdate(raw) {
       const progress = unitProgress(raw)
