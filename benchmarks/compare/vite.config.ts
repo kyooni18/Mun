@@ -16,6 +16,6 @@ export default defineConfig({
   // One bundle per implementation, so size and heap include nothing from the others.
   build: target === "ssr"
     ? { ssr: "ssr.ts", outDir: `${out}ssr`, emptyOutDir: true, minify: false }
-    : { outDir: `${out}${target}`, emptyOutDir: true, minify: "esbuild", modulePreload: false, lib: { entry: entries[target], formats: ["es"], fileName: () => "app.js" } },
+    : { outDir: `${out}${target}`, emptyOutDir: true, minify: process.env.COMPARE_DEBUG ? false : "esbuild", modulePreload: false, lib: { entry: entries[target], formats: ["es"], fileName: () => "app.js" } },
   ssr: { noExternal: true },
 })

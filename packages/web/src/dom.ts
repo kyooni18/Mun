@@ -59,7 +59,7 @@ import { seedQueryCache } from "@mun-ui/core/query"
 import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas } from "./gpu-island.js"
 import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion } from "./dom-motion.js"
 import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
-import { patchHostBody, type HostPatchHooks } from "./dom-host-patch.js"
+import { patchHostBody, rowMemoValues, type HostPatchHooks } from "./dom-host-patch.js"
 import { safeBoundingRect, invalidateLazyScrollParents, lazyScrollParent, lazyMeasurementIndex, lazyRangeForElement, boundedLazyRange, sameLazyRange, lazySpacer } from "./dom-lazy.js"
 import { nodeKey, inheritBoundaryRootKeys, releaseDomSubtree, reconcileDomChildren, reconcileDomNode, reconcileDomRange } from "./dom-reconcile.js"
 import { appendNodeBatch, removeNodeBatch } from "./dom-reconcile.js"
@@ -1513,6 +1513,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
               && (patchKeyedCollectionBoundary(boundary, graph, context, runtime)
                 || patchFlatKeyedHostBoundary(boundary, graph, context)
                 || patchFlatHostBoundary(boundary, graph, context))) {
+              context.rowMemos = new WeakMap()
               boundary.pendingMutations.length = 0
               return reusableBoundaryOutput(boundary, context)
             }
@@ -1756,7 +1757,12 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
         return renderFragment(children)
       }
       const fragment = context.document.createDocumentFragment()
-      for (const entry of keyedCollectionEntries(node)) appendDomChild(fragment, renderEntry(entry), context)
+      for (const entry of keyedCollectionEntries(node)) {
+        const row = renderEntry(entry)
+        const values = node.memo && row.nodeType === 1 ? rowMemoValues(node, entry.item, entry.index) : undefined
+        if (values) context.rowMemos.set(row, { item: reactiveIdentity(entry.item), values })
+        appendDomChild(fragment, row, context)
+      }
       return fragment
     },
     lazy(node, render, identity, renderItem) {
@@ -1939,6 +1945,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       eventListeners: new WeakMap(),
       eventTargetCount: 0,
       domKeys: new WeakMap(),
+      rowMemos: new WeakMap(),
       keyedParents: new WeakSet(),
       hasDomKeys: false,
       domTags: new WeakMap(),

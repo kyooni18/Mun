@@ -237,6 +237,8 @@ export interface KeyedCollectionEntry {
 }
 
 /** One compiler-proven flat host row with one primitive text slot. */
+export type CollectionRowMemo = (item: any, index: number) => readonly unknown[]
+
 export interface CompiledCollectionRow {
   readonly type: string
   readonly props: Record<string, unknown> | null
@@ -281,6 +283,8 @@ export interface KeyedCollectionViewNode {
   readonly content: (item: unknown, index: number, entryKey: string) => ViewGraphValue
   readonly indexIndependent: boolean
   readonly compiled?: CompiledCollectionPlan
+  /** Every value a row renders; see `memoizedCollectionContent`. */
+  readonly memo?: CollectionRowMemo
   readonly onDuplicateKey?: (displayKey: string, occurrence: number) => void
   /** Compatibility materialization. Renderers should use collection(). */
   readonly children: readonly ViewGraphChild[]

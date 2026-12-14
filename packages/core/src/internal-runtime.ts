@@ -6,6 +6,7 @@
 export {
   compiledCollectionContent,
   compiledCollectionPlanOf,
+  memoizedCollectionContent,
   keyedCollectionChildKey,
   keyedCollectionEntries,
   keyedCollectionEntryKey,

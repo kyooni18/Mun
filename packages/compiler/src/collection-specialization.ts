@@ -4,6 +4,7 @@ import {
   scalarExpressionMatchesPolicy,
   unwrapCompilerExpression,
 } from "./effect-analysis.js"
+import { rowMemoSource } from "./row-memo.js"
 
 interface RowAnalysis {
   readonly pure: boolean
@@ -483,6 +484,22 @@ export function lowerCompiledCollections(source: string): string {
         const stateRef = rowPlan && keyPlan?.indexIndependent
           ? provenStateRefSource(compiled.items, sourceFile, states, scopedStates)
           : undefined
+        // Rows too rich for a flat-text plan can still be skipped when unchanged.
+        const memo = !rowPlan && (elements.names.size > 0 || elements.namespaces.size > 0)
+          ? rowMemoSource(compiled.content, sourceFile, {
+              isElementCall: element => isImportedElementCall(element, elements, sourceFile),
+              isStateRef: identifier => states.has(identifier.text) && !scopeShadowsIdentifier(identifier, sourceFile)
+                || scopedStates.some(scoped => scoped.localName === identifier.text && !nestedScopeShadowsIdentifier(identifier, scoped.body)
+                  && identifier.pos >= scoped.body.pos && identifier.end <= scoped.body.end),
+            })
+          : undefined
+        if (memo) {
+          edits.push({
+            start: compiled.content.getStart(sourceFile),
+            end: compiled.content.end,
+            replacement: `memoizedCollectionContent(${compiled.content.getText(sourceFile)}, ${memo})`,
+          })
+        }
         if (rowPlan) {
           const contentSource = compiledContentSource(compiled, rowPlan, keyPlan, sourceFile)
           if (compiled.directCall) {

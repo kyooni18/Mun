@@ -8,7 +8,7 @@ import type {
   CompiledTemplateDescriptor,
   CompiledTemplateValue,
   CompiledPatchLocation,
-  CompiledCollectionPlan,
+  CollectionRowMemo, CompiledCollectionPlan,
   CompiledViewBodyPlan,
   ForeignComponentDescriptor,
   ForeignComponentOptions,
@@ -217,6 +217,21 @@ export function compiledCollectionContent<Content extends (...arguments_: any[])
   return content
 }
 
+const collectionRowMemos = new WeakMap<Function, CollectionRowMemo>()
+
+/**
+ * Attach the compiler's list of every value a row renders. A renderer may skip
+ * a row whose item and listed values are all unchanged.
+ */
+export function memoizedCollectionContent<Content extends (...arguments_: any[]) => ViewGraphValue>(content: Content, memo: CollectionRowMemo): Content {
+  collectionRowMemos.set(content, memo)
+  return content
+}
+
+export function collectionRowMemoOf(content: Function): CollectionRowMemo | undefined {
+  return collectionRowMemos.get(content)
+}
+
 export function compiledCollectionPlanOf(content: Function): CompiledCollectionPlan | undefined {
   return compiledCollectionPlans.get(content)
 }
@@ -275,21 +290,27 @@ export function keyedCollectionView(
   options: {
     readonly indexIndependent?: boolean
     readonly compiled?: CompiledCollectionPlan
+    readonly memo?: CollectionRowMemo
     readonly readItems?: KeyedCollectionViewNode["readItems"]
     readonly onDuplicateKey?: KeyedCollectionViewNode["onDuplicateKey"]
   } = {},
 ): ModifiableViewNode {
   let materializedChildren: readonly ViewGraphChild[] | undefined
-  const fallbackContent: KeyedCollectionViewNode["content"] = options.readItems && isStateRef(source)
-    ? (item, index, entryKey) => {
-        let reactiveItem = item
-        try {
-          const current = collectStateReads(() => source.value, () => undefined)
-          if (Array.isArray(current) && index >= 0 && index < current.length) reactiveItem = current[index]
-        } catch { /* revoked or hostile State values keep the descriptor snapshot fallback */ }
-        return content(reactiveItem, index, entryKey)
-      }
-    : content
+  function reactiveItemReader<Rest extends unknown[], Result>(read: (item: unknown, index: number, ...rest: Rest) => Result): (item: unknown, index: number, ...rest: Rest) => Result {
+    if (!options.readItems || !isStateRef(source)) return read
+    return (item, index, ...rest) => {
+      let reactiveItem = item
+      try {
+        const current = collectStateReads(() => source.value, () => undefined)
+        if (Array.isArray(current) && index >= 0 && index < current.length) reactiveItem = current[index]
+      } catch { /* revoked or hostile State values keep the descriptor snapshot fallback */ }
+      return read(reactiveItem, index, ...rest)
+    }
+  }
+  const fallbackContent: KeyedCollectionViewNode["content"] = reactiveItemReader(content)
+  // The memo reads through the same reactive item and environment as the row,
+  // so a skipped row keeps every dependency the row would have recorded.
+  const memo = options.memo && bindEnvironmentScope(createEnvironmentScope(), reactiveItemReader(options.memo))
   const node = {
     kind: "collection" as const,
     items: snapshotArrayValues(items),
@@ -298,6 +319,7 @@ export function keyedCollectionView(
     content: bindEnvironmentScope(createEnvironmentScope(), fallbackContent),
     indexIndependent: options.indexIndependent === true,
     ...(options.compiled ? { compiled: options.compiled } : {}),
+    ...(memo ? { memo } : {}),
     ...(options.readItems ? { readItems: options.readItems } : {}),
     ...(options.onDuplicateKey ? { onDuplicateKey: options.onDuplicateKey } : {}),
   } as Omit<KeyedCollectionViewNode, "children"> & { readonly children: readonly ViewGraphChild[] }

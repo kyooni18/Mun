@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { JSDOM } from "jsdom"
 import { Button, Element, ForEach, State, Text, defineView, initializer } from "../packages/core/dist/index.js"
+import { memoizedCollectionContent } from "../packages/core/dist/internal-runtime.js"
 import { mount } from "../packages/web/dist/index.js"
+import { transformMunSource } from "../packages/compiler/dist/index.js"
 
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
 const view = (name, body) => defineView(name, { initializers: [initializer(`${name}()`, args => args.length === 0)], body })
@@ -106,4 +108,71 @@ test("child View state survives and unsupported structure still reconciles", asy
   await flush()
   assert.equal(output.textContent, "5", "the child View is still subscribed after the fallback")
   stop()
+})
+
+test("a memoized row is rebuilt only when its item or a rendered value changes", async () => {
+  const rows = State([row(1), row(2), row(3)])
+  const selected = State(0)
+  const extra = State(false)
+  const suffix = State("a")
+  const built = []
+  const clicks = []
+  const App = view("MemoRows", () => Element("main", null,
+    Element("ul", null, ForEach(rows.value, item => item.id, memoizedCollectionContent(
+      item => (built.push(item.id), Element("li", { className: item.id === selected.value ? "on" : "" },
+        Element("span", null, item.label + suffix.value),
+        Element("button", { onClick: () => clicks.push(item.label) }, "pick"),
+      )),
+      item => [item.id === selected.value ? "on" : "", item.label + suffix.value],
+    ))),
+    extra.value ? Element("p", null, "extra") : null,
+  ))
+  const { container, stop } = render(App)
+  const texts = () => [...container.querySelectorAll("li span")].map(node => node.textContent)
+  const [first, second] = container.querySelectorAll("li")
+
+  built.length = 0
+  selected.value = 2
+  await flush()
+  assert.deepEqual(built, [2], "only the row whose value changed is built, from the first update on")
+  assert.equal(second.className, "on")
+
+  built.length = 0
+  rows.value = [rows.value[0], row(2, "changed"), rows.value[2]]
+  await flush()
+  assert.deepEqual(built, [2])
+  second.querySelector("button").click()
+  assert.deepEqual(clicks, ["changed"])
+
+  // A structural change the patcher cannot match writes rows through the
+  // reconciler; the remembered values must not survive that write.
+  suffix.value = "b"
+  extra.value = true
+  await flush()
+  assert.deepEqual(texts(), ["row 1b", "changedb", "row 3b"])
+  suffix.value = "a"
+  await flush()
+  assert.deepEqual(texts(), ["row 1a", "changeda", "row 3a"])
+  assert.equal(container.querySelector("li"), first)
+  stop()
+})
+
+test("the compiler memoizes only rows whose rendered values and handlers it can prove", () => {
+  const compile = (row, locals = "") => transformMunSource(`import { Element, ForEach, State } from "@mun-ui/core"
+const rows = State([{ id: 1, label: "a" }])
+const picked = State(0)
+export function body() {
+  ${locals}
+  return Element("ul", null, ForEach(rows.value, item => item.id, item => ${row}))
+}
+`, "Rows.mun.ts")
+  const memoized = source => source.includes("memoizedCollectionContent(")
+
+  assert.ok(memoized(compile(`Element("li", { className: item.id === picked.value ? "on" : "" },
+    Element("span", null, item.label),
+    Element("button", { onClick: () => { picked.value = item.id } }, "x"))`)))
+  assert.ok(!memoized(compile(`Element("li", null, Element("span", null, format(item.label)))`)), "calls are not proven pure")
+  assert.ok(!memoized(compile(`Element("li", null, Element("button", { onClick: () => save(limit) }, "x"))`, "const limit = picked.value + 1")),
+    "a handler must not keep a per-render local")
+  assert.ok(!memoized(compile(`Element("li", null, Text(item.label))`)), "Views own their own updates")
 })

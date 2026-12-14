@@ -8,7 +8,7 @@
 // whole body. Both fallbacks start from a consistent DOM because every write
 // made here is one the reconciler would also have made.
 import { viewIdentityKey, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
-import { keyedCollectionEntries, keyedViewIdentity, viewTypeIdentity, type KeyedCollectionViewNode } from "@mun-ui/core/internal/runtime"
+import { keyedCollectionChildKey, keyedCollectionEntries, keyedViewIdentity, reactiveIdentity, viewTypeIdentity, type KeyedCollectionViewNode } from "@mun-ui/core/internal/runtime"
 import { patchDomProps } from "./props.js"
 import { noteAuthoredText } from "./text-layout.js"
 import { domContentContainer, rawTextHtmlElements, type DomRenderContext } from "./shared.js"
@@ -37,6 +37,31 @@ type Item =
   | { readonly kind: "element"; readonly key: string | number | undefined; readonly type: string; readonly props: Record<string, unknown> | null; readonly children: readonly unknown[]; readonly value: ViewGraphValue; readonly path: Path | Identity }
   | { readonly kind: "view"; readonly key: string | number | undefined; readonly node: ViewHostNode; readonly value: ViewGraphValue; readonly path: Path | Identity }
   | { readonly kind: "opaque"; readonly key: string | number | undefined; readonly value: ViewGraphValue; readonly path: Path | Identity }
+  | MemoItem
+
+/** A collection row that is only built if its item or a rendered value changed. */
+interface MemoItem {
+  readonly kind: "memo"
+  readonly key: string
+  readonly item: unknown
+  readonly values: readonly unknown[]
+  readonly expand: () => Item
+  readonly value: ViewGraphValue
+  readonly path: Path | Identity
+}
+
+function sameValues(left: readonly unknown[], right: readonly unknown[]): boolean {
+  if (left.length !== right.length) return false
+  for (let index = 0; index < left.length; index += 1) if (!Object.is(left[index], right[index])) return false
+  return true
+}
+
+/** The row's rendered values, or undefined when they cannot prove it unchanged. */
+export function rowMemoValues(node: KeyedCollectionViewNode, item: unknown, index: number): readonly unknown[] | undefined {
+  const values = node.memo?.(item, index)
+  // An object could be mutated in place and still compare as unchanged.
+  return values?.every(value => value === null || (typeof value !== "object" && typeof value !== "function")) ? values : undefined
+}
 
 /** The child list cannot be matched; the caller reconciles the whole body. */
 const unsupported = Symbol("mun.host-patch.unsupported")
@@ -111,13 +136,32 @@ class HostPatch {
       const identity = identityOf(path)
       registerGenericStateCollection(node, identity, this.ownerKey, this.context, this.runtime)
       for (const entry of keyedCollectionEntries(node)) {
-        this.flatten(node.content(entry.item, entry.index, entry.key), { up: identity, segment: "fragment", index: entry.index }, items)
+        const rowPath: Path = { up: identity, segment: "fragment", index: entry.index }
+        const values = rowMemoValues(node, entry.item, entry.index)
+        if (values) {
+          items.push(this.memoItem(node, entry, keyedCollectionChildKey(entry.key, 0), values, rowPath))
+        } else {
+          this.flatten(node.content(entry.item, entry.index, entry.key), rowPath, items)
+        }
       }
     } else if (kind === "modified") {
       this.flattenModified(graph, path, items)
     } else {
       throw unsupported
     }
+  }
+
+  private memoItem(node: KeyedCollectionViewNode, entry: { readonly item: unknown; readonly index: number; readonly key: string }, key: string, values: readonly unknown[], path: Path): Item {
+    let expanded: Item | undefined
+    const expand = (): Item => {
+      if (expanded) return expanded
+      const built: Item[] = []
+      this.flatten(node.content(entry.item, entry.index, entry.key), path, built)
+      if (built.length !== 1 || built[0].key !== key) throw unsupported
+      return expanded = built[0]
+    }
+    // A row keeps its identity whether it arrives raw or behind a State proxy.
+    return { kind: "memo", key, item: reactiveIdentity(entry.item), values, expand, path, get value() { return expand().value } }
   }
 
   private flattenModified(value: ViewGraphValue, path: Path | Identity, items: Item[]): void {
@@ -219,7 +263,18 @@ class HostPatch {
     return result
   }
 
+  private remember(item: Item, node: Node): void {
+    if (item.kind === "memo") this.context.rowMemos.set(node, { item: item.item, values: item.values })
+  }
+
   private patchItem(parent: Node, item: Item, live: Node): Node {
+    if (item.kind === "memo") {
+      const previous = this.context.rowMemos.get(live)
+      if (previous && previous.item === item.item && sameValues(previous.values, item.values)) return live
+      const node = this.patchItem(parent, item.expand(), live)
+      this.remember(item, node)
+      return node
+    }
     if (item.kind === "text") {
       if (live.nodeType === 3 && !(live.parentElement && this.runtime.contentTransitionStates.has(live.parentElement))) {
         noteAuthoredText(live as Text, item.text)
@@ -310,9 +365,12 @@ class HostPatch {
         existingIndices.push(entry.index)
       } else {
         this.visitedViews = true
-        const nodes = outputNodes(this.hooks.render(items[position].value, identityOf(items[position].path)))
+        const next = items[position]
+        const source = next.kind === "memo" ? next.expand() : next
+        const nodes = outputNodes(this.hooks.render(source.value, identityOf(source.path)))
         if (nodes.length !== 1) throw unsupported
         commitStagedSubtree(nodes[0], this.context)
+        this.remember(next, nodes[0])
         desired[position] = nodes[0]
         inserted.push(nodes[0])
       }

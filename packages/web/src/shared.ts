@@ -645,6 +645,8 @@ export interface DomRenderContext {
   readonly eventListeners: WeakMap<Element, Map<string, EventListener>>
   eventTargetCount: number
   readonly domKeys: WeakMap<Node, string | number | undefined>
+  /** What each skippable collection row last rendered. Any other writer must drop the entry. */
+  rowMemos: WeakMap<Node, { readonly item: unknown; readonly values: readonly unknown[] }>
   /** Parents that have ever owned a keyed direct child in this mount. */
   readonly keyedParents: WeakSet<Node>
   hasDomKeys: boolean
