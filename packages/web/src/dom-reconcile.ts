@@ -9,7 +9,7 @@ import { cancelDomAnimations } from "./motion.js"
 import { domContentContainer, type DomRenderContext } from "./shared.js"
 import { disposeFocusScope } from "./focus.js"
 import { disposeWebPresentation } from "./presentation.js"
-import { cancelWebContentTransition, playWebTextContentTransition, prepareWebSymbolContentTransition } from "./content-transition.js"
+import { contentTransitions, loadedContentTransitions } from "./content-transition-loader.js"
 import { disposeGPUIslandCanvas } from "./gpu-island-registry.js"
 import { resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, captureLayoutNeighborhood, captureLayoutChildren } from "./dom-motion.js"
 import { runtimeFor, bindCandidateNode, commitStagedSubtree, canExitWithTransition, beginExitTransition, removeDomNode, bindInsertedSubtree } from "./dom.js"
@@ -251,7 +251,7 @@ export function releaseDomSubtree(node: Node, context: DomRenderContext, retaine
     if (element.localName === "canvas") disposeGPUIslandCanvas(element as HTMLCanvasElement)
     context.refElements.delete(element)
     if (element.hasAttribute("data-mun-presentation")) disposeWebPresentation(element as HTMLElement)
-    cancelWebContentTransition(element)
+    loadedContentTransitions()?.cancelWebContentTransition(element)
     cancelDomAnimations(element)
     disposeContinuousCorners(element)
     disposeTextLayout(element)
@@ -448,7 +448,7 @@ export function reconcileDomNode(parent: Node, current: Node, next: Node, contex
       if (host) captureLayoutNeighborhood(host, undefined, context)
       current.nodeValue = next.nodeValue
       if (host && contentState) {
-        playWebTextContentTransition(host, previousText, next.nodeValue ?? "", contentState.transition, contentState.animation, before)
+        contentTransitions()?.playWebTextContentTransition(host, previousText, next.nodeValue ?? "", contentState.transition, contentState.animation, before)
       }
     }
     bindCandidateNode(next, current, context)
@@ -480,7 +480,7 @@ export function reconcileDomNode(parent: Node, current: Node, next: Node, contex
   const resolvedMotion = resolveMotionState(currentElement, nextElement, context)
   const resolvedContentTransition = resolveContentTransitionState(currentElement, nextElement, context)
   const symbolPlan = resolvedContentTransition
-    ? prepareWebSymbolContentTransition(
+    ? contentTransitions()?.prepareWebSymbolContentTransition(
         currentElement,
         nextElement,
         resolvedContentTransition.transition,
@@ -535,7 +535,7 @@ export function reconcileDomNode(parent: Node, current: Node, next: Node, contex
         captureLayoutNeighborhood(currentElement, resolvedMotion.layoutAnimation, context)
         currentText.nodeValue = nextText.nodeValue
         if (contentState) {
-          playWebTextContentTransition(currentElement, previousText, nextText.nodeValue ?? "", contentState.transition, contentState.animation, before)
+          contentTransitions()?.playWebTextContentTransition(currentElement, previousText, nextText.nodeValue ?? "", contentState.transition, contentState.animation, before)
         }
       }
       bindCandidateNode(nextText, currentText, context)

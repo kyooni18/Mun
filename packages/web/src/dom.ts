@@ -54,7 +54,7 @@ import { disposeFocusScope } from "./focus.js"
 import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
 import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
 import { activateWebPresentation, disposeWebPresentation } from "./presentation.js"
-import { cancelWebContentTransition, playWebTextContentTransition, prepareWebSymbolContentTransition } from "./content-transition.js"
+import { preloadContentTransitions } from "./content-transition-loader.js"
 import { applyPatchIR, definePatchIR, type PatchIR } from "./patch-ir.js"
 import { readStatePayload, StateAdopter, type MunStatePayload } from "./state-payload.js"
 import { seedQueryCache } from "@mun-ui/core/query"
@@ -1474,6 +1474,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
           transition: transition as ContentTransition,
           animation: context.activeTransaction?.animation,
         }
+        void preloadContentTransitions()
         for (const node of outputNodes(content)) {
           if (node.nodeType === 1) runtime.contentTransitionStates.set(node, state)
         }
