@@ -138,6 +138,11 @@ let activeCollector: ((state: StateRef<unknown>) => void) | null = null
 // race without keeping every object graph strongly indexed at all times.
 let reactiveMutationClock = 0
 
+/** Changes whenever any State proxy is mutated in place. */
+export function reactiveMutationVersion(): number {
+  return reactiveMutationClock
+}
+
 export function isStateRef(value: unknown): value is StateRef<unknown> {
   return typeof value === "object" && value !== null && records.has(value as object)
 }

@@ -1959,6 +1959,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       eventTargetCount: 0,
       domKeys: new WeakMap(),
       rowMemos: new WeakMap(),
+      splitRows: new Map(),
       keyedParents: new WeakSet(),
       hasDomKeys: false,
       domTags: new WeakMap(),

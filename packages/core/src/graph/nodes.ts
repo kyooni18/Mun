@@ -2,13 +2,13 @@ import { munForeignComponent } from "./symbols.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { decorate, modifiedContent, snapshotRecord, ownedElementNode } from "./modifiers.js"
 import { snapshotElementProps } from "./element-internal.js"
-import { collectStateReads, isStateRef, type StateRef } from "../state.js"
+import { collectStateReads, isStateRef, reactiveIdentity, type StateRef } from "../state.js"
 import { bindEnvironmentScope, createEnvironmentScope } from "../observation.js"
 import type {
   CompiledTemplateDescriptor,
   CompiledTemplateValue,
   CompiledPatchLocation,
-  CollectionRowMemo, CollectionRowShape, CompiledCollectionPlan,
+  CollectionRowMemo, CollectionRowShape, CollectionRowSplit, CompiledCollectionPlan,
   CompiledViewBodyPlan,
   ForeignComponentDescriptor,
   ForeignComponentOptions,
@@ -217,18 +217,19 @@ export function compiledCollectionContent<Content extends (...arguments_: any[])
   return content
 }
 
-const collectionRowMemos = new WeakMap<Function, { readonly memo: CollectionRowMemo; readonly shape?: CollectionRowShape }>()
+type CollectionRowMemoRecord = { readonly memo: CollectionRowMemo; readonly shape?: CollectionRowShape; readonly split?: CollectionRowSplit }
+const collectionRowMemos = new WeakMap<Function, CollectionRowMemoRecord>()
 
 /**
  * Attach the compiler's list of every value a row renders. A renderer may skip
  * a row whose item and listed values are all unchanged.
  */
-export function memoizedCollectionContent<Content extends (...arguments_: any[]) => ViewGraphValue>(content: Content, memo: CollectionRowMemo, shape?: CollectionRowShape): Content {
-  collectionRowMemos.set(content, { memo, shape })
+export function memoizedCollectionContent<Content extends (...arguments_: any[]) => ViewGraphValue>(content: Content, memo: CollectionRowMemo, shape?: CollectionRowShape, split?: CollectionRowSplit): Content {
+  collectionRowMemos.set(content, split ? { memo, shape, split } : { memo, shape })
   return content
 }
 
-export function collectionRowMemoOf(content: Function): { readonly memo: CollectionRowMemo; readonly shape?: CollectionRowShape } | undefined {
+export function collectionRowMemoOf(content: Function): CollectionRowMemoRecord | undefined {
   return collectionRowMemos.get(content)
 }
 
@@ -270,6 +271,79 @@ export function keyedCollectionEntries(node: KeyedCollectionViewNode, itemSnapsh
   return Object.freeze(entries)
 }
 
+/** What one render of a split collection computed, for the next render to reuse. */
+export interface SplitCollectionRows {
+  readonly entries: readonly KeyedCollectionEntry[]
+  readonly values: readonly (readonly unknown[])[]
+  readonly raws: readonly unknown[]
+  readonly outer: readonly unknown[]
+  readonly clock: number
+}
+
+const scalar = (value: unknown): boolean => value === null || (typeof value !== "object" && typeof value !== "function")
+
+/**
+ * Keys and memo values for every row, reusing the previous render's for a row
+ * whose raw item sits at the same index, when no State was mutated in place and
+ * the row-independent reads are unchanged. The compiler proves the key and values
+ * read only the item, its index and those reads, so they cannot have changed.
+ * Undefined when a value is not a scalar: the caller takes the ordinary path.
+ */
+export function splitCollectionRows(node: KeyedCollectionViewNode, previous: SplitCollectionRows | undefined, clock: number): SplitCollectionRows | undefined {
+  const split = node.split
+  if (!split) return undefined
+  let outer: readonly unknown[]
+  try {
+    outer = split.outer()
+  } catch {
+    return undefined
+  }
+  if (!outer.every(scalar)) return undefined
+  const reuse = previous !== undefined && previous.clock === clock && previous.outer.length === outer.length
+    && previous.outer.every((value, index) => Object.is(value, outer[index]))
+  const items = node.readItems?.() ?? node.items
+  const occurrences = new Map<string, number>()
+  const entries = new Array<KeyedCollectionEntry>(items.length)
+  const values = new Array<readonly unknown[]>(items.length)
+  const raws = new Array<unknown>(items.length)
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    const raw = raws[index] = reactiveIdentity(item)
+    let baseKey: string
+    let displayKey: string
+    if (reuse && index < previous.raws.length && previous.raws[index] === raw) {
+      const before = previous.entries[index]
+      baseKey = before.baseKey
+      displayKey = before.displayKey
+      values[index] = previous.values[index]
+    } else {
+      const resolved = node.key(item, index)
+      if (!resolved || typeof resolved.identity !== "string" || typeof resolved.display !== "string") {
+        throw new TypeError("Keyed collection identity must contain string identity and display values")
+      }
+      baseKey = resolved.identity
+      displayKey = resolved.display
+      const row = split.values(item, index, outer)
+      if (!row.every(scalar)) return undefined
+      values[index] = row
+    }
+    const occurrence = occurrences.get(baseKey) ?? 0
+    occurrences.set(baseKey, occurrence + 1)
+    if (occurrence > 0) node.onDuplicateKey?.(displayKey, occurrence)
+    entries[index] = { key: keyedCollectionEntryKey(baseKey, occurrence), baseKey, displayKey, occurrence, item, index }
+  }
+  return { entries, values, raws, outer, clock }
+}
+
+/** Binds the split to the same environment the memo reads through. */
+function bindRowSplit(split: CollectionRowSplit): CollectionRowSplit {
+  const scope = createEnvironmentScope()
+  return Object.freeze({
+    outer: bindEnvironmentScope(scope, split.outer),
+    values: bindEnvironmentScope(scope, split.values),
+  })
+}
+
 function materializeKeyedCollectionChildren(node: KeyedCollectionViewNode): readonly ViewGraphChild[] {
   const children: ViewGraphChild[] = []
   for (const entry of keyedCollectionEntries(node)) {
@@ -292,6 +366,7 @@ export function keyedCollectionView(
     readonly compiled?: CompiledCollectionPlan
     readonly memo?: CollectionRowMemo
     readonly shape?: CollectionRowShape
+    readonly split?: CollectionRowSplit
     readonly readItems?: KeyedCollectionViewNode["readItems"]
     readonly onDuplicateKey?: KeyedCollectionViewNode["onDuplicateKey"]
   } = {},
@@ -321,6 +396,7 @@ export function keyedCollectionView(
     indexIndependent: options.indexIndependent === true,
     ...(options.compiled ? { compiled: options.compiled } : {}),
     ...(memo ? { memo, shape: options.shape } : {}),
+    ...(memo && options.split ? { split: bindRowSplit(options.split) } : {}),
     ...(options.readItems ? { readItems: options.readItems } : {}),
     ...(options.onDuplicateKey ? { onDuplicateKey: options.onDuplicateKey } : {}),
   } as Omit<KeyedCollectionViewNode, "children"> & { readonly children: readonly ViewGraphChild[] }

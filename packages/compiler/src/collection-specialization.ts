@@ -497,7 +497,10 @@ export function lowerCompiledCollections(source: string): string {
           edits.push({
             start: compiled.content.getStart(sourceFile),
             end: compiled.content.end,
-            replacement: `memoizedCollectionContent(${compiled.content.getText(sourceFile)}, ${memo.memo}, ${memo.shape})`,
+            // Rows whose item, key and values are unchanged can then be passed over
+            // without being visited; that needs a key proven to read only the item.
+            replacement: `memoizedCollectionContent(${compiled.content.getText(sourceFile)}, ${memo.memo}, ${memo.shape}${
+              memo.split && keyPlan ? `, { outer: ${memo.split.outer}, values: ${memo.split.values} }` : ""})`,
           })
         }
         if (rowPlan) {

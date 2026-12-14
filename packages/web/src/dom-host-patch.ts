@@ -8,7 +8,7 @@
 // whole body. Both fallbacks start from a consistent DOM because every write
 // made here is one the reconciler would also have made.
 import { viewIdentityKey, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
-import { keyedCollectionChildKey, keyedCollectionEntries, keyedViewIdentity, reactiveIdentity, viewTypeIdentity, type KeyedCollectionViewNode } from "@mun-ui/core/internal/runtime"
+import { keyedCollectionChildKey, keyedCollectionEntries, keyedViewIdentity, reactiveIdentity, reactiveMutationVersion, splitCollectionRows, viewTypeIdentity, type KeyedCollectionViewNode } from "@mun-ui/core/internal/runtime"
 import { patchDomProps } from "./props.js"
 import { noteAuthoredText } from "./text-layout.js"
 import { domContentContainer, rawTextHtmlElements, type DomRenderContext } from "./shared.js"
@@ -135,6 +135,17 @@ class HostPatch {
       const node = graph as KeyedCollectionViewNode
       const identity = identityOf(path)
       registerGenericStateCollection(node, identity, this.ownerKey, this.context, this.runtime)
+      const cacheKey = node.split && `${this.ownerKey}\u0000${viewIdentityKey(identity)}`
+      const split = cacheKey ? splitCollectionRows(node, this.context.splitRows.get(cacheKey), reactiveMutationVersion()) : undefined
+      if (split) {
+        this.context.splitRows.set(cacheKey!, split)
+        for (const entry of split.entries) {
+          const rowPath: Path = { up: identity, segment: "fragment", index: entry.index }
+          items.push(this.memoItem(node, entry, keyedCollectionChildKey(entry.key, 0), split.values[entry.index], rowPath))
+        }
+        return
+      }
+      if (cacheKey) this.context.splitRows.delete(cacheKey)
       for (const entry of keyedCollectionEntries(node)) {
         const rowPath: Path = { up: identity, segment: "fragment", index: entry.index }
         const values = rowMemoValues(node, entry.item, entry.index)

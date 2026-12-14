@@ -243,6 +243,16 @@ export type CollectionRowMemo = (item: any, index: number) => readonly unknown[]
 export type CollectionRowOperand = number | { readonly v: unknown }
 export type CollectionRowAttribute = readonly [name: string, value: CollectionRowOperand | { readonly style: readonly (readonly [string, CollectionRowOperand])[] }]
 /** The static form of a memoized row: `[tag, attributes, ...children]`. */
+/**
+ * A row memo split for skipping by identity: `outer()` evaluates the row-independent
+ * reads once and `values(item, index, outer)` gives the memo values from them.
+ * Emitted only with a key proven to read nothing but the item and its index.
+ */
+export interface CollectionRowSplit {
+  readonly outer: () => readonly unknown[]
+  readonly values: (item: any, index: number, outer: readonly unknown[]) => readonly unknown[]
+}
+
 export type CollectionRowShape = readonly [tag: string, attributes: readonly CollectionRowAttribute[], ...children: (CollectionRowOperand | CollectionRowShape)[]]
 
 export interface CompiledCollectionRow {
@@ -292,6 +302,8 @@ export interface KeyedCollectionViewNode {
   /** Every value a row renders; see `memoizedCollectionContent`. */
   readonly memo?: CollectionRowMemo
   readonly shape?: CollectionRowShape
+  /** Present only with `memo`; reads raw items. */
+  readonly split?: CollectionRowSplit
   readonly onDuplicateKey?: (displayKey: string, occurrence: number) => void
   /** Compatibility materialization. Renderers should use collection(). */
   readonly children: readonly ViewGraphChild[]

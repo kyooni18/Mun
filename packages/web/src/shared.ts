@@ -1,7 +1,7 @@
 import type { LazyMeasurementIndex } from "./lazy-index.js"
 import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "@mun-ui/core/corners"
-import { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
+import { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
 import { controlStyleProps } from "./control-styles.js"
 import { textLayoutStyle } from "./text-layout.js"
 import { symbolRenderingProps } from "./symbols.js"
@@ -647,6 +647,8 @@ export interface DomRenderContext {
   readonly domKeys: WeakMap<Node, string | number | undefined>
   /** What each skippable collection row last rendered. Any other writer must drop the entry. */
   rowMemos: WeakMap<Node, { readonly item: unknown; readonly values: readonly unknown[] }>
+  /** Keys and memo values each split collection last computed, by owner and identity. */
+  readonly splitRows: Map<string, SplitCollectionRows>
   /** Parents that have ever owned a keyed direct child in this mount. */
   readonly keyedParents: WeakSet<Node>
   hasDomKeys: boolean

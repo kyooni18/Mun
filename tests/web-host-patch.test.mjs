@@ -159,6 +159,31 @@ test("a memoized row is rebuilt only when its item or a rendered value changes",
   stop()
 })
 
+test("a split row reuses its values only while its item, outer reads and State are untouched", async () => {
+  const rows = State([row(1), row(2), row(3)])
+  const selected = State(0)
+  const evaluated = []
+  const App = view("SplitRows", () => Element("ul", null, ForEach(rows.value, item => item.id, memoizedCollectionContent(
+    item => Element("li", { className: item.id === selected.value ? "on" : "" }, Element("span", null, item.label)),
+    item => [item.id === selected.value ? "on" : "", item.label],
+    undefined,
+    { outer: () => [selected.value], values: (item, _index, outer) => (evaluated.push(item.id), [item.id === outer[0] ? "on" : "", item.label]) },
+  ))))
+  const { container, stop } = render(App)
+  const labels = () => [...container.querySelectorAll("li span")].map(node => node.textContent)
+  const update = async change => { evaluated.length = 0; change(); await flush(); return [...evaluated] }
+
+  await update(() => { selected.value = 1 })
+  assert.deepEqual(await update(() => { rows.value = [rows.value[0], row(2, "two"), rows.value[2]] }), [2], "only the replaced row is evaluated")
+  assert.deepEqual(labels(), ["row 1", "two", "row 3"])
+  assert.deepEqual(await update(() => { selected.value = 3 }), [1, 2, 3], "an outer read change re-evaluates every row")
+  assert.equal(container.querySelectorAll("li")[2].className, "on")
+  // An in-place proxy mutation is invisible to identity, so nothing is reused.
+  await update(() => { rows.value[0].label = "mutated" })
+  assert.deepEqual(labels(), ["mutated", "two", "row 3"])
+  stop()
+})
+
 test("the compiler memoizes only rows whose rendered values and handlers it can prove", () => {
   const compile = (row, locals = "") => transformMunSource(`import { Element, ForEach, State } from "@mun-ui/core"
 const rows = State([{ id: 1, label: "a" }])
@@ -177,6 +202,14 @@ export function body() {
   assert.ok(!memoized(compile(`Element("li", null, Element("button", { onClick: () => save(limit) }, "x"))`, "const limit = picked.value + 1")),
     "a handler must not keep a per-render local")
   assert.ok(!memoized(compile(`Element("li", null, Text(item.label))`)), "Views own their own updates")
+  const split = source => /memoizedCollectionContent\([\s\S]*\{ outer: \(\) => \[picked\.value\]/.test(source)
+  const selectable = `Element("li", { className: item.id === picked.value ? "on" : "" }, item.label)`
+  assert.ok(split(compile(selectable)), "row-independent reads are hoisted out of the row")
+  assert.ok(!split(transformMunSource(`import { Element, ForEach, State } from "@mun-ui/core"
+const rows = State([{ id: 1, label: "a" }])
+const picked = State(0)
+export function body() { return Element("ul", null, ForEach(rows.value, item => keyOf(item), item => ${selectable})) }
+`, "Rows.mun.ts")), "a key that is not proven pure keeps every row evaluated")
 })
 
 test("a hydrated app keeps its server nodes when a class resolves to nothing", async () => {

@@ -80,6 +80,59 @@ export interface RowMemoSource {
   readonly memo: string
   /** Source of the row's `CollectionRowShape` literal. */
   readonly shape: string
+  /**
+   * The same values split in two: `outer()` lists the row-independent reads once
+   * per render, and `values(item, index, outer)` computes the row's values from
+   * them. Undefined when the split is not proven.
+   */
+  readonly split?: { readonly outer: string; readonly values: string }
+}
+
+const outerName = "__munOuter"
+const indexFallbackName = "__munIndex"
+
+const constantKinds = new Set([ts.SyntaxKind.NullKeyword, ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.ThisKeyword])
+
+/**
+ * Rewrite one row value so each maximal subexpression that reads neither the
+ * item nor the index comes from `outer`. Hoisting cannot change a result: the
+ * value is read-only, and outer reads are re-evaluated on every render. A hoisted
+ * read that throws only where the row would have short-circuited is caught by the
+ * renderer, which then takes the ordinary path.
+ */
+function hoistRowIndependent(expression: ts.Expression, rowNames: ReadonlySet<string>, sourceFile: ts.SourceFile, outer: string[]): string | undefined {
+  const reads = (node: ts.Node): boolean => {
+    if (ts.isIdentifier(node)) return rowNames.has(node.text)
+    if (ts.isPropertyAccessExpression(node)) return reads(node.expression)
+    return ts.forEachChild(node, child => reads(child) ? true : undefined) === true
+  }
+  const hoisted: ts.Node[] = []
+  let opaque = false
+  const visit = (node: ts.Node): void => {
+    if (ts.isToken(node) && !ts.isIdentifier(node) && !constantKinds.has(node.kind)) return
+    if (ts.isTypeNode(node)) return
+    if (!reads(node)) {
+      const bare = unwrap(node as ts.Expression)
+      if (ts.isLiteralExpression(bare) || ts.isNoSubstitutionTemplateLiteral(bare) || constantKinds.has(bare.kind)) {
+        if (bare.kind === ts.SyntaxKind.ThisKeyword) opaque = true
+        return
+      }
+      hoisted.push(node)
+      return
+    }
+    if (ts.isPropertyAccessExpression(node)) return visit(node.expression)
+    ts.forEachChild(node, visit)
+  }
+  visit(expression)
+  if (opaque) return undefined
+  const start = expression.getStart(sourceFile)
+  let text = expression.getText(sourceFile)
+  for (const node of hoisted.sort((left, right) => right.getStart(sourceFile) - left.getStart(sourceFile))) {
+    const from = node.getStart(sourceFile) - start
+    const slot = outer.push(node.getText(sourceFile)) - 1
+    text = `${text.slice(0, from)}${outerName}[${slot}]${text.slice(node.end - start)}`
+  }
+  return text
 }
 
 /** The row's memo and shape, or undefined when it cannot be proven safe to skip. */
@@ -98,6 +151,7 @@ export function rowMemoSource(content: ts.Expression, sourceFile: ts.SourceFile,
   if (ts.isArrayLiteralExpression(result) && result.elements.length === 1) result = unwrap(result.elements[0])
 
   const values: string[] = []
+  const valueNodes: ts.Expression[] = []
   const indexName = row.parameters[1] && (row.parameters[1].name as ts.Identifier).text
   let usesIndex = false
   /** Shape operand: a slot number, or a literal wrapped in `{ v }`. */
@@ -106,6 +160,7 @@ export function rowMemoSource(content: ts.Expression, sourceFile: ts.SourceFile,
     if (ts.isStringLiteralLike(bare) || ts.isNumericLiteral(bare) || bare.kind === ts.SyntaxKind.NullKeyword
       || bare.kind === ts.SyntaxKind.TrueKeyword || bare.kind === ts.SyntaxKind.FalseKeyword) return `{ v: ${bare.getText(sourceFile)} }`
     if (!readOnly(bare)) return undefined
+    valueNodes.push(expression)
     return String(values.push(expression.getText(sourceFile)) - 1)
   }
   const element = (expression: ts.Expression): string | undefined => {
@@ -155,7 +210,30 @@ export function rowMemoSource(content: ts.Expression, sourceFile: ts.SourceFile,
   }
   const shape = element(result)
   if (shape === undefined) return undefined
+  const names = row.parameters.map(parameter => (parameter.name as ts.Identifier).text)
+  const parameters = names.join(", ")
+  const split = splitRowValues(valueNodes, names, usesIndex ? indexName : undefined, row, sourceFile)
   if (usesIndex) values.push(indexName!)
-  const parameters = row.parameters.map(parameter => (parameter.name as ts.Identifier).text).join(", ")
-  return { memo: `(${parameters}) => [${values.join(", ")}]`, shape }
+  return { memo: `(${parameters}) => [${values.join(", ")}]`, shape, ...(split ? { split } : {}) }
+}
+
+function splitRowValues(
+  valueNodes: readonly ts.Expression[],
+  names: readonly string[],
+  indexValue: string | undefined,
+  row: ts.ArrowFunction | ts.FunctionExpression,
+  sourceFile: ts.SourceFile,
+): { readonly outer: string; readonly values: string } | undefined {
+  const rowText = row.getText(sourceFile)
+  if (rowText.includes(outerName) || rowText.includes(indexFallbackName)) return undefined
+  const outer: string[] = []
+  const values: string[] = []
+  for (const node of valueNodes) {
+    const value = hoistRowIndependent(node, new Set(names), sourceFile, outer)
+    if (value === undefined) return undefined
+    values.push(value)
+  }
+  if (indexValue) values.push(indexValue)
+  const parameters = [names[0], names[1] ?? indexFallbackName, outerName].join(", ")
+  return { outer: `() => [${outer.join(", ")}]`, values: `(${parameters}) => [${values.join(", ")}]` }
 }

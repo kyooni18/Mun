@@ -8,7 +8,7 @@ export {
   compiledCollectionPlanOf,
   memoizedCollectionContent,
   keyedCollectionChildKey,
-  keyedCollectionEntries,
+  keyedCollectionEntries, splitCollectionRows, type SplitCollectionRows,
   keyedCollectionEntryKey,
   keyedCollectionView,
   gpuIslandView,
@@ -16,7 +16,7 @@ export {
 export { renderViewNodeAt } from "./graph/renderer.js"
 export { keyedViewIdentity, viewTypeIdentity } from "./identity.js"
 export { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "./internal-layout.js"
-export { mapStateArrayData, reactiveIdentity } from "./state.js"
+export { mapStateArrayData, reactiveIdentity, reactiveMutationVersion } from "./state.js"
 export { collectionCount, collectionIsEmpty } from "./collection-members.js"
 export { sameEnvironment } from "./observation.js"
 export { snapshotStateArrayForSubscription } from "./state-internal.js"
@@ -25,7 +25,7 @@ export type {
   CompiledPatchLocation,
   CompiledPatchValues,
   CollectionRowOperand,
-  CollectionRowShape,
+  CollectionRowShape, CollectionRowSplit,
   CompiledCollectionPlan,
   CompiledCollectionRow,
   CompiledTemplateSlotKind,
