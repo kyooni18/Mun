@@ -1,4 +1,4 @@
-import { getRenderingQuality, prepareRenderingQuality, type RenderingQuality } from "@mun-ui/animation/rendering-quality"
+import { getFrameGate, getRenderingQuality, prepareRenderingQuality, type RenderingQuality } from "@mun-ui/animation/rendering-quality"
 
 const WORKGROUP_SIZE = 64
 const FLOATS_PER_PARTICLE = 8
@@ -926,6 +926,7 @@ function seededLineChartData(count: number, provided: Float32Array | undefined):
 function runVisibleFrameLoop(canvas: HTMLCanvasElement, owner: Window, step: (deltaSeconds: number) => void): () => void {
   const document = canvas.ownerDocument
   const controller = getRenderingQuality(owner)
+  const gate = getFrameGate(owner)
   let stopped = false
   let frame = 0
   let intersecting = true
@@ -938,8 +939,9 @@ function runVisibleFrameLoop(canvas: HTMLCanvasElement, owner: Window, step: (de
     if (stopped || !visible()) return
     if (previousFrame !== undefined) controller?.recordFrame(time - previousFrame)
     previousFrame = time
+    gate.observe(time)
     if (!visible()) return
-    if (quality === "full" || previousDraw === undefined || time - previousDraw >= 1000 / 30 - 0.5) {
+    if (previousDraw === undefined || time - previousDraw >= gate.minInterval(quality)) {
       const delta = previousDraw === undefined ? 1 / 60 : Math.min(0.1, Math.max(0, (time - previousDraw) / 1000))
       previousDraw = time
       step(delta)
@@ -951,8 +953,10 @@ function runVisibleFrameLoop(canvas: HTMLCanvasElement, owner: Window, step: (de
       if (frame) owner.cancelAnimationFrame(frame)
       frame = 0
       previousFrame = previousDraw = undefined
+      gate.reset()
     } else if (!stopped && frame === 0) {
       previousFrame = previousDraw = undefined
+      gate.reset()
       frame = owner.requestAnimationFrame(tick)
     }
   }

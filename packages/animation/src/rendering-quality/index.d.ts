@@ -26,3 +26,21 @@ export function prepareRenderingQuality(owner?: Window | null): Promise<Renderin
 export function observeRenderingQuality(listener: (snapshot: RenderingQualitySnapshot) => void, owner?: Window | null): () => void;
 export function setRenderingQualityDebug(enabled: boolean, owner?: Window | null): void;
 export function qualityFromFrames(baseline: readonly number[], filtered: readonly number[]): RenderingQuality;
+
+/** `auto` follows the measured cadence, `max` never throttles, `efficient` always throttles. */
+export type FramePolicy = 'auto' | 'max' | 'efficient';
+
+export interface FrameGate {
+  /** Delivered frame interval (median), 16.67 until measured. */
+  readonly cadenceMs: number;
+  readonly policy: FramePolicy;
+  observe(time: number): void;
+  reset(): void;
+  setPolicy(policy: FramePolicy): void;
+  /** Minimum milliseconds between draws at this quality; 0 means draw every frame. */
+  minInterval(quality: RenderingQuality): number;
+}
+
+export function getFrameGate(owner?: Window | null): FrameGate;
+export function getFramePolicy(owner?: Window | null): FramePolicy;
+export function setFramePolicy(policy: FramePolicy, owner?: Window | null): void;

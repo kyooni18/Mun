@@ -282,3 +282,5 @@ export function observeRenderingQuality(listener, owner = defaultOwner()) {
 export function setRenderingQualityDebug(enabled, owner = defaultOwner()) {
   getRenderingQuality(owner)?.setDebug(enabled);
 }
+
+export { getFrameGate, getFramePolicy, setFramePolicy } from './frame-gate.js';

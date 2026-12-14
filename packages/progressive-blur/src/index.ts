@@ -1,6 +1,6 @@
 import { Element, type ContentModifier, type ModifiableViewNode, type ViewNode } from "@mun-ui/core"
 import { BlurProfile, focus, planBlur, type BlurCenter, type Easing, type Edge, type UnitPoint } from "./plan.js"
-import { observeRenderingQuality, type RenderingQuality } from "@mun-ui/animation/rendering-quality"
+import { getFrameGate, observeRenderingQuality, type RenderingQuality } from "@mun-ui/animation/rendering-quality"
 
 export { BlurProfile, focus, planBlur }
 export { prepareProgressiveBlur } from "./quality.js"
@@ -42,10 +42,12 @@ function blurBorderRadius(shape: ViewNode | undefined): string | undefined {
 function followFocus(box: HTMLElement, id: string, quality: RenderingQuality) {
   const owner = box.ownerDocument.defaultView!
   let frame = 0
+  const gate = getFrameGate(owner)
   let previous = -Infinity
   const tick = (time: number) => {
     if (!box.isConnected) return
-    if (Number(box.dataset.pbAmount) > 0 && (quality === "full" || time - previous >= 1000 / 30)) {
+    gate.observe(time)
+    if (Number(box.dataset.pbAmount) > 0 && time - previous >= gate.minInterval(quality)) {
       previous = time
       const target = box.ownerDocument.querySelector(focusSelector(id))
       if (target) {

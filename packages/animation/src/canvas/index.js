@@ -1,5 +1,5 @@
 import { FrameBatcher } from '../render/frame-batcher.js';
-import { getRenderingQuality } from '../rendering-quality/index.js';
+import { getFrameGate, getRenderingQuality } from '../rendering-quality/index.js';
 
 function isMotionValue(value) {
   return value && typeof value.get === 'function' && (typeof value.subscribeValue === 'function' || typeof value.subscribe === 'function');
@@ -57,8 +57,9 @@ export class CanvasMotionRenderer {
 
   #render(time) {
     if (this.disposed || this.quality === 'none') return;
-    const remaining = this.lastDraw + 1000 / 30 - time;
-    if (this.quality === 'reduced' && remaining > 0.5) {
+    const interval = getFrameGate(this.owner).minInterval(this.quality);
+    const remaining = this.lastDraw + interval - time;
+    if (interval > 0 && remaining > 0.5) {
       if (!this.timer) this.timer = this.owner.setTimeout(() => {
         this.timer = 0;
         this.batcher.invalidate();
