@@ -606,13 +606,33 @@ function copyTextStyle(source: Element, target: HTMLElement): void {
  * box every frame, so it follows the host through layout animations, scroll
  * and ancestor transforms instead of staying where the host was at start.
  */
+/** The host's on-screen origin, its layout size, and the scale ancestors' transforms apply to it. */
+interface HostFrame extends ContentRect { sx: number; sy: number }
+
+/**
+ * One layout read of the host. A layout animation on an ancestor (FLIP)
+ * scales the host while it plays; the overlay lives outside that ancestor,
+ * so it applies the same scale itself. offsetWidth is rounded, so
+ * sub-pixel differences count as no scale.
+ */
+function hostFrame(element: Element): HostFrame | undefined {
+  const rect = normalizedRect(element)
+  if (!rect) return undefined
+  const { offsetWidth, offsetHeight } = element as Partial<HTMLElement>
+  const axis = (visual: number, layout: number | undefined) =>
+    typeof layout === "number" && layout > 0 && Math.abs(visual - layout) > 1 ? { size: layout, scale: visual / layout } : { size: visual, scale: 1 }
+  const x = axis(rect.width, offsetWidth)
+  const y = axis(rect.height, offsetHeight)
+  return { left: rect.left, top: rect.top, width: x.size, height: y.size, sx: x.scale, sy: y.scale }
+}
+
 function makeTextOverlay(element: Element, rect: ContentRect): HTMLDivElement | undefined {
   const document = element.ownerDocument
   if (!document.body) return undefined
   const overlay = document.createElement("div")
   overlay.setAttribute("aria-hidden", "true")
   overlay.setAttribute("data-mun-text-transition-layer", "")
-  overlay.style.cssText = `position:fixed;left:0;top:0;width:${rect.width}px;height:${rect.height}px;transform:translate(${rect.left}px, ${rect.top}px);pointer-events:none;overflow:visible;z-index:2147483645;`
+  overlay.style.cssText = `position:fixed;left:0;top:0;width:${rect.width}px;height:${rect.height}px;transform:translate(${rect.left}px, ${rect.top}px);transform-origin:0 0;pointer-events:none;overflow:visible;z-index:2147483645;`
   copyTextStyle(element, overlay)
   document.body.appendChild(overlay)
   return overlay
@@ -804,7 +824,7 @@ function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
 function runTextTransition(
   element: Element,
   overlay: HTMLElement,
-  callRect: ContentRect,
+  callRect: HostFrame,
   specs: TextGlyphSpec[],
   animation: Animation,
   to: string,
@@ -842,20 +862,21 @@ function runTextTransition(
     return { spec, span, fades, blurs, x0: 0, y0: 0, x1: 0, y1: 0, x: 0, y: 0, current: spec.fromLook }
   })
   let anchor = callRect
-  const localize = (rect: ContentRect) => {
+  const localize = (rect: HostFrame) => {
     anchor = rect
     for (const glyph of glyphs) {
       const { from, to } = glyph.spec
-      glyph.x0 = from.absolute ? from.x - rect.left : from.x
-      glyph.y0 = from.absolute ? from.y - rect.top : from.y
-      glyph.x1 = to.absolute ? to.x - rect.left : to.x
-      glyph.y1 = to.absolute ? to.y - rect.top : to.y
+      glyph.x0 = from.absolute ? (from.x - rect.left) / rect.sx : from.x
+      glyph.y0 = from.absolute ? (from.y - rect.top) / rect.sy : from.y
+      glyph.x1 = to.absolute ? (to.x - rect.left) / rect.sx : to.x
+      glyph.y1 = to.absolute ? (to.y - rect.top) / rect.sy : to.y
     }
   }
-  const paint = (raw: number, rect: ContentRect) => {
+  const paint = (raw: number, rect: HostFrame) => {
     anchor = rect
     const progress = unitProgress(raw)
-    overlay.style.transform = `translate(${rect.left}px, ${rect.top}px)`
+    const scaled = rect.sx !== 1 || rect.sy !== 1
+    overlay.style.transform = `translate(${rect.left}px, ${rect.top}px)${scaled ? ` scale(${rect.sx}, ${rect.sy})` : ""}`
     for (const glyph of glyphs) {
       const { fromLook, toLook } = glyph.spec
       const x = glyph.x0 + (glyph.x1 - glyph.x0) * raw
@@ -894,8 +915,8 @@ function runTextTransition(
       const state = done ? [] : glyphs.map(glyph => ({
         span: glyph.span,
         newKey: glyph.spec.newKey,
-        x: anchor.left + glyph.x,
-        y: anchor.top + glyph.y,
+        x: anchor.left + glyph.x * anchor.sx,
+        y: anchor.top + glyph.y * anchor.sy,
         look: glyph.current,
       }))
       tracked.cancel()
@@ -908,7 +929,7 @@ function runTextTransition(
     const raw = pendingRaw
     pendingRaw = undefined
     if (done || raw === undefined) return
-    const rect = element.isConnected ? normalizedRect(element) : undefined
+    const rect = element.isConnected ? hostFrame(element) : undefined
     if (!rect) { tracked.cancel(); return }
     if (!anchored) { anchored = true; localize(rect) }
     const color = concealment.enforce()
@@ -928,6 +949,13 @@ function runTextTransition(
     pendingRaw = raw
   } })
   started = true
+  // The pass that changed the text may still invert the host's layout
+  // (FLIP) after this call. Re-anchor once it has, so the first rendered
+  // frame already sits on the host.
+  if (!done && pendingRaw === undefined) {
+    pendingRaw = 0
+    queueMicrotask(frame)
+  }
   void handle.finished.then(end, end)
   return { finished: handle.finished, cancel: tracked.cancel }
 }
@@ -1193,7 +1221,7 @@ export function playWebTextContentTransition(
   // what made a re-triggered Text vanish.
   const handoff = previous?.to === from && typeof previous.handoff === "function" ? previous.handoff() : undefined
   replaceActiveTransition(element, undefined)
-  const rect = normalizedRect(element) ?? beforeRect
+  const rect = hostFrame(element) ?? (beforeRect && { ...beforeRect, sx: 1, sy: 1 })
   if (!rect) return undefined
   const overlay = makeTextOverlay(element, rect)
   if (!overlay) return undefined
