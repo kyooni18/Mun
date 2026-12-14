@@ -12,6 +12,12 @@ reorder, clear) in headless Chromium. SSR is timed in Node. Numbers are medians
 of 15 samples after 3 warmups. Each update sample is the **first** update after a
 fresh mount. p99 equals the maximum at this sample count.
 
+Steady-state rows (`op:steady`) time updates 2 to 50 after one mount;
+`op:burst` sends two updates before awaiting; `op:focused` runs in a
+scrolled container with a focused row button, and fails if focus is lost.
+Samples alternate between implementations in one browser run, so machine
+load affects both sides alike. A/B comparisons below were measured this way.
+
 Environment: Apple M4 Pro, macOS 27.3.0, Node 26.15.0, Chromium 156, Vue 3.5.44,
 React 19.3.1, React Compiler 1.0.0. Raw data, including p95 and deviation, is in
 `benchmarks/compare/results/`. Headless timings are not display-refresh timings,
@@ -47,6 +53,81 @@ update 126 → 13.6 ms (Vue 2.6), reverse 1104 → 30.9 ms (Vue 14.8), hydrate
 
 Against React, Mün now wins swap and reverse (7.8 and 13.6 ms against 36 and
 37 ms at 5,000 rows) and is slower at most other operations.
+
+## Comprehensive pass, 2026-12-15
+
+Rerun at 100, 1k, 5k and 10k rows (`results/2026-12-15-*`). The machine was
+under heavy outside load (load average 5 to 10), and the 10k run was hit
+hardest, so its absolute numbers are inflated about 5× for every
+implementation. Samples are interleaved, so ratios hold better than absolute
+times. Baseline is `113ff70`.
+
+| Goal | Rows | Before | After | Vue | Target | Met |
+|---|---|---|---|---|---|---|
+| 1. One-row update, steady | 1k | 1.1 | 0.8 | 0.5 | ≤ 1.0 | yes |
+| 1. One-row update, steady | 5k | 4.8 | 3.1 | 1.7 | ≤ 1.0 | no |
+| 1. One-row update, steady (quiet A/B) | 10k | 15.1 | 5.6 | 3.2 | ≤ 1.0 | no |
+| 1. Select, steady (quiet A/B) | 10k | 8.2 | 2.5 | — | | |
+| 2. Hydrate | 5k | 43–68 | 72 | 7.4 | ≤ 10 | no |
+| 3. Mount | 5k | 72–117 | 116 | 65 | ≤ 45 | no |
+| 4. Bundle, gzip KB | — | 148 | 150 | 28 | ≤ 60 | no |
+| Heap, KB | 5k | 3978 | 4115 | 4926 | below Vue | yes |
+
+"Quiet A/B" rows are from interleaved runs of the commit before and after
+each change, taken when load was lower.
+
+### Goal 1: what changed, and why 1 ms is missed
+
+Each change below was kept only after an interleaved A/B showed it was faster
+at 10k rows:
+
+1. Ownership is edge-counted, and a new container that replaces a singly held
+   one takes over its edge. A new array with one changed row costs one row of
+   ownership work (steady 10.2 → 7.2 ms).
+2. The compiler hoists row-independent memo reads (`model.value.selected`) into
+   one `outer` call, so a row whose item, index and outer reads are unchanged,
+   and whose State was not mutated through a proxy, reuses its key and values
+   (14.5 → 9.4 ms).
+3. Memo rows are plain objects rather than closures (9.3 → 8.0 ms).
+4. Runs of reused rows become one range item, which is checked by a DOM
+   pointer chase rather than row by row (6.8 → 5.6 ms).
+
+What remains is five linear passes of about 0.5 ms each at 10k rows: the
+app's own `rows.map`, the State snapshot, reading the new array's
+descriptors for ownership, the split-row loop and the range pointer check.
+The app replaces the whole array on every update, so each update has to look
+at every row at least once. Vue pays the same pass. Time therefore still
+grows with list size, at about 0.55 µs per row against Vue's 0.32 µs. Making
+it flat would need the mutation itself to name the changed rows (for example
+`rows[i] = …` through the proxy), which this app does not do.
+
+The first update after mount stays about 3× slower than steady updates,
+because State proxies are created the first time user code reads the rows.
+
+Semantic note: a row whose raw object is mutated directly, rather than through
+its State proxy, is not redrawn until its identity changes. Proxy mutations
+still invalidate every row.
+
+### Goals 2 to 4: measured reasons
+
+- **Hydrate.** In a 5k profile, the render pass takes about 45% of the time,
+  per-element prop verification about 15%, and activation about 40%. Activation
+  is `rememberDomProps`, seven browser-feature syncs and `addEventListener` per
+  button. Vue does the same listener work in 7 ms, so the gap is constant
+  per-element overhead across three passes, not architecture. Reaching 10 ms
+  needs a shaped-row hydrate that checks the server DOM against the compiled
+  row shape and skips graph construction. Delegated or lazy row events would
+  change listener semantics and need approval.
+- **Mount.** This has the same per-element costs as hydrate without the
+  verify pass. Template cloning only works once rows skip the graph, which
+  depends on the same shaped-row work.
+- **Bundle.** The per-module list is in
+  `results/2026-12-15-mun-bundle-modules.txt`. The largest pieces this app does
+  not use are GPU islands (7.0 KB gzip), content transitions (7.7), motion and
+  animation (about 20), control styles (3.5) and corners (2.6). They are
+  imported statically by `dom.ts`. Getting to 60 KB needs these features to
+  register themselves when used, which changes when they load and is a design
+  change, not a trim.
 
 ## What changed
 
