@@ -710,6 +710,9 @@ export function bindInsertedSubtree(node: Node, context: DomRenderContext): void
   }
   if (node.parentNode && nodeKey(node, context) !== undefined) context.keyedParents.add(node.parentNode)
   bindCandidateNode(node, node, context)
+  // An unbuilt shaped row holds only plain attributes and text; it binds like
+  // a lazily hydrated row, once its first event or patch builds it.
+  if (context.lazyHydratedRows?.has(node as Element)) return
   // commitStagedSubtree() has already activated props (including events) for
   // every newly inserted descendant. This phase only binds runtime metadata;
   // walking props again would repeat event-map work for every live element.
