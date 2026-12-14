@@ -1,4 +1,4 @@
-import { decorate, snapshotRecord } from "./modifiers.js"
+import { ownedElementNode, snapshotRecord } from "./modifiers.js"
 import type { ModifiableViewNode, ViewGraphChild } from "./types.js"
 
 export function snapshotElementProps(type: unknown, props: Record<string, unknown>): Record<string, unknown> {
@@ -35,5 +35,5 @@ export function snapshotElementProps(type: unknown, props: Record<string, unknow
 /** Internal constructor for call sites that own the newly-created children array. */
 export function viewElementOwned(type: unknown, props: Record<string, unknown> | null, children: ViewGraphChild[]): ModifiableViewNode {
   const normalizedProps = props === null ? null : snapshotElementProps(type, props)
-  return decorate({ kind: "element" as const, type, props: normalizedProps, children: Object.freeze(children) }, true)
+  return ownedElementNode(type, normalizedProps, Object.freeze(children))
 }

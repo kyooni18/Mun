@@ -12,7 +12,7 @@ import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
 import { viewElement, viewFragment } from "./nodes.js"
 import { withAlert, withSheet } from "./presentation-dialogs.js"
-import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewModifierNode, ViewNode } from "./types.js"
+import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewGraphChild, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
 
@@ -488,6 +488,20 @@ for (const style of [Color, LinearGradient]) {
 }
 
 /** Add the shared immutable modifier surface to a graph node. */
+/**
+ * Element nodes are the bulk of every graph. They are born with the modifier
+ * prototype: swapping the prototype of a finished object costs V8 several times
+ * the whole construction.
+ */
+export function ownedElementNode(type: unknown, props: Record<string, unknown> | null, children: readonly ViewGraphChild[]): ModifiableViewNode {
+  const node = Object.create(modifierPrototype)
+  node.kind = "element"
+  node.type = type
+  node.props = props
+  node.children = children
+  return Object.freeze(node) as ModifiableViewNode
+}
+
 export function decorate(node: ViewNode, owned = false): ModifiableViewNode {
   if (!owned) {
     const existing = decoratedNodes.get(node)

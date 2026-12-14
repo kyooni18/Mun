@@ -1,6 +1,6 @@
 import { munForeignComponent } from "./symbols.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
-import { decorate, modifiedContent, snapshotRecord } from "./modifiers.js"
+import { decorate, modifiedContent, snapshotRecord, ownedElementNode } from "./modifiers.js"
 import { snapshotElementProps } from "./element-internal.js"
 import { collectStateReads, isStateRef, type StateRef } from "../state.js"
 import { bindEnvironmentScope, createEnvironmentScope } from "../observation.js"
@@ -64,7 +64,7 @@ function ownDataValue(value: unknown, key: PropertyKey): unknown {
 
 export function viewElement(type: unknown, props: Record<string, unknown> | null = null, children: readonly ViewGraphChild[] = []): ModifiableViewNode {
   const normalizedProps = props === null ? null : snapshotElementProps(type, props)
-  return decorate({ kind: "element" as const, type, props: normalizedProps, children: snapshotArrayValues(children) as readonly ViewGraphChild[] }, true)
+  return ownedElementNode(type, normalizedProps, snapshotArrayValues(children) as readonly ViewGraphChild[])
 }
 
 /** Construct a renderer-neutral foreign component boundary. */
