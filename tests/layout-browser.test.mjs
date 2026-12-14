@@ -168,6 +168,62 @@ test("Stack and Text negotiate width and height in the browser", async () => {
   } finally { await close() }
 })
 
+const textTransitionEntry = `
+import { Animation, ContentTransition, State, Text, VStack, defineView, initializer, namedArguments } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const root = document.querySelector('#root')
+root.style.cssText = 'display:flex;justify-content:center;align-items:center;height:100vh;font:28px/34px system-ui'
+const Demo = defineView("Demo", {
+  initializers: [initializer("Demo()", args => args.length === 0)],
+  state: () => ({ label: window.__label = State("Play") }),
+  body: ({ label }) => VStack(namedArguments({ spacing: 12 }), () => [
+    Text(label.value).contentTransition(ContentTransition.numericText()).animation(Animation.easeOut(0.3), label.value),
+    Text("·"),
+  ]).animation(Animation.easeOut(0.3), label.value),
+})
+mount(Demo(), root)
+`
+
+test("a text content transition stays on its moving host and survives a re-trigger", async () => {
+  const { page, errors, close } = await openPage(textTransitionEntry, '[data-mun="VStack"]')
+  try {
+    await page.waitForTimeout(300)
+    const frames = await page.evaluate(() => new Promise(resolve => {
+      const host = [...document.querySelectorAll("#root span")].find(span => span.textContent === "Play")
+      const frames = []
+      const sample = () => {
+        const overlay = document.querySelector("[data-mun-text-transition-layer]")
+        const box = host.getBoundingClientRect()
+        const layer = overlay?.getBoundingClientRect()
+        frames.push({
+          host: box.left,
+          dx: layer ? layer.left - box.left : null,
+          dy: layer ? layer.top - box.top : null,
+          concealed: host.style.getPropertyValue("color") === "transparent",
+          overlayVisible: overlay ? getComputedStyle(overlay).color !== "rgba(0, 0, 0, 0)" : false,
+        })
+      }
+      // Sample after the engine has painted each frame.
+      const loop = () => requestAnimationFrame(() => { const channel = new MessageChannel(); channel.port1.onmessage = sample; channel.port2.postMessage(0); if (frames.length < 50) loop() })
+      loop()
+      window.__label.value = "Pause"
+      setTimeout(() => { window.__label.value = "Play" }, 120)
+      setTimeout(() => resolve({ frames, color: getComputedStyle(host).color, inline: host.style.getPropertyValue("color"), overlays: document.querySelectorAll("[data-mun-text-transition-layer]").length }), 900)
+    }))
+    const layered = frames.frames.filter(frame => frame.dx !== null)
+    assert.ok(layered.length >= 5, `the transition must draw an overlay: ${JSON.stringify(frames.frames)}`)
+    const hostTravel = Math.max(...layered.map(frame => frame.host)) - Math.min(...layered.map(frame => frame.host))
+    assert.ok(hostTravel > 2, `the host must move while the text changes: ${hostTravel}`)
+    for (const frame of layered) assert.ok(Math.abs(frame.dx) < 0.5 && Math.abs(frame.dy) < 0.5, `the overlay must sit on the host every frame: ${JSON.stringify(frame)}`)
+    const hidden = frames.frames.filter(frame => frame.concealed && !frame.overlayVisible)
+    assert.deepEqual(hidden, [], "the text must never be concealed without a visible overlay")
+    assert.equal(frames.overlays, 0)
+    assert.equal(frames.inline, "", "the original inline color must be restored")
+    assert.equal(frames.color, "rgb(0, 0, 0)")
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
 // esbuild is a vite dependency and is not hoisted to the workspace root.
 async function importEsbuild() {
   try { return await import("esbuild") } catch {
