@@ -26,18 +26,39 @@ const ghostFadeMs = 220
 
 const registry = new Map<string, MatchedEntry>()
 
-function documentBox(element: Element): DomLayoutBox | undefined {
+// Frames are viewport rects: continuity is about where the element was on
+// screen, and a navigation may restore scroll between snapshot and flush.
+function viewportBox(element: Element): DomLayoutBox | undefined {
   const read = (element as Element & { getBoundingClientRect?: () => DOMRect }).getBoundingClientRect
   if (typeof read !== "function") return undefined
   const rect = read.call(element)
   if (!(rect.width > 0) || !(rect.height > 0)) return undefined
-  const view = element.ownerDocument?.defaultView
-  return { left: rect.left + (view?.scrollX ?? 0), top: rect.top + (view?.scrollY ?? 0), width: rect.width, height: rect.height }
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
 }
 
-function toViewport(box: DomLayoutBox, element: Element): DomLayoutBox {
+// CSS translate/scale do not apply to inline boxes (a link in a row, say), so
+// an inline element animates as inline-block until its channels are back at
+// rest; a one-line inline box has the same frame either way.
+function transformable(element: Element): void {
   const view = element.ownerDocument?.defaultView
-  return { left: box.left - (view?.scrollX ?? 0), top: box.top - (view?.scrollY ?? 0), width: box.width, height: box.height }
+  const style = (element as HTMLElement).style
+  if (!view?.getComputedStyle || !style || view.getComputedStyle(element).display !== "inline") return
+  const previous = style.getPropertyValue("display")
+  style.setProperty("display", "inline-block")
+  const started = view.performance?.now?.() ?? Date.now()
+  const atRest = () => {
+    const computed = view.getComputedStyle(element)
+    return ["none", "0px", "0px 0px"].includes(computed.translate || "none") && ["none", "1", "1 1"].includes(computed.scale || "none")
+  }
+  const settle = () => {
+    if (!element.isConnected || (atRest()) || (view.performance?.now?.() ?? Date.now()) - started > 2000) {
+      if (previous) style.setProperty("display", previous)
+      else style.removeProperty("display")
+      return
+    }
+    view.requestAnimationFrame(settle)
+  }
+  view.requestAnimationFrame(() => view.requestAnimationFrame(settle))
 }
 
 function matchedElements(root: ParentNode | undefined): Element[] {
@@ -82,7 +103,7 @@ function crossfade(departed: MatchedEntry, element: Element): void {
   const view = element.ownerDocument?.defaultView
   const body = element.ownerDocument?.body
   if (!view || !body || typeof view.requestAnimationFrame !== "function") return
-  const from = toViewport(departed.box, element)
+  const from = departed.box
   const ghost = departed.element.cloneNode(true) as HTMLElement
   if (!ghost.style) return
   ghost.removeAttribute(attribute)
@@ -112,7 +133,7 @@ function crossfade(departed: MatchedEntry, element: Element): void {
 export function snapshotMatchedGeometry(): void {
   for (const [key, entry] of registry) {
     if (!entry.element.isConnected) continue
-    const box = documentBox(entry.element)
+    const box = viewportBox(entry.element)
     if (!box) { registry.delete(key); continue }
     entry.box = box
     entry.text = inheritedTextOf(entry.element)
@@ -132,14 +153,15 @@ export function flushMatchedGeometry(root: ParentNode | undefined, animation: An
     const key = element.getAttribute(attribute)
     if (!key || seen.has(key)) continue
     seen.add(key)
-    const after = documentBox(element)
-    if (!after) continue
     const previous = registry.get(key)
+    if (previous && previous.element !== element && !previous.element.isConnected && !disabled) transformable(element)
+    const after = viewportBox(element)
+    if (!after) continue
     // The renderer may reuse one node for both Views (same position, new
     // frame) or replace it; either way the id's frame moved within this pass.
     const continues = previous && (previous.element === element || !previous.element.isConnected)
     if (continues && !disabled && !sameBox(previous.box, after)) {
-      const moved = animateDomLayout(element, uniformStart(toViewport(previous.box, element), toViewport(after, element)), toViewport(after, element), animation ?? Animation.default)
+      const moved = animateDomLayout(element, uniformStart(previous.box, after), after, animation ?? Animation.default)
       if (moved && previous.element !== element && !reducedMotion(element)) crossfade(previous, element)
     }
     // Text styles are read in snapshotMatchedGeometry, before the next pass

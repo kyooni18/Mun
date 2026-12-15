@@ -231,6 +231,11 @@ RouteLink(task.title, "/tasks/\(task.id)").matchedGeometryEffect(id: task.id, in
 Text(task.title).matchedGeometryEffect(id: task.id, in: titles)
 ```
 
+Frames are compared where they appear in the window, so a title returning to
+a list row that the router scrolls back into view flies to the row on screen.
+An inline element, such as a link, animates as `inline-block` until it comes
+to rest.
+
 Differences from SwiftUI:
 - `Namespace` is a value (`new Namespace("name")`, or just a string), not the
   `@Namespace` property wrapper. A module-level namespace can be shared by

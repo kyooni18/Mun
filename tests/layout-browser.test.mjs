@@ -268,6 +268,54 @@ test("matchedGeometryEffect grows a replacing View uniformly from the departed f
   } finally { await close() }
 })
 
+const matchedReturnEntry = `
+import { Element, Namespace, State, Text, VStack, defineView, initializer, namedArguments } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { afterNextCommit } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/commit-hooks.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const hero = new Namespace("hero")
+window.__afterNextCommit = afterNextCommit
+const Demo = defineView("Demo", {
+  initializers: [initializer("Demo()", args => args.length === 0)],
+  state: () => ({ open: window.__open = State(true) }),
+  body: ({ open }) => open.value
+    ? VStack(Text("detail").frame(namedArguments({ width: 400, height: 300 })).matchedGeometryEffect("card", hero).keyed("detail"))
+    : VStack(Text("spacer").frame(namedArguments({ height: 2400 })), Element("p", {}, () => [Element("a", { href: "#row" }, () => [Text("row")]).matchedGeometryEffect("card", hero).keyed("row")])),
+})
+mount(Demo(), document.getElementById("root"))
+`
+
+test("matchedGeometryEffect returns to an inline row on screen when scroll is restored in the same commit", async () => {
+  const { page, errors, close } = await openPage(matchedReturnEntry, "[data-mun-matched-geometry]")
+  try {
+    await page.waitForTimeout(100)
+    const result = await page.evaluate(() => new Promise(resolve => {
+      const departed = document.querySelector("[data-mun-matched-geometry]").getBoundingClientRect()
+      // As the router does on back navigation: restore the list's scroll
+      // after the DOM commit, before matched geometry measures.
+      window.__afterNextCommit(() => window.scrollTo(0, 99999))
+      window.__open.value = false
+      const frames = []
+      const sample = () => {
+        const element = document.querySelector("[data-mun-matched-geometry]")
+        const box = element.getBoundingClientRect()
+        frames.push({ top: box.top, height: box.height, tag: element.tagName, display: element.style.display })
+        if (frames.length < 90) requestAnimationFrame(sample)
+        else resolve({ departed: { top: departed.top, height: departed.height }, scrollY, innerHeight, frames })
+      }
+      requestAnimationFrame(sample)
+    }))
+    const first = result.frames[0]
+    const last = result.frames.at(-1)
+    assert.equal(first.tag, "A")
+    assert.ok(result.scrollY > 1500, `the commit hook must scroll: ${result.scrollY}`)
+    assert.ok(Math.abs(first.top - result.departed.top) < 12 && first.height > 100,
+      `the row must start where the departed View was on screen: ${JSON.stringify({ departed: result.departed, first })}`)
+    assert.ok(last.height < 40 && last.top > 100 && last.top < result.innerHeight, `the row must settle on screen at its own frame: ${JSON.stringify(last)}`)
+    assert.equal(last.display, "", "the temporary inline-block must be removed")
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
 // esbuild is a vite dependency and is not hoisted to the workspace root.
 async function importEsbuild() {
   try { return await import("esbuild") } catch {
