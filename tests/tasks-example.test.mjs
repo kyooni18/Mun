@@ -19,7 +19,7 @@ test("tasks example: SSR list hydrates from the payload, then the form posts and
   const server = new QueryClient()
   await server.query(["tasks"], async () => store.map(task => ({ ...task })))
   const { html, payload } = renderToHTMLWithState(App, { url: "/", queries: server })
-  assert.match(html, /href="\/tasks\/1">.*?Seeded/)
+  assert.match(html, /href="\/tasks\/1"[^>]*>.*?Seeded/)
 
   const requests = []
   const dom = new JSDOM(`<div id=app>${html}</div>${statePayloadScript(payload)}`, { url: "http://localhost/" })

@@ -216,6 +216,35 @@ native-only. The web target has no window to constrain: a page or an embedded
 island keeps the size its host gives it, and `mount()` sets no content-derived
 minimum.
 
+## Matched geometry
+
+`.matchedGeometryEffect(id:in:)` gives Views a shared identity. When a pass
+removes the View that held an id and another View now holds it, or one View's
+frame changes, the new frame animates from the old one. This works across
+route changes:
+
+```swift
+const titles = new Namespace("task-title")   // module level, shared by both routes
+
+RouteLink(task.title, "/tasks/\(task.id)").matchedGeometryEffect(id: task.id, in: titles)
+// on the detail route
+Text(task.title).matchedGeometryEffect(id: task.id, in: titles)
+```
+
+Differences from SwiftUI:
+- `Namespace` is a value (`new Namespace("name")`, or just a string), not the
+  `@Namespace` property wrapper. A module-level namespace can be shared by
+  Views that never exist at the same time.
+- Only the arriving View moves. The departing View is removed at once; there
+  is no crossfade.
+- The animation uses the pass's `withAnimation` animation, or
+  `Animation.default` when there is none. A transaction that disables
+  animations turns it off.
+- The last frame of an id is kept until the id appears again. A detail route
+  that loads its data first still grows from the row the user clicked.
+- `properties:`, `anchor:` and `isSource:` are rejected. Native Mün has no
+  lowering for this modifier.
+
 ## Content transitions
 
 `.contentTransition(_:)` accepts the SwiftUI `ContentTransition` values

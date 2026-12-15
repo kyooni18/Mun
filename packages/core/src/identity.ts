@@ -61,3 +61,30 @@ export function keyedViewIdentity(identity: ViewIdentity, key: string | number):
 export function createViewIdentityStore(): ViewIdentityStore {
   return new ViewIdentityStore()
 }
+/**
+ * Shared-element identity for `.matchedGeometryEffect(id:in:)`.
+ *
+ * SwiftUI scopes matched ids with `@Namespace`. Mün namespaces are plain
+ * values so a module-level namespace can be shared by Views that never coexist,
+ * such as a list row and the detail route it navigates to.
+ */
+let nextNamespace = 0
+
+export class Namespace {
+  readonly id: string
+
+  constructor(name?: string) {
+    nextNamespace += 1
+    this.id = name ?? `ns${nextNamespace}`
+    Object.freeze(this)
+  }
+
+  toString(): string { return this.id }
+}
+
+/** Stable registry key for an id inside a namespace. */
+export function matchedGeometryKey(id: string | number, namespace?: Namespace | string): string {
+  if (typeof id !== "string" && typeof id !== "number") throw new TypeError(".matchedGeometryEffect(id:in:) requires a string or number id")
+  const scope = namespace === undefined ? "default" : typeof namespace === "string" ? namespace : namespace.id
+  return `${scope}:${typeof id}:${id}`
+}

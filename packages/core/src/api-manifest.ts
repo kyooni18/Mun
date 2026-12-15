@@ -592,6 +592,18 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   },
   {
     kind: "modifier",
+    name: "matchedGeometryEffect",
+    signatures: [{
+      signature: "matchedGeometryEffect(id:in:properties:anchor:isSource:)",
+      parameters: [labeled("id"), labeled("in"), labeled("properties", undefined, false), labeled("anchor", undefined, false), labeled("isSource", undefined, false)],
+      contract: "subset",
+      subset: "The id is a string or number. The namespace is a Mün Namespace value or a string, so Views on different routes can share one. properties, anchor and isSource keep their defaults (.frame, .center, true); the compiler rejects other values.",
+      web: "approximation",
+    }],
+    compat: { signatures: ["matchedGeometryEffect(id:in:)"], lowering: { kind: "ordered", labels: ["id", "in"] } },
+  },
+  {
+    kind: "modifier",
     name: "animation",
     signatures: [
       { signature: "animation(_:value:)", parameters: [positional("animation"), labeled("value")], contract: "subset", subset: "Animation values listed under values.Animation; nil is not accepted.", native: "parity", web: "approximation" },

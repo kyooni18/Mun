@@ -4,6 +4,7 @@ import type { Animation } from "../animation.js"
 import type { FrameOptions } from "../layout.js"
 import { Transition } from "../transition.js"
 import type { ContentTransition } from "../content-transition.js"
+import { matchedGeometryKey, type Namespace } from "../identity.js"
 import type { MunStyleProperties } from "../html.js"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corners.js"
 import { Font, Color, LinearGradient, shapeStyleCss, type ShapeStyle } from "../style.js"
@@ -465,6 +466,7 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
     return applyModifier(this, "transition", [resolved])
   },
   contentTransition(this: ViewNode, transition: ContentTransition) { return applyModifier(this, "contentTransition", [transition]) },
+  matchedGeometryEffect(this: ViewNode, id: string | number, namespace?: Namespace | string) { return applyModifier(this, "matchedGeometryEffect", [matchedGeometryKey(id, namespace)]) },
   style(this: ViewNode, value: MunStyleProperties) { return applyModifier(this, "style", [value]) },
   className(this: ViewNode, value: ClassValue) { return applyModifier(this, "className", [value]) },
   withProps(this: ViewNode, value: Record<string, unknown>) { return applyModifier(this, "withProps", [value]) },

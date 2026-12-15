@@ -408,6 +408,7 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
       return props
     }
     case "id": return { "data-mun-id": String(value) }
+    case "matchedGeometryEffect": return { "data-mun-matched-geometry": String(value) }
     case "disabled": return value === true ? { disabled: true, inert: true, "aria-disabled": true } : { disabled: false, inert: false, "aria-disabled": false }
     case "onTapGesture": {
       const count = typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 1

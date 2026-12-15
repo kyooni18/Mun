@@ -59,6 +59,7 @@ import { readStatePayload, StateAdopter, type MunStatePayload } from "./state-pa
 import { seedQueryCache } from "@mun-ui/core/query"
 import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas } from "./gpu-island.js"
 import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion } from "./dom-motion.js"
+import { flushMatchedGeometry, snapshotMatchedGeometry } from "./matched-geometry.js"
 import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
 import { safeBoundingRect, invalidateLazyScrollParents, lazyScrollParent, lazyMeasurementIndex, lazyRangeForElement, boundedLazyRange, sameLazyRange, lazySpacer } from "./dom-lazy.js"
 import { nodeKey, inheritBoundaryRootKeys, releaseDomSubtree, reconcileDomChildren, reconcileDomNode, reconcileDomRange } from "./dom-reconcile.js"
@@ -2579,6 +2580,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       const previousTransaction = context.activeTransaction
       context.activeTransaction = transaction
       try {
+        snapshotMatchedGeometry()
         for (const root of instance.roots) {
           if (root.nodeType === 1) captureLayoutNeighborhood(root as Element, undefined, context)
         }
@@ -2701,6 +2703,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         })
         if (!patched) return false
         flushLayoutMotion(context)
+        const patchedParent = instance.roots[0]?.parentNode
+        if (patchedParent) flushMatchedGeometry(patchedParent as ParentNode, transaction?.animation, transaction?.disablesAnimations === true)
       } finally {
         context.activeTransaction = previousTransaction
       }
@@ -2769,11 +2773,13 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         return
       }
       precaptureLayout(currentNodes, context)
+      snapshotMatchedGeometry()
       const nextNodes = outputNodes(output)
       inheritBoundaryRootKeys(currentNodes, nextNodes, context)
       reconcileDomRange(parent, currentNodes, nextNodes, context)
       recordMunRuntimeEvent("reconcilePasses")
       flushLayoutMotion(context)
+      flushMatchedGeometry(parent as ParentNode, context.activeTransaction?.animation, context.activeTransaction?.disablesAnimations === true)
       commitViewPass(false)
       commitRefs()
       context.activeTransaction = undefined
@@ -2955,10 +2961,12 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           bindInitialTree(outputChildren, context)
         } else {
           precaptureLayout(container.childNodes, context)
+          snapshotMatchedGeometry()
           reconcileDomChildren(container, outputChildren, context)
         }
       }
       flushLayoutMotion(context)
+      flushMatchedGeometry(container as ParentNode, context.activeTransaction?.animation, context.activeTransaction?.disablesAnimations === true)
       commitViewPass(true)
       for (const [parent, position] of scrollPositions) {
         // Writing an unchanged offset still dispatches scroll work in some

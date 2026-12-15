@@ -2,7 +2,7 @@ import type { TaskSignal } from "../lifecycle.js"
 import type { Animation } from "../animation.js"
 import type { EdgeSet, FrameAlignment, FrameOptions, LayoutEdgeInsets } from "../layout.js"
 import type { MunStyleProperties } from "../html.js"
-import type { ViewIdentity, ViewIdentitySegment } from "../identity.js"
+import type { Namespace, ViewIdentity, ViewIdentitySegment } from "../identity.js"
 import type { BindingRef, StateRef } from "../state.js"
 import type { ViewBuilderClosure, ViewType } from "./initializers.js"
 import type { munForeignComponent, munInitializers, munView } from "./symbols.js"
@@ -545,6 +545,12 @@ export interface Modifiers {
   transition(transition: Transition): ModifiableViewNode
   transition(name: "identity" | "opacity" | "scale" | "slide" | "blur"): ModifiableViewNode
   contentTransition(transition: ContentTransition): ModifiableViewNode
+  /**
+   * Shares geometry between Views with the same id in a namespace. When one
+   * leaves and another appears in the same update (for example across a route
+   * change), the new View animates from the old one's frame.
+   */
+  matchedGeometryEffect(id: string | number, namespace?: Namespace | string): ModifiableViewNode
   style(value: MunStyleProperties): ModifiableViewNode
   className(value: ClassValue): ModifiableViewNode
   withProps(value: Record<string, unknown>): ModifiableViewNode

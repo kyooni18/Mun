@@ -1,10 +1,14 @@
-import { Element } from "@mun-ui/core"
+import { Element, Namespace } from "@mun-ui/core"
 import { NavigationRouter, Route, RouteLink, navigate } from "@mun-ui/core/router"
 import { fetchJSON, invalidate, mutate, peekQuery, query, queryRevision } from "@mun-ui/core/query"
 import { decodeTask, decodeTasks } from "./decode.js"
 
 // Tasks: router (list + typed detail route), keyed data (query/mutate/invalidate)
 // and a validated form. Transport lives in server.mjs; UI behavior lives here.
+// A task title shares geometry between the list row and the detail heading, so
+// opening a task grows the title out of its row.
+
+const taskTitles = new Namespace("task-title")
 
 struct TaskList: View {
   @State var tasks = peekQuery(["tasks"]) ?? null
@@ -30,7 +34,10 @@ struct TaskList: View {
       } else {
         Element("ul") {
           ForEach(tasks, id: \.id) { task in
-            Element("li") { RouteLink(task.done ? "✓ \(task.title)" : task.title, "/tasks/\(task.id)") }
+            Element("li") {
+              RouteLink(task.done ? "✓ \(task.title)" : task.title, "/tasks/\(task.id)")
+                .matchedGeometryEffect(id: task.id, in: taskTitles)
+            }
           }
         }
       }
@@ -110,6 +117,7 @@ struct TaskDetail: View {
         Text("Loading…")
       } else {
         Element("h2") { Text(task.title) }
+          .matchedGeometryEffect(id: task.id, in: taskTitles)
         Toggle("Done", isOn: Binding(() => task.done, value => { toggle() })).toggleStyle(.switch)
       }
       Button("Back to list") { navigate("/") }
