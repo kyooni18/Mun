@@ -1,0 +1,27 @@
+# Porting gaps
+
+Gaps found by porting real misutgaru screens from Vue to `.mun`, ranked by how
+much they cost the port. Each entry names the screen that found it and the
+workaround it forced. Fix from the top; add a row whenever a port needs a
+workaround.
+
+Evidence so far: 43 component ports, and the first whole page
+(`pages/settings/email.mun`, misutgaru `31367c110f`). Across the 43 component
+ports: 468 `Element(...)` calls against 44 stacks, 35 raw `<button>`s, and no
+`TextField` or `@Binding` before the Email page.
+
+| # | Gap | Found by | Workaround in the port | Cost |
+|---|-----|----------|------------------------|------|
+| 1 | **`.mun` modules have no TypeScript types.** Consumers keep one global `declare module '*.mun'` listing every export of every file by hand (`src/types/mun.d.ts`, 54 lines). | every island | Add a line per export; types drift silently | high, grows with every port |
+| 2 | **`@State` cannot be seeded from a prop.** `@State var draft = input.email` fails with "Cannot find 'input' in scope"; there is no `init` / `State(initialValue:)`. | Email | Each value is a `null` override over the prop, read through a computed property, written through `Binding(get, set)` | high: every editable form needs it |
+| 3 | **Computed property without a type annotation becomes a stored property.** `var types { a ?? b }` compiles silently into a required initializer parameter, and fails only at runtime ("No matching initializer … (input, services, types)"). | Email | Annotate: `var types: [String] { … }` | medium; a silent miscompile |
+| 4 | **Island ceremony.** Each island is three files: the `.vue` host, a `hybrid/*.ts` bridge with a hand-written `import.meta.hot.accept`, and the `.mun` view. Inputs must be frozen snapshots, with localized text copied key by key. | every island | Copy the pattern | medium per page |
+| 5 | **`TextField` is always `type="text"`.** There is no `keyboardType` / `textContentType` / `autocomplete`, so an email field loses the mobile keyboard and autofill. | Email | Accepted; a `Field` rule does the validation | medium for forms |
+| 6 | **The vendored copy ships stale `dist`.** misutgaru's `packages/modules/Mun` had current `src` but `dist` without `form.js`, so `@mun-ui/core/form` failed to resolve. | Email | Rebuilt the vendored packages by hand | low once fixed; confusing when hit |
+| 7 | **Wrong `ForEach(id:)` argument found only at runtime.** `id: x => x` (a closure, not a key path) passes the compiler. | Email | `id: \.self` | low |
+| 8 | **The settings search index reads only `.vue` templates.** Inner `SearchMarker`s with their own keywords and scroll targets cannot live in `.mun`. | Email | Keywords merged onto the outer marker; jump-to-section is lost | low, misutgaru-side |
+
+## Not gaps
+
+- `Element(...)` with CSS-module class names is mostly a migration choice: ports
+  keep the existing SCSS so pixels match. It is not missing API by itself.

@@ -4,7 +4,8 @@ Statuses: **verified** means exercised by a named check; **partial** means a
 usable subset with stated limits; **missing** means planned without an implemented
 contract; **experimental** means an opt-in surface outside the web release contract.
 Proposed APIs in [the plan](LANGUAGE_AND_WEB_PLAN.md) are not available merely
-because they appear there.
+because they appear there. Gaps found by porting real screens, ranked by cost,
+are in [porting gaps](PORTING_GAPS.md).
 
 | Capability | Status | Evidence and boundary |
 | --- | --- | --- |
