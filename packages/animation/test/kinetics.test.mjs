@@ -112,3 +112,15 @@ test('starting inertia outside bounds immediately settles through the bounce spr
   stepUntilIdle(runtime);
   assert.equal(x.get(), 0);
 });
+
+test('a slow-unit flick (radians) glides instead of jumping to its target', () => {
+  const runtime = engine();
+  const angle = motionValue(0);
+  // 2 rad/s is far below the pixel-tuned restSpeed of 5.
+  runtime.animateVelocity(angle, inertia({ velocity: 2, power: 1, timeConstant: 0.6 }));
+  runtime.step(1000 / 60);
+  const afterOneFrame = angle.get();
+  assert.ok(afterOneFrame > 0 && afterOneFrame < 0.1, `moved ${afterOneFrame} in one frame`);
+  for (let i = 0; i < 600 && runtime.kinetics.length; i += 1) runtime.step(1000 / 60);
+  assert.ok(Math.abs(angle.get() - 1.2) < 1e-6);
+});

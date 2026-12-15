@@ -381,7 +381,10 @@ export class MotionEngine {
       projectedTarget,
       finalTarget: outside ?? finalTarget,
       timeConstant: spec.timeConstant,
-      restSpeed: spec.restSpeed,
+      // Rest relative to the flick as well as absolutely: restSpeed is tuned
+      // for pixels, so a wheel turning at 2 rad/s would otherwise count as
+      // already at rest and jump straight to its target on the first frame.
+      restSpeed: Math.min(spec.restSpeed, Math.abs(initialVelocity) * 0.01),
       restDelta: spec.kind === 'inertia' ? spec.restDelta : 0.5,
       min: spec.kind === 'inertia' ? spec.min : -Infinity,
       max: spec.kind === 'inertia' ? spec.max : Infinity,
