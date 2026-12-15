@@ -1248,7 +1248,7 @@ function odometerSpecs(
   const lineHeight = newLayout.find(rect => rect && rect.height > 0)?.height ?? newBox.height
   // Blur is applied outside the place window.
   const distance = Math.max(4, lineHeight * 0.6)
-  const gone: TextLook = { opacity: 0, scale: 1, blur: Math.max(2, lineHeight * 0.12) }
+  const gone: TextLook = { opacity: 0, scale: 1, blur: Math.min(4, Math.max(2, lineHeight * 0.12)) }
   const specs: TextGlyphSpec[] = []
   for (let place = 0; place < places; place += 1) {
     const oldIndex = oldValues.length - 1 - place
