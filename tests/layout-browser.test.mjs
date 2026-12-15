@@ -348,11 +348,14 @@ test("rolling clock hands off individual places and reveals the live text on pag
       const upward = new DOMMatrix(getComputedStyle(incoming).transform).m42 > 0
       const visible = getComputedStyle(colon).opacity
       const shaped = incoming.textContent
+      window.roll("1:01")
+      const steady = [...document.querySelectorAll('[data-mun-text-place="steady"]')]
+      const sharp = steady.filter(place => getComputedStyle(place).filter === "none" && getComputedStyle(place).opacity === "1").length
       window.dispatchEvent(new PageTransitionEvent("pagehide"))
-      return { visible, upward, shaped, layers: document.querySelectorAll("[data-mun-text-transition-layer]").length,
+      return { visible, upward, shaped, sharp, layers: document.querySelectorAll("[data-mun-text-transition-layer]").length,
         color: document.querySelector("#root").style.color }
     })
-    assert.deepEqual(result, { visible: "1", upward: true, shaped: "1:00", layers: 0, color: "" })
+    assert.deepEqual(result, { visible: "1", upward: true, shaped: "1:00", sharp: 3, layers: 0, color: "" })
     assert.deepEqual(errors, [])
   } finally { await close() }
 })

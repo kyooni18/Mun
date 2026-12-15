@@ -882,6 +882,7 @@ interface TextGlyphSpec {
   readonly oldKey?: number
   /** Index of the new grapheme this glyph becomes (-1: the whole new string). */
   readonly newKey?: number
+  readonly column?: number
   from: TextPoint
   readonly to: TextPoint
   fromLook: TextLook
@@ -896,6 +897,7 @@ interface TextHandoffGlyph {
   readonly span: HTMLSpanElement
   readonly lead: number
   readonly newKey?: number
+  readonly column?: number
   readonly x: number
   readonly y: number
   readonly look: TextLook
@@ -968,9 +970,16 @@ function runTextTransition(
     // and whatever it showed that has no successor fades out where it is.
     const byKey = new Map<number, TextHandoffGlyph>()
     const leftovers = new Set(handoff)
+    const settled = new Set<number>()
     for (const glyph of handoff) if (glyph.newKey !== undefined) byKey.set(glyph.newKey, glyph)
     for (const spec of specs) {
       if (spec.place === "in") continue
+      // A place that stopped changing must immediately be sharp, including
+      // when its previous incoming digit was still faint and displaced.
+      if (spec.place === "steady" && spec.column !== undefined) {
+        settled.add(spec.column)
+        continue
+      }
       const previous = spec.oldKey === undefined ? undefined : byKey.get(spec.oldKey)
       if (previous && leftovers.has(previous)) {
         leftovers.delete(previous)
@@ -981,9 +990,10 @@ function runTextTransition(
       }
     }
     for (const glyph of leftovers) {
+      if (glyph.column !== undefined && settled.has(glyph.column)) continue
       if (glyph.look.opacity <= 0.01) continue
       const point = { x: glyph.x, y: glyph.y, absolute: true }
-      specs.push({ value: glyph.span.textContent ?? "", place: "leftover", from: point, to: point, fromLook: glyph.look, toLook: { ...glyph.look, opacity: 0 }, span: glyph.span, lead: glyph.lead })
+      specs.push({ value: glyph.span.textContent ?? "", place: "leftover", from: point, to: point, fromLook: glyph.look, toLook: { ...glyph.look, opacity: 0 }, span: glyph.span, lead: glyph.lead, column: glyph.column })
     }
   }
   const glyphs = specs.map(spec => {
@@ -1059,6 +1069,7 @@ function runTextTransition(
         span: glyph.span,
         lead: glyph.spec.context?.lead ?? glyph.spec.lead ?? 0,
         newKey: glyph.spec.newKey,
+        column: glyph.spec.column,
         x: anchor.left + glyph.x * anchor.sx,
         y: anchor.top + glyph.y * anchor.sy,
         look: glyph.current,
@@ -1248,7 +1259,7 @@ function odometerSpecs(
       // Proportional digits can reflow a steady place sideways; it glides to
       // its final column instead of snapping. Monospaced digits never move.
       specs.push({
-        value: after, place: "steady", oldKey: oldIndex, newKey: newIndex,
+        column: place, value: after, place: "steady", oldKey: oldIndex, newKey: newIndex,
         from: absolutePoint(oldBox, oldLayout[oldIndex] ?? fallbackRect),
         to: relativePoint(newLayout[newIndex] ?? fallbackRect),
         fromLook: solid, toLook: solid,
@@ -1258,7 +1269,7 @@ function odometerSpecs(
     if (before !== undefined) {
       const rect = oldLayout[oldIndex] ?? fallbackRect
       specs.push({
-        value: before, place: "out", oldKey: oldIndex,
+        column: place, value: before, place: "out", oldKey: oldIndex,
         from: absolutePoint(oldBox, rect), to: absolutePoint(oldBox, rect, 0, direction * distance),
         fromLook: solid, toLook: gone,
       })
@@ -1266,7 +1277,7 @@ function odometerSpecs(
     if (after !== undefined) {
       const rect = newLayout[newIndex] ?? fallbackRect
       specs.push({
-        value: after, place: "in", newKey: newIndex,
+        column: place, value: after, place: "in", newKey: newIndex,
         from: relativePoint(rect, 0, -direction * distance), to: relativePoint(rect),
         fromLook: gone, toLook: solid,
       })
