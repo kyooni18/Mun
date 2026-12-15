@@ -8,3 +8,8 @@
 - **SSR**: `server.mjs` prefetches the list into a per-request `QueryClient` and renders with `renderToHTMLWithState`. The client hydrates from `#mun-state` without refetching.
 
 Covered by `tests/tasks-example.test.mjs`.
+
+`pnpm run test:browser:tasks` drives this example in Chromium against the real
+server. It opens a task from a scrolled list and goes back, checking the
+loader, scroll restoration and the title's shared-element motion together. Set
+`MUN_CHROMIUM_EXECUTABLE` to use an installed Chrome.
