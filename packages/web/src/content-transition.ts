@@ -1004,6 +1004,8 @@ function runTextTransition(
   const end = () => {
     if (done) return
     done = true
+    element.ownerDocument.removeEventListener("visibilitychange", onVisibility)
+    element.ownerDocument.defaultView?.removeEventListener("pagehide", tracked.cancel)
     concealment.reveal()
     overlay.remove()
     if (activeContentTransitions.get(element) === tracked) activeContentTransitions.delete(element)
@@ -1024,6 +1026,11 @@ function runTextTransition(
       return state
     },
   }
+  const onVisibility = () => {
+    if (element.ownerDocument.hidden) tracked.cancel()
+  }
+  element.ownerDocument.addEventListener("visibilitychange", onVisibility)
+  element.ownerDocument.defaultView?.addEventListener("pagehide", tracked.cancel)
   activeContentTransitions.set(element, tracked)
   let pendingRaw: number | undefined
   const frame = () => {
@@ -1061,12 +1068,6 @@ function runTextTransition(
     queueMicrotask(frame)
   }
   void handle.finished.then(end, end)
-  // A text transition is a few hundred milliseconds. If the engine never
-  // settles (rAF stopped in a background tab, a spring interrupted mid-way),
-  // the overlay must not stay behind as a frozen half-rolled ghost with the
-  // live text hidden under it: past this cap the real text simply returns.
-  const watchdog = setTimeout(() => { if (!done) tracked.cancel() }, 2500)
-  void handle.finished.then(() => clearTimeout(watchdog), () => clearTimeout(watchdog))
   return { finished: handle.finished, cancel: tracked.cancel }
 }
 
@@ -1366,7 +1367,7 @@ export function playWebTextContentTransition(
   // The text changed: whatever is playing is either continued below or
   // finished now, so a stale overlay never shows the previous string.
   const previous = activeContentTransitions.get(element) as Partial<TrackedTextTransition> | undefined
-  if (descriptor.kind === "identity" || from === to || !animation || reducedMotion(element)) {
+  if (descriptor.kind === "identity" || from === to || !animation || reducedMotion(element) || element.ownerDocument.hidden) {
     if (from !== to) replaceActiveTransition(element, undefined)
     return undefined
   }
@@ -1387,6 +1388,7 @@ export function playWebTextContentTransition(
   let motion = animation === Animation.default ? Animation.snappy(animation.descriptor.duration * 0.5, 0.2) : animation
   // A roll that interrupts a roll means the value is being scrubbed: land
   // quickly so the readout is legible between changes, not always mid-roll.
+  if (motion.descriptor.repeatCount === Infinity) motion = motion.repeatCount(1, false)
   if (rolls && previous) motion = Animation.snappy(0.12)
   return runTextTransition(element, overlay, rect, specs, motion, to, handoff)
 }
