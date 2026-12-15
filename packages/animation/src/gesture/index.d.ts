@@ -32,6 +32,7 @@ export function constrainWithRubberBand(value: number, min?: number, max?: numbe
 }): number;
 
 export type DragControllerOptions = {
+  unit?: import('../../index.js').MotionUnit;
   x?: MotionValue | null;
   y?: MotionValue | null;
   axis?: DragAxis;

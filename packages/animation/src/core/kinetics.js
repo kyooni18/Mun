@@ -14,8 +14,14 @@ function checkTau(tau) {
   }
   return tau;
 }
-const DEFAULT_REST_SPEED = 5;
-const DEFAULT_REST_DELTA = 0.5;
+// One nominal pixel in the value's units. Callers can override either
+// threshold independently, including for a custom coordinate scale.
+export function restScale(unit) {
+  if (unit === 'rad' || unit === 'unitless') return 0.001;
+  if (unit === 'deg') return 0.001 * 180 / Math.PI;
+  if (unit === 'turn') return 0.001 / (2 * Math.PI);
+  return 1;
+}
 
 function finiteOr(value, fallback) {
   return Number.isFinite(value) ? Number(value) : fallback;
@@ -31,7 +37,7 @@ export function decay(options = {}) {
     velocity: Number.isFinite(options.velocity) ? Number(options.velocity) : undefined,
     timeConstant: checkTau(Math.max(0.016, finiteOr(options.timeConstant, DEFAULT_TAU))),
     power: Math.max(0, finiteOr(options.power, 1)),
-    restSpeed: Math.max(0, finiteOr(options.restSpeed, DEFAULT_REST_SPEED)),
+    restSpeed: Math.max(0, finiteOr(options.restSpeed, 5 * restScale(options.unit))),
     modifyTarget: typeof options.modifyTarget === 'function' ? options.modifyTarget : undefined,
   });
 }
@@ -53,8 +59,8 @@ export function inertia(options = {}) {
     velocity: Number.isFinite(options.velocity) ? Number(options.velocity) : undefined,
     timeConstant: checkTau(Math.max(0.016, finiteOr(options.timeConstant, DEFAULT_TAU))),
     power: Math.max(0, finiteOr(options.power, 0.8)),
-    restSpeed: Math.max(0, finiteOr(options.restSpeed, DEFAULT_REST_SPEED)),
-    restDelta: Math.max(0, finiteOr(options.restDelta, DEFAULT_REST_DELTA)),
+    restSpeed: Math.max(0, finiteOr(options.restSpeed, 5 * restScale(options.unit))),
+    restDelta: Math.max(0, finiteOr(options.restDelta, 0.5 * restScale(options.unit))),
     min,
     max,
     bounceOmega: bounce.omega,

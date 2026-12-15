@@ -3,7 +3,7 @@ import { AnimationControls, deferredControls } from './controls.js';
 import { FrameBudgetGovernor } from './frame-budget.js';
 import { JsSpringBatch } from './js-spring-batch.js';
 import { resolveMotionPlan } from './planner.js';
-import { inertia as inertiaSpec, projectDecayTarget, nearestBound, clampToBounds, stepDecay, stepDampedSpring } from './kinetics.js';
+import { restScale, inertia as inertiaSpec, projectDecayTarget, nearestBound, clampToBounds, stepDecay, stepDampedSpring } from './kinetics.js';
 
 const DEFAULT_EPSILON = 0.001;
 const DEFAULT_VELOCITY_EPSILON = 0.01;
@@ -384,11 +384,11 @@ export class MotionEngine {
       // Rest relative to the flick as well as absolutely: restSpeed is tuned
       // for pixels, so a wheel turning at 2 rad/s would otherwise count as
       // already at rest and jump straight to its target on the first frame.
-      restSpeed: Math.min(spec.restSpeed, Math.abs(initialVelocity) * 0.01),
+      restSpeed: Math.min(spec.restSpeed, Math.max(Math.abs(initialVelocity), Math.abs((outside ?? finalTarget) - from) / spec.timeConstant) * 0.01),
       // Likewise for distance: within 0.5 of the end is nothing in pixels but
       // a visible jump for an angle or a 0..1 progress value.
       restDelta: Math.min(spec.kind === 'inertia' ? spec.restDelta : 0.5,
-        Math.max(1e-6, Math.abs((outside ?? finalTarget) - from) * 0.002)),
+        Math.abs((outside ?? finalTarget) - from) * 0.002 || Number.EPSILON),
       min: spec.kind === 'inertia' ? spec.min : -Infinity,
       max: spec.kind === 'inertia' ? spec.max : Infinity,
       bounceOmega: spec.kind === 'inertia' ? spec.bounceOmega : 0,
@@ -424,11 +424,16 @@ export class MotionEngine {
   }
 
   #animateSpring(value, to, plan) {
+    const scale = plan.spec.unit ? restScale(plan.spec.unit) : 1;
+    const distance = Math.abs(to - value.get());
+    const tolerance = distance > 0 ? Math.min(scale, distance) : scale;
     const existing = this.byValue.get(value);
     if (existing?.type === 'spring') {
       existing.controlState.settle({ status: 'interrupted', value: value.get() });
       existing.controlState = deferredControls();
       existing.target = to;
+      existing.epsilon = DEFAULT_EPSILON * tolerance;
+      existing.velocityEpsilon = DEFAULT_VELOCITY_EPSILON * tolerance;
       const blendDurationMs = Math.max(0, plan.blendDurationMs || 0);
       if (blendDurationMs > 0
         && (existing.omega !== plan.omega || existing.dampingRatio !== plan.dampingRatio)) {
@@ -476,8 +481,8 @@ export class MotionEngine {
       blendDurationMs: 0,
       pendingVelocityOverride: undefined,
       controlState: deferredControls(),
-      epsilon: DEFAULT_EPSILON,
-      velocityEpsilon: DEFAULT_VELOCITY_EPSILON,
+      epsilon: DEFAULT_EPSILON * tolerance,
+      velocityEpsilon: DEFAULT_VELOCITY_EPSILON * tolerance,
     };
     this.springs.push(animation);
     this.activeSpringCount += 1;

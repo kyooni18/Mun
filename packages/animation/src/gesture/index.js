@@ -177,6 +177,7 @@ export class DragController {
     x = null,
     y = null,
     axis = 'both',
+    unit = 'px',
     engine = defaultEngine,
     bounds = null,
     momentum = true,
@@ -202,6 +203,7 @@ export class DragController {
     this.axis = axis;
     this.engine = engine;
     this.boundsSource = bounds;
+    this.unit = unit;
     this.momentum = momentum;
     this.inertiaOptions = inertia;
     this.rubberBand = rubberBand;
@@ -305,6 +307,7 @@ export class DragController {
     if (!this.momentum && outside) {
       const target = Math.max(min, Math.min(max, current));
       return this.engine.animate(motion, target, spring({
+        unit: this.unit,
         response: this.settleOptions.response ?? 0.28,
         dampingRatio: this.settleOptions.dampingRatio ?? 0.82,
         initialVelocity: velocity,
@@ -317,6 +320,7 @@ export class DragController {
       return nearestSnap(modified, snap);
     };
     return this.engine.animateVelocity(motion, inertiaSpec({
+      unit: this.unit,
       ...this.inertiaOptions,
       velocity,
       min,
@@ -352,7 +356,7 @@ export class DragController {
       ]) {
         if (!motion || !this.#axisEnabled(axis)) continue;
         const target = Math.max(min, Math.min(max, motion.get()));
-        if (target !== motion.get()) this.engine.animate(motion, target, spring({ response: 0.25, dampingRatio: 0.9 }));
+        if (target !== motion.get()) this.engine.animate(motion, target, spring({ unit: this.unit, response: 0.25, dampingRatio: 0.9 }));
         else motion.set(motion.get(), 0);
       }
     }

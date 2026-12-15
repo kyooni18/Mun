@@ -3,7 +3,7 @@ import { clamp, springParamsFromPhysics, springParamsFromResponse } from './math
 export function spring(options = {}) {
   const { response = 0.38, dampingRatio = 0.82, initialVelocity, blendDuration = 0 } = options;
   const params = springParamsFromResponse(response, dampingRatio);
-  return Object.freeze({ kind: 'spring', ...params, initialVelocity, blendDuration: Math.max(0, Number(blendDuration) || 0), source: 'response' });
+  return Object.freeze({ kind: 'spring', ...params, unit: options.unit, initialVelocity, blendDuration: Math.max(0, Number(blendDuration) || 0), source: 'response' });
 }
 
 spring.physics = function physics(options = {}) {
@@ -11,6 +11,7 @@ spring.physics = function physics(options = {}) {
   return Object.freeze({
     kind: 'spring',
     ...params,
+    unit: options.unit,
     initialVelocity: options.initialVelocity,
     blendDuration: Math.max(0, Number(options.blendDuration) || 0),
     source: 'physics',

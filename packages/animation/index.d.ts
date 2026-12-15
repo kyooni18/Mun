@@ -2,7 +2,8 @@ import { FrameBudgetGovernor as ExecutionFrameBudgetGovernor, type FrameBudgetSn
 
 export type AnimationStatus = 'finished' | 'interrupted' | 'cancelled';
 export type AnimationResult = { status: AnimationStatus; value: number; reducedMotion?: boolean };
-export type SpringSpec = { kind: 'spring'; omega: number; dampingRatio: number; initialVelocity?: number; blendDuration?: number; source: string };
+export type MotionUnit = 'px' | 'rad' | 'deg' | 'turn' | 'unitless';
+export type SpringSpec = { unit?: MotionUnit; kind: 'spring'; omega: number; dampingRatio: number; initialVelocity?: number; blendDuration?: number; source: string };
 export type TimingSpec = { kind: 'timing'; duration: number; curve: BezierCurve };
 export type ProfileSpec = { kind: 'profile'; name: string; options: Record<string, number> };
 export type MotionSpec = SpringSpec | TimingSpec | ProfileSpec;
@@ -30,6 +31,7 @@ export type ProfileMotionExecutionPlan = {
 export type MotionExecutionPlan = SpringMotionExecutionPlan | TimingMotionExecutionPlan | ProfileMotionExecutionPlan;
 export type ResolvedMotionExecutionPlan = SpringMotionExecutionPlan | TimingMotionExecutionPlan;
 export type DecayOptions = {
+  unit?: MotionUnit;
   velocity?: number;
   /** Decay time constant in **seconds** (default 0.325), not milliseconds. */
   timeConstant?: number;
@@ -174,8 +176,8 @@ export function animate(value: MotionValue, to: number, spec?: MotionSpec | Moti
 export function animateVelocity(value: MotionValue, spec?: VelocityAnimationSpec | InertiaOptions): AnimationControls;
 export function animateDecay(value: MotionValue, options?: DecayOptions): AnimationControls;
 export function animateInertia(value: MotionValue, options?: InertiaOptions): AnimationControls;
-export function spring(options?: { response?: number; dampingRatio?: number; initialVelocity?: number; blendDuration?: number }): SpringSpec;
-export namespace spring { function physics(options?: { mass?: number; stiffness?: number; damping?: number; initialVelocity?: number; blendDuration?: number }): SpringSpec; }
+export function spring(options?: { response?: number; dampingRatio?: number; initialVelocity?: number; blendDuration?: number; unit?: MotionUnit }): SpringSpec;
+export namespace spring { function physics(options?: { mass?: number; stiffness?: number; damping?: number; initialVelocity?: number; blendDuration?: number; unit?: MotionUnit }): SpringSpec; }
 export function timing(options?: { duration?: number; curve?: BezierCurve }): TimingSpec;
 export function cubicBezier(x1: number, y1: number, x2: number, y2: number): BezierCurve;
 export const curves: Record<'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'smooth', BezierCurve>;
