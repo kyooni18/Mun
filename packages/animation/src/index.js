@@ -31,6 +31,7 @@ export {
   interpolateNumber,
   interpolateColor,
   mixColor,
+  colorRamp,
   parseColor,
   formatColor,
   interpolateTransform,

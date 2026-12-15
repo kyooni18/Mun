@@ -203,6 +203,8 @@ export type ColorSpace = 'srgb' | 'linear-srgb' | 'oklab' | 'oklch';
 export function parseColor(input: ColorInput): Required<Color>;
 export function formatColor(color: Color): string;
 export function mixColor(from: ColorInput, to: ColorInput, progress: number, options?: { space?: ColorSpace }): Required<Color>;
+/** Piecewise ramp over [position, color] stops; clamps outside the first and last stop. */
+export function colorRamp(stops: ReadonlyArray<readonly [number, ColorInput]>, options?: { space?: ColorSpace }): (position: number) => Required<Color>;
 export function interpolateColor(from: ColorInput, to: ColorInput, options?: { space?: ColorSpace }): (progress: number) => string;
 
 export type TransformValue = {

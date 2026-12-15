@@ -221,3 +221,26 @@ export function interpolateColor(from, to, options) {
   const end = parseColor(to);
   return (progress) => formatColor(mixColor(start, end, progress, options));
 }
+
+/**
+ * Piecewise color ramp: `stops` are [position, color] pairs (any order).
+ * Returns a function from position to {r,g,b,a}, mixing the two neighbouring
+ * stops in `space` and clamping outside the first and last stop.
+ */
+export function colorRamp(stops, { space = 'oklab' } = {}) {
+  const sorted = stops
+    .map(([at, color]) => [Number(at), parseColor(color)])
+    .filter(([at]) => Number.isFinite(at))
+    .sort((a, b) => a[0] - b[0]);
+  if (sorted.length === 0) throw new TypeError('colorRamp needs at least one stop.');
+  return (position) => {
+    if (!(position > sorted[0][0])) return { ...sorted[0][1] };
+    const last = sorted[sorted.length - 1];
+    if (position >= last[0]) return { ...last[1] };
+    let i = 1;
+    while (sorted[i][0] < position) i += 1;
+    const [a0, c0] = sorted[i - 1];
+    const [a1, c1] = sorted[i];
+    return mixColor(c0, c1, (position - a0) / (a1 - a0), { space });
+  };
+}

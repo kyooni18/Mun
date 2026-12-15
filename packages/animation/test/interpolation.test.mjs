@@ -57,3 +57,13 @@ test('animateInterpolated drives structured output through the numeric engine', 
   assert.equal((await controls.finished).status, 'finished');
   assert.equal(last, 'rgba(255, 255, 255, 1)');
 });
+
+test('colorRamp mixes neighbouring stops and clamps at the ends', async () => {
+  const { colorRamp } = await import('../src/index.js');
+  const ramp = colorRamp([[10, '#ffffff'], [-10, '#000000'], [0, '#ff0000']]);
+  assert.deepEqual(ramp(-50), { r: 0, g: 0, b: 0, a: 1 });
+  assert.deepEqual(ramp(0), { r: 1, g: 0, b: 0, a: 1 });
+  assert.deepEqual(ramp(99), { r: 1, g: 1, b: 1, a: 1 });
+  const mid = ramp(5);
+  assert(mid.r > 0.99 && mid.g > 0.1 && mid.g < 0.9);
+});
