@@ -865,7 +865,7 @@ interface TextGlyphSpec {
   readonly toLook: TextLook
   span?: HTMLSpanElement
   /** Hidden neighbours shaped with a lone separator; see withShapingContext. */
-  readonly context?: { readonly before: string; readonly after: string; readonly lead: number }
+  readonly context?: { readonly before: string; readonly after: string; readonly lead: number; readonly width: number }
 }
 
 /** What a transition shows right now, handed to the transition that replaces it. */
@@ -890,72 +890,39 @@ const absolutePoint = (box: ContentRect, rect: ContentRect, dx = 0, dy = 0): Tex
   ({ x: box.left + rect.left + dx, y: box.top + rect.top + dy, absolute: true })
 const relativePoint = (rect: ContentRect, dx = 0, dy = 0): TextPoint => ({ x: rect.left + dx, y: rect.top + dy, absolute: false })
 
+// Live text sits on whole device pixels vertically everywhere; WebKit keeps
+// glyphs at fractional x while Blink snaps them. Glyphs placed the same way
+// rasterize exactly where the live text does instead of a pixel off.
+const snapsX = typeof navigator === "undefined" || !/AppleWebKit/.test(navigator.userAgent) || /Chrome|Chromium|Edg\//.test(navigator.userAgent)
+const snapPx = (value: number) => {
+  const dpr = (typeof globalThis.devicePixelRatio === "number" && globalThis.devicePixelRatio) || 1
+  return Math.round(value * dpr) / dpr
+}
+
 function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
   const span = overlay.ownerDocument.createElement("span")
   span.style.cssText = "position:absolute;left:0;top:0;white-space:pre;transform-origin:center;"
   span.setAttribute("data-mun-text-place", spec.place)
   const context = spec.context
-  const ghosts = context ? ghostHighlight(overlay.ownerDocument) : undefined
-  if (!context || !ghosts) {
+  if (!context) {
     span.textContent = spec.value
     return span
   }
-  // One text node, so the font shapes the glyph beside its neighbours; the
-  // highlight hides them without splitting the run or clipping the blur.
-  const doc = overlay.ownerDocument
-  const text = doc.createTextNode(context.before + spec.value + context.after)
-  span.appendChild(text)
-  const hide = (start: number, end: number) => {
-    if (end <= start) return
-    const range = doc.createRange()
-    range.setStart(text, start)
-    range.setEnd(text, end)
-    ghosts.add(range)
-  }
-  hide(0, context.before.length)
-  hide(context.before.length + spec.value.length, text.length)
-  span.style.left = `${-context.lead}px`
+  // The run is drawn inside its whole neighbourhood, one text node, so the
+  // font shapes it as the live text does; a window its own width hides the
+  // neighbours. Steady glyphs never blur, so the clip edge never shows.
+  const inner = overlay.ownerDocument.createElement("span")
+  inner.textContent = context.before + spec.value + context.after
+  inner.setAttribute("aria-hidden", "true")
+  inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;white-space:pre;`
+  span.appendChild(inner)
+  span.style.width = `${context.width}px`
+  span.style.height = "100%"
+  span.style.clipPath = "inset(-100% 0 -100% 0)"
   Object.defineProperty(span, "textContent", { get: () => spec.value, configurable: true })
   return span
 }
 
-interface GhostHighlight { add(range: Range): void }
-const ghostHighlights = new WeakMap<Document, GhostHighlight>()
-
-/**
- * A shared highlight that paints its ranges invisible, or undefined where the
- * CSS Custom Highlight API is missing. It holds only a few ranges (lone
- * separators); ranges of removed overlays are dropped on the next add.
- */
-function ghostHighlight(doc: Document): GhostHighlight | undefined {
-  const cached = ghostHighlights.get(doc)
-  if (cached) return cached
-  const win = doc.defaultView as (Window & { Highlight?: new () => Set<Range>; CSS?: { highlights?: Map<string, unknown> } }) | null
-  const registry = win?.CSS?.highlights
-  if (!win?.Highlight || !registry || typeof doc.createRange !== "function") return undefined
-  const highlight = new win.Highlight()
-  registry.set("mun-text-ghost", highlight)
-  const style = doc.createElement("style")
-  style.textContent = "::highlight(mun-text-ghost){color:transparent;text-shadow:none;}"
-  doc.head.appendChild(style)
-  const ghost: GhostHighlight = {
-    add(range) {
-      for (const old of highlight) if (!old.startContainer.isConnected) highlight.delete(old)
-      highlight.add(range)
-    },
-  }
-  ghostHighlights.set(doc, ghost)
-  return ghost
-}
-
-/**
- * Plays glyph specs on the overlay with one motion driver. Each frame reads
- * the host box once (before any write), moves the overlay onto it, re-hides
- * the live text if another writer exposed it, and paints every glyph. The
- * last frame puts the new glyphs exactly over the live text, so reveal() is
- * invisible. Every exit path (finish, cancel, handoff, host gone) reveals
- * the live text exactly once and removes the overlay.
- */
 function runTextTransition(
   element: Element,
   overlay: HTMLElement,
@@ -1025,7 +992,7 @@ function runTextTransition(
       glyph.x = x
       glyph.y = y
       glyph.current = { opacity, scale, blur }
-      glyph.span.style.transform = x === 0 && y === 0 && scale === 1 ? "" : `translate(${x}px, ${y}px)${scale === 1 ? "" : ` scale(${scale})`}`
+      glyph.span.style.transform = x === 0 && y === 0 && scale === 1 ? "" : `translate(${snapsX ? (snapPx(rect.left + x * rect.sx) - rect.left) / rect.sx : x}px, ${(snapPx(rect.top + y * rect.sy) - rect.top) / rect.sy}px)${scale === 1 ? "" : ` scale(${scale})`}`
       if (glyph.fades) glyph.span.style.opacity = String(opacity)
       if (glyph.blurs) glyph.span.style.filter = `blur(${blur}px)`
     }
@@ -1292,16 +1259,21 @@ function joinSteadyRuns(specs: TextGlyphSpec[]): TextGlyphSpec[] {
  */
 function withShapingContext(specs: TextGlyphSpec[], values: readonly string[], layout: readonly ContentRect[]): TextGlyphSpec[] {
   return specs.map(spec => {
-    const index = spec.newKey
-    if (spec.place !== "steady" || index === undefined || index < 0 || /[\p{L}\p{N}\s]/u.test(spec.value)) return spec
-    if (graphemes(spec.value).length !== 1) return spec
-    const rect = layout[index], prev = layout[index - 1], next = layout[index + 1]
-    if (!rect) return spec
-    const near = (r: ContentRect | undefined) => r !== undefined && Math.abs(r.top - rect.top) <= 1
-    const before = near(prev) ? values[index - 1] ?? "" : ""
-    const after = near(next) ? values[index + 1] ?? "" : ""
+    const first = spec.newKey
+    if (spec.place !== "steady" || first === undefined || first < 0) return spec
+    const run = graphemes(spec.value)
+    const last = first + run.length - 1
+    const plain = /^[\p{L}\p{N}\s]$/u
+    if (plain.test(run[0] ?? "") && plain.test(run[run.length - 1] ?? "")) return spec
+    const start = layout[first], end = layout[last]
+    if (!start || !end) return spec
+    const near = (r: ContentRect | undefined) => r !== undefined && Math.abs(r.top - start.top) <= 1
+    const prev = layout[first - 1], next = layout[last + 1]
+    const before = near(prev) ? values[first - 1] ?? "" : ""
+    const after = near(next) ? values[last + 1] ?? "" : ""
     if (!before && !after) return spec
-    return { ...spec, context: { before, after, lead: before && prev ? rect.left - prev.left : 0 } }
+    const width = end.left + end.width - start.left
+    return { ...spec, context: { before, after, lead: before && prev ? start.left - prev.left : 0, width } }
   })
 }
 
