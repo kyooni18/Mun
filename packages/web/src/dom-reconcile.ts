@@ -277,7 +277,17 @@ export function replaceDomNode(parent: Node, current: Node, next: Node, context:
   return next
 }
 
+/**
+ * An element marked `data-mun-host` hands its children to imperative code
+ * (a canvas, an SVG scene, a map): updates patch the element itself but
+ * never touch what lives inside it. It is SwiftUI's UIViewRepresentable seam.
+ */
+export function isImperativeHost(node: Node): boolean {
+  return node.nodeType === 1 && (node as Element).hasAttribute("data-mun-host")
+}
+
 export function reconcileDomChildren(parent: Node, nextChildren: ArrayLike<Node>, context: DomRenderContext): void {
+  if (isImperativeHost(parent)) return
   const currentNodes = parent.childNodes
   const keyedChildren = rangeHasDomKeys(parent, nextChildren, context)
   if (currentNodes.length !== nextChildren.length || keyedChildren) captureLayoutChildren(parent, undefined, context)

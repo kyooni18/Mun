@@ -3027,3 +3027,27 @@ test("@mun-ui/web hydration keeps refs and events applied before a later modifie
   unmount()
   dom.window.close()
 })
+
+test("@mun-ui/web leaves children of a data-mun-host element to imperative code", async () => {
+  const dom = new JSDOM("<div id=app></div>")
+  const container = dom.window.document.querySelector("#app")
+  const value = State("one")
+  const attach = node => { if (node && !node.firstChild) node.appendChild(dom.window.document.createElement("canvas")) }
+  const Dial = defineView("ImperativeDial", {
+    initializers: [initializer("ImperativeDial()", args => args.length === 0)],
+    body: () => Element("div", {}, Element("div", { "data-mun-host": "", ref: attach }), Element("span", {}, value.value)),
+  })
+  const App = defineView("ImperativeHost", {
+    initializers: [initializer("ImperativeHost()", args => args.length === 0)],
+    body: () => Element("main", { class: value.value }, Dial()),
+  })
+  const unmount = mount(App(), container)
+  const host = container.querySelector("[data-mun-host]")
+  assert.ok(host.querySelector("canvas"))
+  value.value = "two"
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.ok(container.querySelector("[data-mun-host] canvas"), "imperative child survives re-render")
+  unmount()
+  dom.window.close()
+})
