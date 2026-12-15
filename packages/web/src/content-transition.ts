@@ -811,7 +811,8 @@ interface TextLook { readonly opacity: number; readonly scale: number; readonly 
 
 interface TextGlyphSpec {
   readonly value: string
-  readonly place: "out" | "in" | "steady"
+  /** "leftover": a glyph an interrupted transition was still showing; it clears quickly. */
+  readonly place: "out" | "in" | "steady" | "leftover"
   /** Index of the old grapheme this glyph shows (-1: the whole old string). */
   readonly oldKey?: number
   /** Index of the new grapheme this glyph becomes (-1: the whole new string). */
@@ -890,7 +891,7 @@ function runTextTransition(
     }
     for (const glyph of leftovers) {
       const point = { x: glyph.x, y: glyph.y, absolute: true }
-      specs.push({ value: glyph.span.textContent ?? "", place: "out", from: point, to: point, fromLook: glyph.look, toLook: { ...glyph.look, opacity: 0 }, span: glyph.span })
+      specs.push({ value: glyph.span.textContent ?? "", place: "leftover", from: point, to: point, fromLook: glyph.look, toLook: { ...glyph.look, opacity: 0 }, span: glyph.span })
     }
   }
   const glyphs = specs.map(spec => {
@@ -922,7 +923,10 @@ function runTextTransition(
       const x = glyph.x0 + (glyph.x1 - glyph.x0) * raw
       const y = glyph.y0 + (glyph.y1 - glyph.y0) * raw
       const scale = fromLook.scale + (toLook.scale - fromLook.scale) * raw
-      const opacity = fromLook.opacity + (toLook.opacity - fromLook.opacity) * progress
+      // Leftovers of an interrupted roll clear in the first fifth of the new
+      // one; fading over the whole duration stacked ghost digits.
+      const fade = glyph.spec.place === "leftover" ? Math.min(1, progress * 5) : progress
+      const opacity = fromLook.opacity + (toLook.opacity - fromLook.opacity) * fade
       const blur = fromLook.blur + (toLook.blur - fromLook.blur) * progress
       glyph.x = x
       glyph.y = y
@@ -1032,7 +1036,8 @@ function graphemeReplacementSpecs(
   // Pairs are judged in one frame: both rows relative to their own box.
   const pairs = stableGraphemePairs(oldValues, newValues, oldLayout, newLayout)
   const matchedNew = new Set(pairs.values())
-  const distance = Math.max(4, newBox.height * 0.58)
+  const lineHeight = newLayout.find(rect => rect && rect.height > 0)?.height ?? newBox.height
+  const distance = Math.max(4, lineHeight * 0.9)
   const specs: TextGlyphSpec[] = []
   for (let index = 0; index < oldValues.length; index += 1) {
     const match = pairs.get(index)
@@ -1112,7 +1117,11 @@ function odometerSpecs(
   const oldLayout = measureTextRow(overlay, oldValues, oldBox.width)
   const newLayout = measureTextRow(overlay, newValues, newBox.width)
   const fallbackRect = { left: 0, top: 0, width: 0, height: newBox.height }
-  const distance = Math.max(4, newBox.height * 0.58)
+  // One glyph's height: the box can be several lines tall when text wraps,
+  // which threw digits across neighbouring lines. The window mask (see
+  // maskOdometer) hides a glyph that has travelled this far.
+  const lineHeight = newLayout.find(rect => rect && rect.height > 0)?.height ?? newBox.height
+  const distance = Math.max(4, lineHeight)
   const specs: TextGlyphSpec[] = []
   for (let place = 0; place < places; place += 1) {
     const oldIndex = oldValues.length - 1 - place
@@ -1134,8 +1143,11 @@ function odometerSpecs(
       const rect = oldLayout[oldIndex] ?? fallbackRect
       specs.push({
         value: before, place: "out", oldKey: oldIndex,
+        // No fade: the window mask hides a digit as it leaves. Fading too made
+        // both digits half-transparent mid-roll, so a scrubbed readout spent
+        // most of its time unreadable.
         from: absolutePoint(oldBox, rect), to: absolutePoint(oldBox, rect, 0, direction * distance),
-        fromLook: solid, toLook: hidden,
+        fromLook: solid, toLook: solid,
       })
     }
     if (after !== undefined) {
@@ -1143,11 +1155,34 @@ function odometerSpecs(
       specs.push({
         value: after, place: "in", newKey: newIndex,
         from: relativePoint(rect, 0, -direction * distance), to: relativePoint(rect),
-        fromLook: hidden, toLook: solid,
+        fromLook: solid, toLook: solid,
       })
     }
   }
   return specs
+}
+
+/**
+ * A rolling glyph is seen through a window one line tall with soft top and
+ * bottom edges, the way an odometer drum is: it slides out of view instead
+ * of drifting over neighbouring text as a ghost.
+ */
+function maskRollingWindow(overlay: HTMLElement, specs: readonly TextGlyphSpec[]): void {
+  if (!specs.some(spec => spec.place !== "steady")) return
+  const feather = "18%"
+  const mask = `linear-gradient(to bottom, transparent 0, #000 ${feather}, #000 calc(100% - ${feather}), transparent 100%)`
+  // Extend the window a little past the box so resting glyphs are never cut.
+  overlay.style.setProperty("mask-image", mask)
+  overlay.style.setProperty("-webkit-mask-image", mask)
+  overlay.style.setProperty("mask-repeat", "no-repeat")
+  overlay.style.setProperty("-webkit-mask-repeat", "no-repeat")
+  overlay.style.setProperty("mask-size", "100% 130%")
+  overlay.style.setProperty("-webkit-mask-size", "100% 130%")
+  overlay.style.setProperty("mask-position", "0 50%")
+  overlay.style.setProperty("-webkit-mask-position", "0 50%")
+  // The mask alone does not clip in every engine (glyphs a line away stayed
+  // visible in Chromium); a hard window guarantees the drum edge.
+  overlay.style.setProperty("clip-path", "inset(-15% -50% -15% -50%)")
 }
 
 /**
@@ -1207,10 +1242,17 @@ function textTransitionSpecs(
     const direction = descriptor.countsDown !== undefined
       ? descriptor.countsDown ? 1 : -1
       : numeric ? numericDirection(from, to, descriptor.value) : -1
-    const replaced = numeric
+    // Anything with digits in it (times, "35%", "6.0 days") rolls by place
+    // from the right like an odometer; LCS matching paired unrelated digits
+    // and slid them sideways ("12:19" -> "12:20" moved a 2 across).
+    const digits = /\d/.test(from) && /\d/.test(to)
+    const replaced = numeric || digits
       ? odometerSpecs(overlay, oldBox, newBox, from, to, direction)
       : graphemeReplacementSpecs(overlay, oldBox, newBox, from, to, direction)
-    if (replaced) return replaced
+    if (replaced) {
+      maskRollingWindow(overlay, replaced)
+      return replaced
+    }
     // Graphemes could not be measured (or the text is huge): roll the whole
     // string as one block.
     const distance = Math.max(4, newBox.height * 0.58)
@@ -1262,7 +1304,11 @@ export function playWebTextContentTransition(
   // Take over the previous overlay's glyphs before reading styles: the live
   // text is concealed while it plays, and copying its transparent color is
   // what made a re-triggered Text vanish.
-  const handoff = previous?.to === from && typeof previous.handoff === "function" ? previous.handoff() : undefined
+  // A rolling readout restarts from the settled digits instead: carrying an
+  // interrupted roll's glyphs forward stacked half-rolled ghosts whenever a
+  // scrubbed value changed faster than one roll.
+  const rolls = descriptor.kind === "numericText"
+  const handoff = !rolls && previous?.to === from && typeof previous.handoff === "function" ? previous.handoff() : undefined
   replaceActiveTransition(element, undefined)
   const rect = hostFrame(element) ?? (beforeRect && { ...beforeRect, sx: 1, sy: 1 })
   if (!rect) return undefined
@@ -1272,6 +1318,9 @@ export function playWebTextContentTransition(
   const specs = textTransitionSpecs(element, overlay, oldBox, rect, from, to, descriptor)
   // Text settles like SwiftUI's default: with no animation chosen the glyphs
   // ride a spring, not an ease-in-out. An explicit animation is kept as is.
-  const motion = animation === Animation.default ? Animation.snappy(animation.descriptor.duration * 0.5, 0.2) : animation
+  let motion = animation === Animation.default ? Animation.snappy(animation.descriptor.duration * 0.5, 0.2) : animation
+  // A roll that interrupts a roll means the value is being scrubbed: land
+  // quickly so the readout is legible between changes, not always mid-roll.
+  if (rolls && previous) motion = Animation.snappy(0.12)
   return runTextTransition(element, overlay, rect, specs, motion, to, handoff)
 }

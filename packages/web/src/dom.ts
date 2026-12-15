@@ -322,7 +322,27 @@ function applyCompiledPatch(
     dirtyCount += 1
   }
   if (dirtyCount > 0) {
+    // Compiled text patches bypass the reconciler, so Text views with a
+    // .contentTransition would just swap their string. Note each animated
+    // host's old text and box before the patch, then play the transition.
+    const runtime = runtimeFor(context)
+    let transitions: { host: Element; from: string; before: ReturnType<typeof beforeLayoutBox> }[] | undefined
+    if (runtime) for (let index = 0; index < program.locations.length; index += 1) {
+      if ((dirty[index >>> 5]! & (1 << (index & 31))) === 0) continue
+      const location = program.locations[index]!
+      if (location.kind !== "text") continue
+      const node = instance.nodes[location.node]
+      const host = node?.parentElement
+      if (!node || !host || !runtime.contentTransitionStates.has(host)) continue
+      ;(transitions ??= []).push({ host, from: node.nodeValue ?? "", before: beforeLayoutBox(host, context) })
+    }
     applyPatchIR(instance.nodes, program, { dirty, values: candidate.values })
+    if (transitions) for (const { host, from, before } of transitions) {
+      const to = host.textContent ?? ""
+      if (to === from) continue
+      const state = resolveContentTransitionState(host, host, context)
+      if (state) playWebTextContentTransition(host, from, to, state.transition, state.animation, before)
+    }
     for (let index = 0; index < program.locations.length; index += 1) {
       if ((dirty[index >>> 5]! & (1 << (index & 31))) === 0) continue
       const location = program.locations[index]!
