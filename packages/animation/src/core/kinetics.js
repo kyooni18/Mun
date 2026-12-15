@@ -1,6 +1,19 @@
 import { clamp, springParamsFromResponse } from './math.js';
 
 const DEFAULT_TAU = 0.325;
+
+// timeConstant is in seconds. A value above this is almost certainly
+// milliseconds carried over from another library, and would throw a
+// flick ~1000× too far; say so once instead of silently coasting forever.
+const MS_LIKE_TAU = 10;
+let warnedTau = false;
+function checkTau(tau) {
+  if (tau > MS_LIKE_TAU && !warnedTau && typeof console !== 'undefined') {
+    warnedTau = true;
+    console.warn(`@mun-ui/animation: timeConstant ${tau} is in seconds (default ${DEFAULT_TAU}). Did you mean ${tau / 1000}?`);
+  }
+  return tau;
+}
 const DEFAULT_REST_SPEED = 5;
 const DEFAULT_REST_DELTA = 0.5;
 
@@ -16,7 +29,7 @@ export function decay(options = {}) {
   return Object.freeze({
     kind: 'decay',
     velocity: Number.isFinite(options.velocity) ? Number(options.velocity) : undefined,
-    timeConstant: Math.max(0.016, finiteOr(options.timeConstant, DEFAULT_TAU)),
+    timeConstant: checkTau(Math.max(0.016, finiteOr(options.timeConstant, DEFAULT_TAU))),
     power: Math.max(0, finiteOr(options.power, 1)),
     restSpeed: Math.max(0, finiteOr(options.restSpeed, DEFAULT_REST_SPEED)),
     modifyTarget: typeof options.modifyTarget === 'function' ? options.modifyTarget : undefined,
@@ -38,7 +51,7 @@ export function inertia(options = {}) {
   return Object.freeze({
     kind: 'inertia',
     velocity: Number.isFinite(options.velocity) ? Number(options.velocity) : undefined,
-    timeConstant: Math.max(0.016, finiteOr(options.timeConstant, DEFAULT_TAU)),
+    timeConstant: checkTau(Math.max(0.016, finiteOr(options.timeConstant, DEFAULT_TAU))),
     power: Math.max(0, finiteOr(options.power, 0.8)),
     restSpeed: Math.max(0, finiteOr(options.restSpeed, DEFAULT_REST_SPEED)),
     restDelta: Math.max(0, finiteOr(options.restDelta, DEFAULT_REST_DELTA)),

@@ -31,6 +31,7 @@ export type MotionExecutionPlan = SpringMotionExecutionPlan | TimingMotionExecut
 export type ResolvedMotionExecutionPlan = SpringMotionExecutionPlan | TimingMotionExecutionPlan;
 export type DecayOptions = {
   velocity?: number;
+  /** Decay time constant in **seconds** (default 0.325), not milliseconds. */
   timeConstant?: number;
   power?: number;
   restSpeed?: number;
