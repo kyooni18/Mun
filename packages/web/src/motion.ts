@@ -956,6 +956,7 @@ function resolvedStyleValue(element: Element, property: string, value: string): 
  * per-property channel. Returns false when the value cannot be interpolated
  * safely, allowing the normal DOM patcher to apply it directly.
  */
+const warnedSvgShadow = new WeakSet<Element>()
 const registeredVariables = new WeakMap<Document, Set<string>>()
 
 /** Register scalar variables once per document. Existing author definitions win. */
@@ -998,6 +999,14 @@ function animateDomStyleWithPlan(
     if (resolved === undefined) return false
     from = computedStyleValue(element, property) ?? from
     to = resolved
+  }
+  if (property === "text-shadow" && element.querySelectorAll) {
+    for (const text of element.querySelectorAll("svg text")) {
+      if (computedStyleValue(text, "text-shadow") !== "none" && !warnedSvgShadow.has(text)) {
+        warnedSvgShadow.add(text)
+        console.warn("Mun: animated text-shadow on SVG text can leave stale glyphs in Safari. Set text-shadow: none on SVG text and use stroke instead.", text)
+      }
+    }
   }
   const channels = channelsFor(element)
   let existing = channels.get(property)
