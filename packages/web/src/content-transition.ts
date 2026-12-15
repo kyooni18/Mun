@@ -759,9 +759,10 @@ function measureTextRow(overlay: HTMLElement, segments: readonly string[], width
   overlay.style.width = `${width}px`
   overlay.appendChild(row)
   const base = overlay.getBoundingClientRect()
-  // Ranges report the font's content area; a placed glyph is a line box.
-  // Re-center each rect on the line box so rolling text keeps its baseline.
-  const parsed = parseFloat(doc.defaultView?.getComputedStyle(row).lineHeight ?? "")
+  // The row itself is the line box. Range ink bounds vary with fallback
+  // fonts and leading and must never determine the baseline of a placed row.
+  row.style.bottom = "auto"
+  const line = row.getBoundingClientRect()
   const range = doc.createRange()
   let offset = 0
   const rects = segments.map(value => {
@@ -769,14 +770,11 @@ function measureTextRow(overlay: HTMLElement, segments: readonly string[], width
     range.setEnd(node, offset + value.length)
     offset += value.length
     const rect = range.getBoundingClientRect()
-    const height = Number.isFinite(parsed) && parsed > 0 ? parsed : rect.height
-    return { left: rect.left - base.left, top: rect.top - base.top + (rect.height - height) / 2, width: rect.width, height }
+    return { left: rect.left - base.left, top: line.top - base.top, width: rect.width, height: line.height }
   })
   range.detach?.()
   row.remove()
   overlay.style.width = previousWidth
-  // Environments without range geometry (JSDOM) measure per-grapheme boxes.
-  if (segments.length > 0 && rects.every(rect => !(rect.width > 0))) return measureSpanRow(overlay, segments, width)
   return rects
 }
 
