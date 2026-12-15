@@ -956,6 +956,24 @@ function resolvedStyleValue(element: Element, property: string, value: string): 
  * per-property channel. Returns false when the value cannot be interpolated
  * safely, allowing the normal DOM patcher to apply it directly.
  */
+const registeredVariables = new WeakMap<Document, Set<string>>()
+
+/** Register scalar variables once per document. Existing author definitions win. */
+export function registerMotionProperty(document: Document, name: string, initialValue: string): void {
+  const css = document.defaultView?.CSS
+  if (!css?.registerProperty || !name.startsWith("--")) return
+  const scalar = parseScalar(initialValue)
+  if (!scalar) return
+  const syntax = new Map([["", "<number>"], ["px", "<length>"], ["deg", "<angle>"], ["rad", "<angle>"], ["%", "<percentage>"]]).get(scalar.unit)
+  if (!syntax) return
+  let names = registeredVariables.get(document)
+  if (!names) registeredVariables.set(document, names = new Set())
+  if (names.has(name)) return
+  try { css.registerProperty({ name, syntax, inherits: true, initialValue }) }
+  catch { return }
+  names.add(name)
+}
+
 function animateDomStyleWithPlan(
   element: Element,
   property: string,
@@ -993,6 +1011,9 @@ function animateDomStyleWithPlan(
     existing = undefined
   }
   const [effectiveFrom, target] = alignTransformComponents(property, existing?.isActive() ? existing.currentStyleValue() : from, to)
+  if (property.startsWith("--") && parseScalar(effectiveFrom)?.unit === parseScalar(target)?.unit && element.ownerDocument) {
+    registerMotionProperty(element.ownerDocument, property, String(effectiveFrom))
+  }
   const native = nativeLoopChannel(element, property, effectiveFrom, target, plan)
   if (native) {
     existing?.dispose()

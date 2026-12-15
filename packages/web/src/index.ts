@@ -9,3 +9,5 @@ export { mount } from "./dom.js"
 export type { WebMountOptions } from "./dom.js"
 export { renderMunUiProgramToHTML } from "./ui-ir.js"
 export type { MunWebIrRenderOptions } from "./ui-ir.js"
+
+export { registerMotionProperty } from "./motion.js"
