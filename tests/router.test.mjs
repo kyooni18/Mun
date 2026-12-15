@@ -224,3 +224,36 @@ test("nested routes keep the layout's nodes while the child changes, merge param
     dom.window.close()
   }
 })
+
+test("routes run under the <base href> path, and a loader timeout commits without its data", async () => {
+  const dom = new JSDOM(`<head><base href="/app/"></head><div id=app></div>`, { url: "http://localhost/app/users/7" })
+  dom.window.scrollTo = () => {}
+  const previous = globalThis.window
+  globalThis.window = dom.window
+  const { NavigationRouter: Router, Route: R, RouteLink: Link, navigate: go } = await import("../packages/core/dist/router.js?base")
+  const routes = [
+    R("/", () => Link("User 7", "/users/7")),
+    R("/users/:id<int>", p => Text(`User ${p.id}`)),
+    R("/slow", (p, data) => Text(`Slow ${data ?? "without data"}`), { load: () => new Promise(() => {}), timeout: 20 }),
+  ]
+  const root = dom.window.document.querySelector("#app")
+  const dispose = mount(Router(routes), root)
+  try {
+    assert.match(root.textContent, /User 7/, "the base is stripped before matching")
+    go("/")
+    await flush()
+    assert.equal(dom.window.location.pathname, "/app/")
+    assert.equal(root.querySelector("a").getAttribute("href"), "/app/users/7")
+    go("/slow")
+    await flush()
+    assert.equal(dom.window.location.pathname, "/app/", "navigation waits for the loader")
+    await new Promise(resolve => setTimeout(resolve, 40))
+    await flush()
+    assert.equal(dom.window.location.pathname, "/app/slow")
+    assert.match(root.textContent, /Slow without data/)
+  } finally {
+    dispose()
+    globalThis.window = previous
+    dom.window.close()
+  }
+})

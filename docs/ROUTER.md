@@ -81,6 +81,9 @@ Route("/tasks/:id<int>", params => TaskDetail(id: params.id), { load: (params, s
   `(params, data) => …`. With the query cache, content can instead read
   `peekQuery(key)` so it renders with data on its first pass.
 - A rejected load still navigates; the route's content shows its own error.
+- `{ load, timeout: 3000 }` commits after 3 s without that loader's data, as
+  if it had failed. The load keeps running, so it can still fill the query
+  cache.
 - A newer navigation aborts `signal`, and an aborted load never commits.
 - `pendingLocation()` returns the URL being loaded (or `null`) and subscribes
   the reading View, for example `Element("main", { "aria-busy": pendingLocation() !== null })`.
@@ -104,6 +107,19 @@ Scroll is restored after the new route is in the document and before
 therefore lands on the row where you left it, not where the row would be at
 the top of the page. Only window scroll is kept; inner scroll views are not.
 
+## Base path
+
+To serve the app under a sub-path such as `/app/`, either put
+`<base href="/app/">` in the page or call `setRouterBase("/app")` before
+rendering. On the server, call `setRouterBase`, since there is no document.
+Routes, `navigate` and `RouteLink` keep using app-relative paths (`"/"`,
+`"/tasks/3"`):
+
+- the base is removed from the URL before routes match;
+- `navigate` and `RouteLink` add it to history entries and `href`s;
+- `routeHref(path)` gives the full URL for any other link;
+- `withRouterLocation` (SSR) accepts the full request URL.
+
 ## SSR and hydration
 
 `renderToHTML(App, { url: req.url })` fixes the router location for that
@@ -114,5 +130,5 @@ and history back.
 
 ## Limits
 
-No loader timeout or cancel-on-unmount, no inner scroll-view restoration and no base-path option yet. The existing
+Loaders are not cancelled when their router unmounts, and scroll inside inner scroll views is not restored. The existing
 `NavigationStack(path:destinations:)` in-memory stack is unchanged.

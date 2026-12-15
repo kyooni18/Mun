@@ -36,6 +36,12 @@ export interface RouteOptions<P extends string = string> {
    */
   readonly load?: (params: RouteParams<P>, signal: AbortSignal) => unknown
   /**
+   * Milliseconds navigation waits for `load` before committing without its
+   * data, as if it had failed. The load keeps running (it may still fill a
+   * cache); a later navigation still aborts it.
+   */
+  readonly timeout?: number
+  /**
    * Nested routes, matched against the rest of the path after this route's
    * pattern. This route's content then receives the matched child's View as
    * its third argument and renders it where the child belongs; the layout
@@ -51,6 +57,7 @@ export interface RouteDefinition<P extends string = string> {
   href(params: RouteParams<P>): string
   readonly content: (params: RouteParams<P>, data?: unknown, child?: ViewValue) => ViewValue
   readonly load?: RouteOptions<P>["load"]
+  readonly timeout?: number
   readonly children?: readonly RouteDefinition<any>[]
   /** Match the leading segments of `parts`; returns params and how many were consumed. */
   matchPrefix(parts: readonly string[]): { params: Record<string, string | number>; consumed: number } | null
@@ -76,6 +83,7 @@ function pathnameOf(url: string): string {
 export function Route<P extends string>(pattern: P, content: (params: RouteParams<P>, data?: unknown, child?: ViewValue) => ViewValue, options: RouteOptions<P> = {}): RouteDefinition<P> {
   const segments = parsePattern(pattern)
   if (options.load !== undefined && typeof options.load !== "function") throw new TypeError(`Route "${pattern}": load must be a function`)
+  if (options.timeout !== undefined && !(options.timeout >= 0)) throw new RangeError(`Route "${pattern}": timeout must be a non-negative number of milliseconds`)
   if (options.children !== undefined && !Array.isArray(options.children)) throw new TypeError(`Route "${pattern}": children must be an array of Route`)
   const matchPrefix = (parts: readonly string[]) => {
     if (parts.length < segments.length) return null
@@ -100,6 +108,7 @@ export function Route<P extends string>(pattern: P, content: (params: RouteParam
     pattern,
     content,
     ...(options.load ? { load: options.load } : {}),
+    ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
     ...(options.children ? { children: Object.freeze([...options.children]) } : {}),
     matchPrefix,
     match(url: string) {
@@ -140,8 +149,46 @@ function browserWindow(): (Window & typeof globalThis) | undefined {
   return typeof window !== "undefined" && typeof window.history?.pushState === "function" ? window : undefined
 }
 
+// Base path: the app's URLs live under it, routes never see it. Set it with
+// setRouterBase, or it is read from the page's <base href> on first use.
+let routerBase: string | undefined
+
+function normalizeBase(path: string): string {
+  const trimmed = path.replace(/\/+$/, "")
+  return trimmed === "" ? "" : trimmed.startsWith("/") ? trimmed : `/${trimmed}`
+}
+
+/** Serve the app's routes under `path` (e.g. "/app"). Call before rendering, on server and client alike. */
+export function setRouterBase(path: string): void {
+  routerBase = normalizeBase(path)
+}
+
+/** The base path in effect: set explicitly, else from <base href>, else "". */
+export function routerBasePath(): string {
+  if (routerBase !== undefined) return routerBase
+  const doc = browserWindow()?.document
+  const base = doc?.querySelector?.("base[href]")
+  if (!doc || !base) return ""
+  return routerBase = normalizeBase(new URL(base.getAttribute("href")!, doc.baseURI).pathname)
+}
+
+/** A full URL under the base → the app-relative URL routes match ("/" when it is the base itself). */
+function stripBase(url: string): string {
+  const base = routerBasePath()
+  if (!base || !url.startsWith(base)) return url
+  const rest = url.slice(base.length)
+  if (rest === "" || /^[?#]/.test(rest)) return `/${rest}`
+  return rest.startsWith("/") ? rest : url
+}
+
+/** An app-relative URL → the URL to put in history and hrefs. */
+export function routeHref(to: string): string {
+  const base = routerBasePath()
+  return base && to.startsWith("/") ? (to === "/" ? `${base}/` : base + to) : to
+}
+
 function currentURL(win: Window): string {
-  return win.location.pathname + win.location.search + win.location.hash
+  return stripBase(win.location.pathname + win.location.search + win.location.hash)
 }
 
 // Scroll restoration. Each history entry gets a key in history.state; the
@@ -200,7 +247,7 @@ function ensureListening(): void {
   listening = true
   try { win.history.scrollRestoration = "manual" } catch {}
   entryKey = keyOf(win.history.state) ?? newEntryKey()
-  if (!keyOf(win.history.state)) win.history.replaceState({ ...(win.history.state ?? {}), munKey: entryKey }, "", currentURL(win))
+  if (!keyOf(win.history.state)) win.history.replaceState({ ...(win.history.state ?? {}), munKey: entryKey }, "", win.location.href)
   location.value = currentURL(win)
   // Back/forward has already changed the URL; the rendered route still waits
   // for a loader, as with navigate().
@@ -246,8 +293,15 @@ function commitNavigation(url: string, apply: () => void): void {
   pending.value = url
   // Every loader on the chain runs in parallel; a rejection yields undefined
   // for that route only.
-  Promise.all(loading.map(entry => Promise.resolve()
-    .then(() => entry.route.load!(entry.params as never, controller.signal))
+  const settle = (entry: MatchedRoute) => {
+    const loaded = Promise.resolve().then(() => entry.route.load!(entry.params as never, controller.signal))
+    const timeout = entry.route.timeout
+    if (timeout === undefined) return loaded
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("route load timed out")), timeout) })
+    return Promise.race([loaded, expired]).finally(() => clearTimeout(timer))
+  }
+  Promise.all(loading.map(entry => settle(entry)
     .then(value => [entry.route, value] as const, () => [entry.route, undefined] as const)))
     .then(results => {
       if (controller.signal.aborted) return
@@ -273,11 +327,11 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
   commitNavigation(to, () => {
     if (win) {
       if (options.replace) {
-        win.history.replaceState({ munKey: entryKey }, "", to)
+        win.history.replaceState({ munKey: entryKey }, "", routeHref(to))
       } else {
         saveScroll(win)
         entryKey = newEntryKey()
-        win.history.pushState({ munKey: entryKey }, "", to)
+        win.history.pushState({ munKey: entryKey }, "", routeHref(to))
         scrollToEntry(win, to, entryKey)
       }
       location.value = currentURL(win)
@@ -294,7 +348,7 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
  */
 export function withRouterLocation<T>(url: string, render: () => T): T {
   const previous = location.value
-  location.value = url
+  location.value = stripBase(url)
   try { return render() } finally { location.value = previous }
 }
 
@@ -350,7 +404,7 @@ function leavesPage(to: string, attributes: Record<string, unknown>): boolean {
 export function RouteLink(label: string, to: string, attributes: Record<string, unknown> = {}) {
   return Element("a", {
     ...attributes,
-    href: to,
+    href: routeHref(to),
     onClick: (event: MouseEvent) => {
       if (modifiedClick(event) || leavesPage(to, attributes)) return
       event.preventDefault()
