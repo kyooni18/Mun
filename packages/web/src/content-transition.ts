@@ -864,6 +864,8 @@ interface TextGlyphSpec {
   fromLook: TextLook
   readonly toLook: TextLook
   span?: HTMLSpanElement
+  /** Hidden neighbours shaped with a lone separator; see withShapingContext. */
+  readonly context?: { readonly before: string; readonly after: string; readonly lead: number }
 }
 
 /** What a transition shows right now, handed to the transition that replaces it. */
@@ -890,10 +892,60 @@ const relativePoint = (rect: ContentRect, dx = 0, dy = 0): TextPoint => ({ x: re
 
 function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
   const span = overlay.ownerDocument.createElement("span")
-  span.textContent = spec.value
   span.style.cssText = "position:absolute;left:0;top:0;white-space:pre;transform-origin:center;"
   span.setAttribute("data-mun-text-place", spec.place)
+  const context = spec.context
+  const ghosts = context ? ghostHighlight(overlay.ownerDocument) : undefined
+  if (!context || !ghosts) {
+    span.textContent = spec.value
+    return span
+  }
+  // One text node, so the font shapes the glyph beside its neighbours; the
+  // highlight hides them without splitting the run or clipping the blur.
+  const doc = overlay.ownerDocument
+  const text = doc.createTextNode(context.before + spec.value + context.after)
+  span.appendChild(text)
+  const hide = (start: number, end: number) => {
+    if (end <= start) return
+    const range = doc.createRange()
+    range.setStart(text, start)
+    range.setEnd(text, end)
+    ghosts.add(range)
+  }
+  hide(0, context.before.length)
+  hide(context.before.length + spec.value.length, text.length)
+  span.style.left = `${-context.lead}px`
+  Object.defineProperty(span, "textContent", { get: () => spec.value, configurable: true })
   return span
+}
+
+interface GhostHighlight { add(range: Range): void }
+const ghostHighlights = new WeakMap<Document, GhostHighlight>()
+
+/**
+ * A shared highlight that paints its ranges invisible, or undefined where the
+ * CSS Custom Highlight API is missing. It holds only a few ranges (lone
+ * separators); ranges of removed overlays are dropped on the next add.
+ */
+function ghostHighlight(doc: Document): GhostHighlight | undefined {
+  const cached = ghostHighlights.get(doc)
+  if (cached) return cached
+  const win = doc.defaultView as (Window & { Highlight?: new () => Set<Range>; CSS?: { highlights?: Map<string, unknown> } }) | null
+  const registry = win?.CSS?.highlights
+  if (!win?.Highlight || !registry || typeof doc.createRange !== "function") return undefined
+  const highlight = new win.Highlight()
+  registry.set("mun-text-ghost", highlight)
+  const style = doc.createElement("style")
+  style.textContent = "::highlight(mun-text-ghost){color:transparent;text-shadow:none;}"
+  doc.head.appendChild(style)
+  const ghost: GhostHighlight = {
+    add(range) {
+      for (const old of highlight) if (!old.startContainer.isConnected) highlight.delete(old)
+      highlight.add(range)
+    },
+  }
+  ghostHighlights.set(doc, ghost)
+  return ghost
 }
 
 /**
@@ -1208,7 +1260,49 @@ function odometerSpecs(
       })
     }
   }
-  return specs
+  return withShapingContext(joinSteadyRuns(specs), newValues, newLayout)
+}
+
+/**
+ * Joins neighbouring steady glyphs on one line into one span, so the font
+ * shapes them together as the live text does: Apple's serif raises a colon
+ * next to digits, and a colon drawn alone sits low. The run keeps its
+ * first glyph's keys, so an interrupted roll still hands it off.
+ */
+function joinSteadyRuns(specs: TextGlyphSpec[]): TextGlyphSpec[] {
+  // Specs arrive right to left; a steady glyph just left of the last steady
+  // run is prepended to it and gives the run its own (leftmost) position.
+  const out: TextGlyphSpec[] = []
+  for (const spec of specs) {
+    const run = out[out.length - 1]
+    const joins = run !== undefined && spec.place === "steady" && run.place === "steady"
+      && spec.newKey !== undefined && spec.oldKey !== undefined
+      && spec.newKey === (run.newKey ?? -2) - 1 && spec.oldKey === (run.oldKey ?? -2) - 1
+      && Math.abs(spec.to.y - run.to.y) <= 1 && Math.abs(spec.from.y - run.from.y) <= 1
+    out[joins ? out.length - 1 : out.length] = joins ? { ...spec, value: spec.value + run!.value } : spec
+  }
+  return out
+}
+
+/**
+ * A steady separator whose neighbours both roll ("1:59" -> "2:00") would be
+ * drawn alone, and fonts shape it differently alone (Apple's serif lowers a
+ * colon away from digits). It gets the digits it will end beside as hidden
+ * context, so it never moves.
+ */
+function withShapingContext(specs: TextGlyphSpec[], values: readonly string[], layout: readonly ContentRect[]): TextGlyphSpec[] {
+  return specs.map(spec => {
+    const index = spec.newKey
+    if (spec.place !== "steady" || index === undefined || index < 0 || /[\p{L}\p{N}\s]/u.test(spec.value)) return spec
+    if (graphemes(spec.value).length !== 1) return spec
+    const rect = layout[index], prev = layout[index - 1], next = layout[index + 1]
+    if (!rect) return spec
+    const near = (r: ContentRect | undefined) => r !== undefined && Math.abs(r.top - rect.top) <= 1
+    const before = near(prev) ? values[index - 1] ?? "" : ""
+    const after = near(next) ? values[index + 1] ?? "" : ""
+    if (!before && !after) return spec
+    return { ...spec, context: { before, after, lead: before && prev ? rect.left - prev.left : 0 } }
+  })
 }
 
 /**
