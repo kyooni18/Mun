@@ -25,11 +25,23 @@ export type RouteParams<P extends string> = Merge<
   P extends `${infer Head}/${infer Rest}` ? ParamOf<Head> & RouteParams<Rest> : ParamOf<P>
 >
 
+export interface RouteOptions<P extends string = string> {
+  /**
+   * Runs before navigation to this route commits. The current route stays on
+   * screen (and the URL unchanged) until the promise settles; a rejection
+   * still navigates, so content shows its own error. The resolved value is
+   * passed to content as its second argument. A later navigation aborts
+   * `signal`. Loaders do not run for SSR or the first client render.
+   */
+  readonly load?: (params: RouteParams<P>, signal: AbortSignal) => unknown
+}
+
 export interface RouteDefinition<P extends string = string> {
   readonly pattern: P
   match(path: string): RouteParams<P> | null
   href(params: RouteParams<P>): string
-  readonly content: (params: RouteParams<P>) => ViewValue
+  readonly content: (params: RouteParams<P>, data?: unknown) => ViewValue
+  readonly load?: RouteOptions<P>["load"]
 }
 
 interface Segment { literal?: string; name?: string; type?: "int" | "string" }
@@ -49,11 +61,13 @@ function pathnameOf(url: string): string {
   return path.startsWith("/") ? path : `/${path}`
 }
 
-export function Route<P extends string>(pattern: P, content: (params: RouteParams<P>) => ViewValue): RouteDefinition<P> {
+export function Route<P extends string>(pattern: P, content: (params: RouteParams<P>, data?: unknown) => ViewValue, options: RouteOptions<P> = {}): RouteDefinition<P> {
   const segments = parsePattern(pattern)
+  if (options.load !== undefined && typeof options.load !== "function") throw new TypeError(`Route "${pattern}": load must be a function`)
   return Object.freeze({
     pattern,
     content,
+    ...(options.load ? { load: options.load } : {}),
     match(url: string) {
       const parts = pathnameOf(url).split("/").filter(Boolean)
       if (parts.length !== segments.length) return null
@@ -97,7 +111,12 @@ function ensureListening(): void {
   if (!win || listening) return
   listening = true
   location.value = currentURL(win)
-  win.addEventListener("popstate", () => { location.value = currentURL(win) })
+  // Back/forward has already changed the URL; the rendered route still waits
+  // for a loader, as with navigate().
+  win.addEventListener("popstate", () => {
+    const url = currentURL(win)
+    commitNavigation(url, () => { location.value = url })
+  })
 }
 
 /** The current URL (path, query and hash). Reading it subscribes the reading View. */
@@ -106,17 +125,67 @@ export function currentLocation(): string {
   return location.value
 }
 
-/** Push (or replace) a history entry and render the matching route. */
+// Routes of the rendered routers, by pattern, so navigation can find a loader
+// before anything renders. Re-rendering a router overwrites its entries.
+const knownRoutes = new Map<string, RouteDefinition<any>>()
+const pending = State<string | null>(null)
+let pendingController: AbortController | undefined
+let loaded: { url: string; data: unknown } | undefined
+
+function matchKnown(url: string): { route: RouteDefinition<any>; params: object } | undefined {
+  for (const route of knownRoutes.values()) {
+    const params = route.match(url)
+    if (params) return { route, params }
+  }
+  return undefined
+}
+
+/** Commit `apply` now, or after the target route's loader settles. */
+function commitNavigation(url: string, apply: () => void): void {
+  pendingController?.abort()
+  pendingController = undefined
+  const found = matchKnown(url)
+  if (!found?.route.load) {
+    pending.value = null
+    apply()
+    return
+  }
+  const controller = new AbortController()
+  pendingController = controller
+  pending.value = url
+  const finish = (data: unknown) => {
+    if (controller.signal.aborted) return
+    pendingController = undefined
+    loaded = { url: pathnameOf(url), data }
+    pending.value = null
+    apply()
+  }
+  Promise.resolve()
+    .then(() => found.route.load!(found.params as never, controller.signal))
+    .then(finish, () => finish(undefined))
+}
+
+/** The URL a navigation is loading, or null. Reading it subscribes the reading View. */
+export function pendingLocation(): string | null {
+  return pending.value
+}
+
+/**
+ * Push (or replace) a history entry and render the matching route. When the
+ * route has a loader, both wait until it settles.
+ */
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
   const win = browserWindow()
-  if (win) {
-    ensureListening()
-    if (options.replace) win.history.replaceState(null, "", to)
-    else win.history.pushState(null, "", to)
-    location.value = currentURL(win)
-  } else {
-    location.value = to
-  }
+  if (win) ensureListening()
+  commitNavigation(to, () => {
+    if (win) {
+      if (options.replace) win.history.replaceState(null, "", to)
+      else win.history.pushState(null, "", to)
+      location.value = currentURL(win)
+    } else {
+      location.value = to
+    }
+  })
 }
 
 /**
@@ -149,9 +218,10 @@ export const NavigationRouter = defineView<RouterProps>("NavigationRouter", {
   dependencies: () => [location],
   body: props => {
     const path = currentLocation()
+    for (const route of props.routes) knownRoutes.set(route.pattern, route)
     for (const route of props.routes) {
       const params = route.match(path)
-      if (params) return route.content(params)
+      if (params) return route.content(params, loaded?.url === pathnameOf(path) ? loaded.data : undefined)
     }
     return props.fallback ? props.fallback(path) : Element("p", { "data-mun-route": "unmatched" }, () => [Text(`No route for ${pathnameOf(path)}`)])
   },

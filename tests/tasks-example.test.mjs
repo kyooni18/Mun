@@ -27,7 +27,8 @@ test("tasks example: SSR list hydrates from the payload, then the form posts and
   globalThis.fetch = async (url, init = {}) => {
     requests.push(`${init.method ?? "GET"} ${url}`)
     if (init.method === "POST") store.push({ id: 2, title: JSON.parse(init.body).title, done: false })
-    const body = init.method === "POST" ? store.at(-1) : store
+    const single = /\/api\/tasks\/(\d+)$/.exec(url)
+    const body = init.method === "POST" ? store.at(-1) : single ? store.find(task => task.id === Number(single[1])) : store
     return new Response(JSON.stringify(body), { status: init.method === "POST" ? 201 : 200 })
   }
   const root = dom.window.document.querySelector("#app")
@@ -47,5 +48,19 @@ test("tasks example: SSR list hydrates from the payload, then the form posts and
   for (let i = 0; i < 5; i++) { await new Promise(resolve => setTimeout(resolve, 0)); await flush() }
   assert.deepEqual(requests, ["POST /api/tasks", "GET /api/tasks"])
   assert.match(root.textContent, /Second/)
+
+  // The detail route's loader runs before navigation commits: the list stays
+  // up meanwhile, and the detail never shows its loading placeholder.
+  const seen = []
+  const observer = new dom.window.MutationObserver(() => seen.push(root.textContent))
+  observer.observe(root, { subtree: true, childList: true, characterData: true })
+  root.querySelector('a[href="/tasks/1"]').dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }))
+  assert.equal(dom.window.location.pathname, "/", "the URL waits for the loader")
+  for (let i = 0; i < 5; i++) { await new Promise(resolve => setTimeout(resolve, 0)); await flush() }
+  observer.disconnect()
+  assert.equal(dom.window.location.pathname, "/tasks/1")
+  assert.ok(requests.includes("GET /api/tasks/1"))
+  assert.match(root.querySelector("h2")?.textContent ?? "", /Seeded/)
+  assert.ok(!seen.some(text => text.includes("Loading")), "the detail must not render its loading state")
   dispose?.()
 })

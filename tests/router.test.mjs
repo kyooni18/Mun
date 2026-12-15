@@ -4,7 +4,8 @@ import ts from "typescript"
 import { JSDOM } from "jsdom"
 import { compileMunFile, diagnoseMunSource } from "../packages/compiler/dist/index.js"
 import { mount, renderToHTML } from "../packages/web/dist/index.js"
-import { Route, RouteLink } from "../packages/core/dist/router.js"
+import { NavigationRouter, Route, RouteLink, navigate, pendingLocation } from "../packages/core/dist/router.js"
+import { Text } from "../packages/core/dist/index.js"
 
 const coreURL = new URL("../packages/core/dist/index.js", import.meta.url).href
 const routerURL = new URL("../packages/core/dist/router.js", import.meta.url).href
@@ -107,5 +108,45 @@ test("RouteLink leaves new-tab, download and cross-origin clicks to the browser"
   } finally {
     globalThis.window = previous
     dom.window.close()
+  }
+})
+
+test("a route loader holds the current route and URL until it settles; a newer navigation aborts it", async () => {
+  const dom = new JSDOM("<div id=app></div>", { url: "http://localhost/" })
+  const { window } = dom
+  const previous = globalThis.window
+  globalThis.window = window
+  const calls = []
+  const app = NavigationRouter([
+    Route("/", () => Text("Home page")),
+    Route("/items/:id<int>", (params, data) => Text(`Item ${params.id} ${data ?? "none"}`), {
+      load: (params, signal) => new Promise(resolve => calls.push({ id: params.id, signal, resolve })),
+    }),
+  ])
+  const root = window.document.querySelector("#app")
+  navigate("/", { replace: true })
+  const dispose = mount(app, root)
+  try {
+    assert.match(root.textContent, /Home page/)
+    navigate("/items/1")
+    await flush()
+    assert.equal(window.location.pathname, "/", "the URL waits for the loader")
+    assert.match(root.textContent, /Home page/)
+    assert.equal(pendingLocation(), "/items/1")
+    navigate("/items/2")
+    await flush()
+    assert.equal(calls[0].signal.aborted, true)
+    calls[1].resolve("loaded")
+    await flush()
+    assert.equal(window.location.pathname, "/items/2")
+    assert.match(root.textContent, /Item 2 loaded/)
+    assert.equal(pendingLocation(), null)
+    calls[0].resolve("stale")
+    await flush()
+    assert.match(root.textContent, /Item 2 loaded/, "an aborted load never commits")
+  } finally {
+    dispose()
+    globalThis.window = previous
+    window.close()
   }
 })

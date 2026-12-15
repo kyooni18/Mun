@@ -40,6 +40,32 @@ struct App: View {
 - `currentLocation()` returns the current path+query+hash and subscribes the
   reading View.
 
+## Loaders
+
+`Route(pattern, content, { load })` loads data before navigation to the route
+commits:
+
+```swift
+const loadTask = (id, signal) => query(["tasks", id], s => fetchJSON(`/api/tasks/${id}`, { signal: s }, decodeTask), { signal })
+
+Route("/tasks/:id<int>", params => TaskDetail(id: params.id), { load: (params, signal) => loadTask(params.id, signal) })
+```
+
+- `navigate`, `RouteLink` and back/forward keep the current route on screen
+  until `load(params, signal)` settles. For `navigate` the URL also waits;
+  back/forward has already changed it.
+- The resolved value is passed to content as a second argument,
+  `(params, data) => …`. With the query cache, content can instead read
+  `peekQuery(key)` so it renders with data on its first pass.
+- A rejected load still navigates; the route's content shows its own error.
+- A newer navigation aborts `signal`, and an aborted load never commits.
+- `pendingLocation()` returns the URL being loaded (or `null`) and subscribes
+  the reading View, for example `Element("main", { "aria-busy": pendingLocation() !== null })`.
+- Loaders do not run during SSR or the first client render; prefetch on the
+  server instead (see `examples/tasks-app/server.mjs`).
+- A loader is found among the routes of routers that have rendered at least
+  once.
+
 ## SSR and hydration
 
 `renderToHTML(App, { url: req.url })` fixes the router location for that
@@ -50,6 +76,5 @@ and history back.
 
 ## Limits
 
-No nested routes/layout outlets, no route-level loaders (use `.task` and the
-data API), no scroll restoration and no base-path option yet. The existing
+No nested routes/layout outlets, no loader timeout or cancel-on-unmount, no scroll restoration and no base-path option yet. The existing
 `NavigationStack(path:destinations:)` in-memory stack is unchanged.

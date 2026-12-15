@@ -1,5 +1,5 @@
 import { Element, Namespace } from "@mun-ui/core"
-import { NavigationRouter, Route, RouteLink, navigate } from "@mun-ui/core/router"
+import { NavigationRouter, Route, RouteLink, navigate, pendingLocation } from "@mun-ui/core/router"
 import { fetchJSON, invalidate, mutate, peekQuery, query, queryRevision } from "@mun-ui/core/query"
 import { decodeTask, decodeTasks } from "./decode.js"
 
@@ -84,13 +84,16 @@ struct NewTaskForm: View {
 
 struct TaskDetail: View {
   var id: Int
-  @State var task = null
+  @State var fetched = null
+  // The route loader fills the cache before navigation commits, so the title
+  // is present on the first render and can grow out of its list row.
+  var task: Any { fetched ?? peekQuery(["tasks", id]) ?? null }
   @State var error = ""
 
   func load(signal) async {
     try {
-      let value = await query(["tasks", id], s => fetchJSON("/api/tasks/\(id)", { signal: s }, decodeTask), { signal })
-      if (!signal.aborted) { task = value; error = "" }
+      let value = await loadTask(id, signal)
+      if (!signal.aborted) { fetched = value; error = "" }
     } catch (failure) {
       if (!signal.aborted) { error = failure?.status === 404 ? "Task not found." : "Could not load task." }
     }
@@ -126,13 +129,15 @@ struct TaskDetail: View {
   }
 }
 
+const loadTask = (id, signal) => query(["tasks", id], s => fetchJSON(`/api/tasks/${id}`, { signal: s }, decodeTask), { signal })
+
 struct App: View {
   var body: some View {
-    Element("main") {
+    Element("main", { "aria-busy": pendingLocation() !== null }) {
       Element("h1") { Text("Tasks") }
       NavigationRouter([
         Route("/", () => TaskList()),
-        Route("/tasks/:id<int>", params => TaskDetail(id: params.id))
+        Route("/tasks/:id<int>", params => TaskDetail(id: params.id), { load: (params, signal) => loadTask(params.id, signal) })
       ], { fallback: path => Text("Not found: \(path)") })
     }
   }
