@@ -73,6 +73,7 @@ export function ProgressiveBlur(profile: BlurProfile, options: ProgressiveBlurOp
   const center: BlurCenter | undefined = profile.kind === "radial" ? profile.around : undefined
   const focusId = center && typeof center === "object" && "focus" in center ? center.focus : undefined
   let stopQuality: (() => void) | undefined
+  let stopMotion: (() => void) | undefined
   let stopFocus: (() => void) | undefined
   return Element("div", {
     "aria-hidden": "true",
@@ -80,9 +81,15 @@ export function ProgressiveBlur(profile: BlurProfile, options: ProgressiveBlurOp
     ref: (element: HTMLElement | null) => {
       stopQuality?.()
       stopFocus?.()
+      stopMotion?.()
       if (!element) return
       const owner = element.ownerDocument.defaultView
       if (!owner) return
+      const motion = owner.matchMedia?.("(prefers-reduced-motion: reduce)")
+      const updateFade = () => element.style.setProperty("--mun-blur-fade", motion?.matches ? "0ms" : `${fade}ms`)
+      updateFade()
+      motion?.addEventListener?.("change", updateFade)
+      stopMotion = () => motion?.removeEventListener?.("change", updateFade)
       let applied: RenderingQuality | undefined
       stopQuality = observeRenderingQuality(({ quality }) => {
         if (applied === quality) return
@@ -108,7 +115,9 @@ export function ProgressiveBlur(profile: BlurProfile, options: ProgressiveBlurOp
         position: "absolute",
         inset: "0px",
         opacity: amount,
-        transition: `opacity ${fade}ms ease`,
+        maskRepeat: "no-repeat",
+        WebkitMaskRepeat: "no-repeat",
+        transition: `opacity var(--mun-blur-fade, ${fade}ms) ease`,
         backdropFilter: `blur(${layer.blur}px)`,
         WebkitBackdropFilter: `blur(${layer.blur}px)`,
         ...(borderRadius !== undefined ? { borderRadius } : {}),
