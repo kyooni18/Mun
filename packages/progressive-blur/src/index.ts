@@ -116,7 +116,6 @@ export function ProgressiveBlur(profile: BlurProfile, options: ProgressiveBlurOp
         inset: "0px",
         opacity: amount,
         maskRepeat: "no-repeat",
-        WebkitMaskRepeat: "no-repeat",
         transition: `opacity var(--mun-blur-fade, ${fade}ms) ease`,
         backdropFilter: `blur(${layer.blur}px)`,
         WebkitBackdropFilter: `blur(${layer.blur}px)`,
