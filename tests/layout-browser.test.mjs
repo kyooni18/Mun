@@ -232,32 +232,37 @@ const Demo = defineView("Demo", {
   initializers: [initializer("Demo()", args => args.length === 0)],
   state: () => ({ open: window.__open = State(false) }),
   body: ({ open }) => open.value
-    ? VStack(Text("detail").frame(namedArguments({ width: 400, height: 300 })).matchedGeometryEffect("card", hero)).keyed("detail")
-    : VStack(Text("row").frame(namedArguments({ width: 100, height: 40 })).matchedGeometryEffect("card", hero)).keyed("list"),
+    ? VStack(Text("detail").frame(namedArguments({ width: 400, height: 300 })).matchedGeometryEffect("card", hero).keyed("detail"))
+    : VStack(Text("row").frame(namedArguments({ width: 100, height: 40 })).matchedGeometryEffect("card", hero).keyed("row")),
 })
 mount(Demo(), document.getElementById("root"))
 `
 
-test("matchedGeometryEffect grows a replacing View from the departed View's frame", async () => {
+test("matchedGeometryEffect grows a replacing View uniformly from the departed frame and crossfades", async () => {
   const { page, errors, close } = await openPage(matchedGeometryEntry, "[data-mun-matched-geometry]")
   try {
     await page.waitForTimeout(100)
     const result = await page.evaluate(() => new Promise(resolve => {
-      const before = document.querySelector("[data-mun-matched-geometry]").getBoundingClientRect()
+      const departed = document.querySelector("[data-mun-matched-geometry]")
+      const before = departed.getBoundingClientRect()
       window.__open.value = true
       const frames = []
       const sample = () => {
         const box = document.querySelector("[data-mun-matched-geometry]").getBoundingClientRect()
-        frames.push({ left: box.left, top: box.top, width: box.width, height: box.height })
+        frames.push({ left: box.left, top: box.top, width: box.width, height: box.height, ghosts: document.querySelectorAll("[data-mun-matched-ghost]").length })
         if (frames.length < 90) requestAnimationFrame(sample)
-        else resolve({ before: { left: before.left, top: before.top, width: before.width, height: before.height }, frames })
+        else resolve({ replaced: !departed.isConnected, before: { left: before.left, top: before.top, width: before.width, height: before.height }, frames })
       }
       requestAnimationFrame(sample)
     }))
     const first = result.frames[0]
     const last = result.frames.at(-1)
-    assert.ok(Math.abs(first.width - result.before.width) < 40 && Math.abs(first.left - result.before.left) < 20,
-      `the first frame must start near the departed row: ${JSON.stringify({ before: result.before, first })}`)
+    assert.ok(result.replaced, "the detail must be a new element so the crossfade runs")
+    assert.ok(Math.abs(first.left - result.before.left) < 8 && Math.abs(first.top - result.before.top) < 8 && Math.abs(first.height - result.before.height) < 12,
+      `the first frame must start on the departed row: ${JSON.stringify({ before: result.before, first })}`)
+    assert.ok(Math.abs(first.width / first.height - 400 / 300) < 0.05, `the arriving View must scale uniformly: ${JSON.stringify(first)}`)
+    assert.ok(result.frames.slice(0, 3).some(frame => frame.ghosts === 1), "a copy of the departed View must crossfade")
+    assert.equal(last.ghosts, 0, "the crossfade copy must be removed")
     assert.ok(Math.abs(last.width - 400) < 1 && Math.abs(last.height - 300) < 1, `the View must settle at its own frame: ${JSON.stringify(last)}`)
     assert.deepEqual(errors, [])
   } finally { await close() }

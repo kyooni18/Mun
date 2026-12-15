@@ -235,8 +235,11 @@ Differences from SwiftUI:
 - `Namespace` is a value (`new Namespace("name")`, or just a string), not the
   `@Namespace` property wrapper. A module-level namespace can be shared by
   Views that never exist at the same time.
-- Only the arriving View moves. The departing View is removed at once; there
-  is no crossfade.
+- The arriving View scales by one factor (the height ratio) from the departed
+  View's top-leading corner, so text zooms instead of stretching. When the
+  departed View was a different element, a copy of it follows the arriving
+  View and fades out while the arriving View fades in. Reduced motion skips
+  the crossfade.
 - The animation uses the pass's `withAnimation` animation, or
   `Animation.default` when there is none. A transaction that disables
   animations turns it off.

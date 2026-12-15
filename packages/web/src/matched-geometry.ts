@@ -17,7 +17,12 @@ const attribute = "data-mun-matched-geometry"
 interface MatchedEntry {
   element: Element
   box: DomLayoutBox
+  /** Inherited text styles, so a ghost of a removed element keeps its look. */
+  text?: Record<string, string>
 }
+
+const inheritedText = ["font", "color", "lineHeight", "letterSpacing", "textAlign", "whiteSpace"] as const
+const ghostFadeMs = 220
 
 const registry = new Map<string, MatchedEntry>()
 
@@ -46,13 +51,71 @@ function sameBox(a: DomLayoutBox, b: DomLayoutBox): boolean {
   return Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5 && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5
 }
 
+function inheritedTextOf(element: Element): Record<string, string> | undefined {
+  const computed = element.ownerDocument?.defaultView?.getComputedStyle?.(element)
+  if (!computed) return undefined
+  const text: Record<string, string> = {}
+  for (const property of inheritedText) text[property] = computed[property]
+  return text
+}
+
+function reducedMotion(element: Element): boolean {
+  try { return element.ownerDocument?.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true } catch { return false }
+}
+
+/**
+ * Starting box for the FLIP. Scaling width and height separately would
+ * stretch text, so the arriving element scales by one factor (the height
+ * ratio) and starts with its top-leading corner on the departed frame's.
+ */
+function uniformStart(before: DomLayoutBox, after: DomLayoutBox): DomLayoutBox {
+  const scale = before.height / after.height
+  return { left: before.left, top: before.top, width: after.width * scale, height: after.height * scale }
+}
+
+/**
+ * A copy of the departed element stays on top of the arriving one, follows
+ * its frame (which already includes the FLIP transform) and fades out while
+ * the arriving element fades in.
+ */
+function crossfade(departed: MatchedEntry, element: Element): void {
+  const view = element.ownerDocument?.defaultView
+  const body = element.ownerDocument?.body
+  if (!view || !body || typeof view.requestAnimationFrame !== "function") return
+  const from = toViewport(departed.box, element)
+  const ghost = departed.element.cloneNode(true) as HTMLElement
+  if (!ghost.style) return
+  ghost.removeAttribute(attribute)
+  ghost.setAttribute("data-mun-matched-ghost", "")
+  ghost.setAttribute("aria-hidden", "true")
+  ghost.setAttribute("inert", "")
+  Object.assign(ghost.style, departed.text ?? {}, {
+    position: "fixed", left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`,
+    margin: "0", boxSizing: "border-box", pointerEvents: "none", transformOrigin: "0 0",
+    translate: "none", scale: "none", transform: "none", zIndex: "2147483647",
+  })
+  body.appendChild(ghost)
+  ;(element as Element & { animate?: Element["animate"] }).animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: ghostFadeMs, easing: "ease-out" })
+  const start = view.performance.now()
+  const follow = (now: number): void => {
+    const progress = Math.min(1, Math.max(0, (now - start) / ghostFadeMs))
+    if (!element.isConnected || progress >= 1) { ghost.remove(); return }
+    const rect = element.getBoundingClientRect()
+    ghost.style.transform = `translate(${rect.left - from.left}px, ${rect.top - from.top}px) scale(${rect.height / from.height})`
+    ghost.style.opacity = String(1 - progress)
+    view.requestAnimationFrame(follow)
+  }
+  follow(start)
+}
+
 /** Re-read the frames of registered elements just before a pass mutates the DOM. */
 export function snapshotMatchedGeometry(): void {
   for (const [key, entry] of registry) {
     if (!entry.element.isConnected) continue
     const box = documentBox(entry.element)
-    if (box) entry.box = box
-    else registry.delete(key)
+    if (!box) { registry.delete(key); continue }
+    entry.box = box
+    entry.text = inheritedTextOf(entry.element)
   }
 }
 
@@ -76,9 +139,12 @@ export function flushMatchedGeometry(root: ParentNode | undefined, animation: An
     // frame) or replace it; either way the id's frame moved within this pass.
     const continues = previous && (previous.element === element || !previous.element.isConnected)
     if (continues && !disabled && !sameBox(previous.box, after)) {
-      animateDomLayout(element, toViewport(previous.box, element), toViewport(after, element), animation ?? Animation.default)
+      const moved = animateDomLayout(element, uniformStart(toViewport(previous.box, element), toViewport(after, element)), toViewport(after, element), animation ?? Animation.default)
+      if (moved && previous.element !== element && !reducedMotion(element)) crossfade(previous, element)
     }
-    registry.set(key, { element, box: after })
+    // Text styles are read in snapshotMatchedGeometry, before the next pass
+    // can remove the element.
+    registry.set(key, { element, box: after, text: previous?.element === element ? previous.text : undefined })
   }
 }
 
