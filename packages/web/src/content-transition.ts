@@ -1146,6 +1146,14 @@ function numericMagnitude(value: string): number {
 
 /** -1 rolls upward (the value grew), 1 rolls downward. */
 function numericDirection(from: string, to: string, explicit?: number): number {
+  // Recognize adjacent clock wraps in either direction. Bare numbers
+  // remain ordinary counters: use countsDown for a cyclic minute field.
+  if (explicit === undefined) {
+    const wraps = (a: string, b: string) =>
+      (a === "12:59" && /^0?1:00$/.test(b)) || (a === "23:59" && /^0?0:00$/.test(b))
+    if (wraps(from, to)) return -1
+    if (wraps(to, from)) return 1
+  }
   const before = numericMagnitude(from)
   const after = explicit ?? numericMagnitude(to)
   if (Number.isFinite(before) && Number.isFinite(after) && before !== after) return after > before ? -1 : 1
