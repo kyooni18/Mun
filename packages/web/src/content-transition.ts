@@ -865,12 +865,14 @@ interface TextGlyphSpec {
   fromLook: TextLook
   readonly toLook: TextLook
   span?: HTMLSpanElement
+  lead?: number
   readonly context?: { text: string; lead: number; width: number; rowWidth: number }
 }
 
 /** What a transition shows right now, handed to the transition that replaces it. */
 interface TextHandoffGlyph {
   readonly span: HTMLSpanElement
+  readonly lead: number
   readonly newKey?: number
   readonly x: number
   readonly y: number
@@ -939,8 +941,9 @@ function runTextTransition(
       }
     }
     for (const glyph of leftovers) {
+      if (glyph.look.opacity <= 0.01) continue
       const point = { x: glyph.x, y: glyph.y, absolute: true }
-      specs.push({ value: glyph.span.textContent ?? "", place: "leftover", from: point, to: point, fromLook: glyph.look, toLook: { ...glyph.look, opacity: 0 }, span: glyph.span })
+      specs.push({ value: glyph.span.textContent ?? "", place: "leftover", from: point, to: point, fromLook: glyph.look, toLook: { ...glyph.look, opacity: 0 }, span: glyph.span, lead: glyph.lead })
     }
   }
   const glyphs = specs.map(spec => {
@@ -982,10 +985,10 @@ function runTextTransition(
       glyph.current = { opacity, scale, blur }
       // Put the measured row origin in layout coordinates. The browser
       // rasterizes it with the same subpixel policy as ordinary inline text.
-      const lead = glyph.spec.context?.lead ?? 0
+      const lead = glyph.spec.context?.lead ?? glyph.spec.lead ?? 0
       glyph.span.style.left = `${lead}px`
       glyph.span.style.transform = x === lead && y === 0 && scale === 1 ? "" : `translate(${x - lead}px, ${y}px)${scale === 1 ? "" : ` scale(${scale})`}`
-      if (glyph.fades) glyph.span.style.opacity = String(opacity)
+      if (glyph.fades || opacity !== 1) glyph.span.style.opacity = String(opacity)
       if (glyph.blurs) glyph.span.style.filter = `blur(${blur}px)`
     }
   }
@@ -1011,6 +1014,7 @@ function runTextTransition(
     handoff() {
       const state = done ? [] : glyphs.map(glyph => ({
         span: glyph.span,
+        lead: glyph.spec.context?.lead ?? glyph.spec.lead ?? 0,
         newKey: glyph.spec.newKey,
         x: anchor.left + glyph.x * anchor.sx,
         y: anchor.top + glyph.y * anchor.sy,
@@ -1361,11 +1365,8 @@ export function playWebTextContentTransition(
   // Take over the previous overlay's glyphs before reading styles: the live
   // text is concealed while it plays, and copying its transparent color is
   // what made a re-triggered Text vanish.
-  // A rolling readout restarts from the settled digits instead: carrying an
-  // interrupted roll's glyphs forward stacked half-rolled ghosts whenever a
-  // scrubbed value changed faster than one roll.
   const rolls = descriptor.kind === "numericText"
-  const handoff = !rolls && previous?.to === from && typeof previous.handoff === "function" ? previous.handoff() : undefined
+  const handoff = previous?.to === from && typeof previous.handoff === "function" ? previous.handoff() : undefined
   replaceActiveTransition(element, undefined)
   const rect = hostFrame(element) ?? (beforeRect && { ...beforeRect, sx: 1, sy: 1 })
   if (!rect) return undefined
