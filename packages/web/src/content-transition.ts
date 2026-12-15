@@ -865,8 +865,7 @@ interface TextGlyphSpec {
   fromLook: TextLook
   readonly toLook: TextLook
   span?: HTMLSpanElement
-  /** Hidden neighbours shaped with a lone separator; see withShapingContext. */
-  readonly context?: { readonly before: string; readonly after: string; readonly lead: number; readonly width: number }
+  readonly context?: { text: string; lead: number; width: number; rowWidth: number }
 }
 
 /** What a transition shows right now, handed to the transition that replaces it. */
@@ -909,18 +908,15 @@ function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
     span.textContent = spec.value
     return span
   }
-  // The run is drawn inside its whole neighbourhood, one text node, so the
-  // font shapes it as the live text does; a window its own width hides the
-  // neighbours. Steady glyphs never blur, so the clip edge never shows.
+  // Clip the shaped row *inside* the filtered element. The blur kernel
+  // can extend beyond both edges of the visible place.
   const inner = overlay.ownerDocument.createElement("span")
-  inner.textContent = context.before + spec.value + context.after
-  inner.setAttribute("aria-hidden", "true")
-  inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;white-space:pre;`
+  inner.textContent = context.text
+  const right = context.rowWidth - context.lead - context.width
+  inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;width:${context.rowWidth}px;white-space:pre;clip-path:inset(-200% ${right}px -200% ${context.lead}px)`
   span.appendChild(inner)
   span.style.width = `${context.width}px`
   span.style.height = "100%"
-  span.style.clipPath = "inset(-100% 0 -100% 0)"
-  Object.defineProperty(span, "textContent", { get: () => spec.value, configurable: true })
   return span
 }
 
@@ -1092,6 +1088,9 @@ function graphemeReplacementSpecs(
   to: string,
   roll: number | undefined,
 ): TextGlyphSpec[] | undefined {
+  // A caret boundary can bisect a ligature or joining cluster. Keep
+  // contextual words intact instead of rolling through connected ink.
+  if (/[^0-9.,: +%/−-]/u.test(from + to) && typeof overlay.ownerDocument.createRange?.().getBoundingClientRect === "function") return undefined
   const oldValues = graphemes(from)
   const newValues = graphemes(to)
   // LCS gives stable repeated-grapheme matching, but its matrix is O(n*m).
@@ -1129,7 +1128,7 @@ function graphemeReplacementSpecs(
       fromLook: roll === undefined ? look(0, 0.88) : hidden, toLook: solid,
     })
   }
-  return specs
+  return shapedPlaces(specs, from, to, oldLayout, newLayout, oldBox, newBox)
 }
 
 /**
@@ -1178,6 +1177,9 @@ function odometerSpecs(
   to: string,
   direction: number,
 ): TextGlyphSpec[] | undefined {
+  // A caret boundary can bisect a ligature or joining cluster. Keep
+  // contextual words intact instead of rolling through connected ink.
+  if (/[^0-9.,: +%/−-]/u.test(from + to) && typeof overlay.ownerDocument.createRange?.().getBoundingClientRect === "function") return undefined
   const oldValues = graphemes(from)
   const newValues = graphemes(to)
   const places = Math.max(oldValues.length, newValues.length)
@@ -1228,53 +1230,20 @@ function odometerSpecs(
       })
     }
   }
-  return withShapingContext(joinSteadyRuns(specs), newValues, newLayout)
+  return shapedPlaces(specs, from, to, oldLayout, newLayout, oldBox, newBox)
 }
 
-/**
- * Joins neighbouring steady glyphs on one line into one span, so the font
- * shapes them together as the live text does: Apple's serif raises a colon
- * next to digits, and a colon drawn alone sits low. The run keeps its
- * first glyph's keys, so an interrupted roll still hands it off.
- */
-function joinSteadyRuns(specs: TextGlyphSpec[]): TextGlyphSpec[] {
-  // Specs arrive right to left; a steady glyph just left of the last steady
-  // run is prepended to it and gives the run its own (leftmost) position.
-  const out: TextGlyphSpec[] = []
-  for (const spec of specs) {
-    const run = out[out.length - 1]
-    const joins = run !== undefined && spec.place === "steady" && run.place === "steady"
-      && spec.newKey !== undefined && spec.oldKey !== undefined
-      && spec.newKey === (run.newKey ?? -2) - 1 && spec.oldKey === (run.oldKey ?? -2) - 1
-      && Math.abs(spec.to.y - run.to.y) <= 1 && Math.abs(spec.from.y - run.from.y) <= 1
-    out[joins ? out.length - 1 : out.length] = joins ? { ...spec, value: spec.value + run!.value } : spec
-  }
-  return out
-}
-
-/**
- * A steady separator whose neighbours both roll ("1:59" -> "2:00") would be
- * drawn alone, and fonts shape it differently alone (Apple's serif lowers a
- * colon away from digits). It gets the digits it will end beside as hidden
- * context, so it never moves.
- */
-function withShapingContext(specs: TextGlyphSpec[], values: readonly string[], layout: readonly ContentRect[]): TextGlyphSpec[] {
+function shapedPlaces(specs: TextGlyphSpec[], from: string, to: string,
+  oldLayout: ContentRect[], newLayout: ContentRect[], oldBox: ContentRect, newBox: ContentRect): TextGlyphSpec[] {
+  if (typeof document === "undefined") return specs
   return specs.map(spec => {
-    const first = spec.newKey
-    if (spec.place !== "steady" || first === undefined || first < 0) return spec
-    const run = graphemes(spec.value)
-    const last = first + run.length - 1
-    const plain = /^[\p{L}\p{N}\s]$/u
-    if (plain.test(run[0] ?? "") && plain.test(run[run.length - 1] ?? "")) return spec
-    const start = layout[first], end = layout[last]
-    if (!start || !end) return spec
-    const near = (r: ContentRect | undefined) => r !== undefined && Math.abs(r.top - start.top) <= 1
-    const prev = layout[first - 1], next = layout[last + 1]
-    const before = near(prev) ? values[first - 1] ?? "" : ""
-    const after = near(next) ? values[last + 1] ?? "" : ""
-    if (!before && !after) return spec
-    const width = end.left + end.width - start.left
-    return { ...spec, context: { before, after, lead: before && prev ? start.left - prev.left : 0, width } }
+    const exiting = spec.place === "out"
+    const key = exiting ? spec.oldKey : spec.newKey
+    const layout = exiting ? oldLayout : newLayout
+    const rect = key === undefined ? undefined : layout[key]
+    if (!rect || layout.length === 1) return spec
+    return { ...spec, context: { text: exiting ? from : to, lead: rect.left, width: rect.width,
+      rowWidth: exiting ? oldBox.width : newBox.width } }
   })
 }
 
