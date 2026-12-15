@@ -161,7 +161,7 @@ export function flushMatchedGeometry(root: ParentNode | undefined, animation: An
     // frame) or replace it; either way the id's frame moved within this pass.
     const continues = previous && (previous.element === element || !previous.element.isConnected)
     if (continues && !disabled && !sameBox(previous.box, after)) {
-      const moved = animateDomLayout(element, uniformStart(previous.box, after), after, animation ?? Animation.default)
+      const moved = animateDomLayout(element, uniformStart(previous.box, after), after, animation ?? Animation.default, "matched")
       if (moved && previous.element !== element && !reducedMotion(element)) crossfade(previous, element)
     }
     // Text styles are read in snapshotMatchedGeometry, before the next pass

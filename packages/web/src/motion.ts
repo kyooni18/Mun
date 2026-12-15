@@ -1122,20 +1122,21 @@ export function animateDomLayout(
   before: DomLayoutBox,
   after: DomLayoutBox,
   animation: Animation,
+  mode: "intrinsic" | "matched" = "intrinsic",
 ): boolean {
   if (![before.left, before.top, before.width, before.height, after.left, after.top, after.width, after.height].every(Number.isFinite)) return false
   if (!(after.width > 0) || !(after.height > 0) || !(before.width > 0) || !(before.height > 0)) return false
   // A size change alone does not imply movement. A fixed leading edge
   // or fixed center anchors that axis; only actual repositioning translates.
   const displacement = (start: number, end: number, oldSize: number, newSize: number) =>
-    Math.abs(start - end) < 0.01 ? 0 : start - end + (oldSize - newSize) / 2
+    mode === "intrinsic" && Math.abs(start - end) < 0.01 ? 0 : start - end + (oldSize - newSize) / 2
   const dx = displacement(before.left, after.left, before.width, after.width)
   const dy = displacement(before.top, after.top, before.height, after.height)
   // Scaling a box that holds text squeezes its glyphs, which text never does
   // in SwiftUI: a resized Text lays out again and only moves. Such boxes
   // keep the translate half of FLIP and take their new size at once.
   const nonUniform = Math.abs(before.width / after.width - before.height / after.height) > 0.001
-  const textual = hasInlineText(element) || (nonUniform && Boolean(element.textContent?.trim()))
+  const textual = mode === "intrinsic" && (hasInlineText(element) || (nonUniform && Boolean(element.textContent?.trim())))
   const sx = textual ? 1 : before.width / after.width
   const sy = textual ? 1 : before.height / after.height
   const moved = Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01
