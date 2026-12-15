@@ -666,10 +666,11 @@ function rootZoom(document: Document): number {
 }
 
 /** Translation that puts the overlay on `rect` (viewport coordinates) in its document-anchored space. */
-function overlayTranslate(overlay: Element, rect: { left: number; top: number }): string {
+function positionOverlay(overlay: HTMLElement, rect: { left: number; top: number }): void {
   const win = overlay.ownerDocument.defaultView
   const origin = overlayOrigins.get(overlay) ?? { x: 0, y: 0 }
-  return `translate(${rect.left + (win?.scrollX ?? 0) - origin.x}px, ${rect.top + (win?.scrollY ?? 0) - origin.y}px)`
+  overlay.style.left = `${rect.left + (win?.scrollX ?? 0) - origin.x}px`
+  overlay.style.top = `${rect.top + (win?.scrollY ?? 0) - origin.y}px`
 }
 
 function makeTextOverlay(element: Element, rect: ContentRect): HTMLDivElement | undefined {
@@ -682,7 +683,7 @@ function makeTextOverlay(element: Element, rect: ContentRect): HTMLDivElement | 
   copyTextStyle(element, overlay)
   document.body.appendChild(overlay)
   overlayOrigins.set(overlay, documentOffset(overlay, rootZoom(document)))
-  overlay.style.transform = overlayTranslate(overlay, rect)
+  positionOverlay(overlay, rect)
   return overlay
 }
 
@@ -969,7 +970,8 @@ function runTextTransition(
     anchor = rect
     const progress = unitProgress(raw)
     const scaled = rect.sx !== 1 || rect.sy !== 1
-    overlay.style.transform = `${overlayTranslate(overlay, rect)}${scaled ? ` scale(${rect.sx}, ${rect.sy})` : ""}`
+    positionOverlay(overlay, rect)
+    overlay.style.transform = scaled ? `scale(${rect.sx}, ${rect.sy})` : ""
     for (const glyph of glyphs) {
       const { fromLook, toLook } = glyph.spec
       const x = glyph.x0 + (glyph.x1 - glyph.x0) * raw
