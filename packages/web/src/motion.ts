@@ -1087,7 +1087,9 @@ export function animateDomLayout(
   // Scaling a box that holds text squeezes its glyphs, which text never does
   // in SwiftUI: a resized Text lays out again and only moves. Such boxes
   // keep the translate half of FLIP and take their new size at once.
-  const textual = (element.textContent ?? "").trim().length > 0
+  // Only a box that directly holds text is kept unscaled: a container that
+    // merely has text somewhere inside (a dial with labels) still scales.
+    const textual = Array.from(element.childNodes).some(node => node.nodeType === 3 && (node.textContent ?? "").trim().length > 0)
   const sx = textual ? 1 : before.width / after.width
   const sy = textual ? 1 : before.height / after.height
   const moved = Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01

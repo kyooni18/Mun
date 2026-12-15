@@ -743,14 +743,46 @@ function concealLiveText(element: Element): Concealment {
 
 /** Grapheme (or whole-string) boxes, relative to a box of `width` laid out with the host's text style. */
 function measureTextRow(overlay: HTMLElement, segments: readonly string[], width: number): ContentRect[] {
+  // One unbroken text node, measured with ranges: a span per grapheme broke
+  // the font's kerning, so glyphs (a colon between digits most visibly) sat
+  // a pixel or two off the live text and jumped when the overlay left.
+  const doc = overlay.ownerDocument
+  if (typeof doc.createRange !== "function" || typeof doc.createRange().getBoundingClientRect !== "function") return measureSpanRow(overlay, segments, width)
+  const row = doc.createElement("div")
+  row.style.cssText = "position:absolute;inset:0;white-space:pre;"
+  const node = doc.createTextNode(segments.join(""))
+  row.appendChild(node)
+  const previousWidth = overlay.style.width
+  overlay.style.width = `${width}px`
+  overlay.appendChild(row)
+  const base = overlay.getBoundingClientRect()
+  // Ranges report the font's content area; a placed glyph is a line box.
+  // Re-center each rect on the line box so rolling text keeps its baseline.
+  const parsed = parseFloat(doc.defaultView?.getComputedStyle(row).lineHeight ?? "")
+  const range = doc.createRange()
+  let offset = 0
+  const rects = segments.map(value => {
+    range.setStart(node, offset)
+    range.setEnd(node, offset + value.length)
+    offset += value.length
+    const rect = range.getBoundingClientRect()
+    const height = Number.isFinite(parsed) && parsed > 0 ? parsed : rect.height
+    return { left: rect.left - base.left, top: rect.top - base.top + (rect.height - height) / 2, width: rect.width, height }
+  })
+  range.detach?.()
+  row.remove()
+  overlay.style.width = previousWidth
+  // Environments without range geometry (JSDOM) measure per-grapheme boxes.
+  if (segments.length > 0 && rects.every(rect => !(rect.width > 0))) return measureSpanRow(overlay, segments, width)
+  return rects
+}
+
+function measureSpanRow(overlay: HTMLElement, segments: readonly string[], width: number): ContentRect[] {
   const row = overlay.ownerDocument.createElement("div")
   row.style.cssText = "position:absolute;inset:0;white-space:pre;"
   const spans = segments.map(value => {
     const span = overlay.ownerDocument.createElement("span")
     span.textContent = value
-    // Inline-block reports the line box, the same box a placed glyph gets.
-    // A plain inline span reports the font's taller content area, which put
-    // every moving glyph several pixels above where the live text rests.
     span.style.display = "inline-block"
     row.appendChild(span)
     return span
