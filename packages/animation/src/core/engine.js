@@ -681,7 +681,12 @@ export class MotionEngine {
       const x = this.batch.positions[i];
       const v = this.batch.velocities[i];
       const target = animation.target;
-      if (Math.abs(target - x) <= animation.epsilon && Math.abs(v) <= animation.velocityEpsilon) {
+      // Float32 batches can repeatedly round a substep back to x, leaving
+      // nonzero residual velocity forever at large coordinates.
+      const precision = Math.abs(target) * 2 ** -23
+      const stalled = x === animation.value.get() && Math.abs(v) <= precision * 240
+        && Math.abs(target - x) <= precision * 480 * animation.dampingRatio / animation.omega + precision
+      if (stalled || (Math.abs(target - x) <= animation.epsilon && Math.abs(v) <= animation.velocityEpsilon)) {
         animation.value.set(target, 0);
         this.#removeAnimation(animation, 'finished');
       } else {

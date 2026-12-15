@@ -12,6 +12,15 @@ test('spring converges and settles', async () => {
   assert.equal(x.get(), 100);
 });
 
+test('Float32 rounding cannot strand a spring at a large coordinate', () => {
+  const engine = new MotionEngine({ autoStart: false, wasm: false });
+  const x = motionValue(0);
+  engine.animate(x, 100000, spring());
+  for (let i = 0; i < 300 && engine.springs.length; i++) engine.step(16);
+  assert.equal(engine.springs.length, 0);
+  assert.equal(x.get(), 100000);
+});
+
 test('retargeting preserves non-zero velocity', async () => {
   const engine = new MotionEngine({ autoStart: false, wasm: false });
   const x = motionValue(0);
