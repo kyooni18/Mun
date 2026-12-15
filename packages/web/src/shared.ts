@@ -633,7 +633,7 @@ export const voidHtmlElements = new Set(["area", "base", "br", "col", "embed", "
 export interface DomRenderContext {
   readonly document: Document
   readonly experimentalResidentCompute?: boolean
-  readonly states: Map<string, { readonly host: unknown; readonly value: Record<string, unknown> }>
+  readonly states: Map<string, { readonly host: unknown; readonly value: Record<string, unknown>; readonly generation?: number }>
   readonly visitedStateIdentities: Set<string>
   /** Measured GeometryReader frames by stable reader key (view identity). */
   readonly geometries: Map<string, GeometryProxy>

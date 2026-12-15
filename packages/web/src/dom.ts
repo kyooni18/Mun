@@ -61,6 +61,7 @@ import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas 
 import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion } from "./dom-motion.js"
 import { flushMatchedGeometry, snapshotMatchedGeometry } from "./matched-geometry.js"
 import { runCommitHooks } from "@mun-ui/core/internal/commit"
+import { onHotUpdate } from "@mun-ui/core/internal/hot"
 import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
 import { safeBoundingRect, invalidateLazyScrollParents, lazyScrollParent, lazyMeasurementIndex, lazyRangeForElement, boundedLazyRange, sameLazyRange, lazySpacer } from "./dom-lazy.js"
 import { nodeKey, inheritBoundaryRootKeys, releaseDomSubtree, reconcileDomChildren, reconcileDomNode, reconcileDomRange } from "./dom-reconcile.js"
@@ -1411,10 +1412,22 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     context.visitedStateIdentities.add(key)
     runtime?.passVisitedStates.add(key)
     let entry = context.states.get(key)
+    const generation = (node.host as { hotGeneration?: number } | undefined)?.hotGeneration ?? 0
     if (!entry || entry.host !== node.host) {
       const value = node.state?.(node.props) ?? {}
       context.stateAdopter?.adopt(node.name, value)
-      entry = { host: node.host, value }
+      entry = { host: node.host, value, generation }
+      context.states.set(key, entry)
+    } else if ((entry.generation ?? 0) !== generation) {
+      // Hot replacement swapped this View's definition: State that is still
+      // declared keeps its value, new State starts from its initializer.
+      // Nodes built before the update carry the old state factory; the type
+      // holds the current one.
+      const current = (node.host as { definition?: { state?: (props: Record<string, unknown>) => Record<string, unknown> } }).definition?.state
+      const fresh = (current ? current(node.props) : node.state?.(node.props)) ?? {}
+      const value: Record<string, unknown> = {}
+      for (const name of Object.keys(fresh)) value[name] = Object.hasOwn(entry.value, name) ? entry.value[name] : fresh[name]
+      entry = { host: node.host, value, generation }
       context.states.set(key, entry)
     }
     const resolvedProps = { ...node.props, ...entry.value }
@@ -3003,9 +3016,11 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       context.activeTransaction = undefined
     }
     update()
+    const stopHotUpdates = onHotUpdate(() => requestRootUpdate(undefined, true))
     return () => {
       if (stopped) return
       stopped = true
+      stopHotUpdates()
       let failed = false
       let failure: unknown
       const cleanup = (action: () => void) => {

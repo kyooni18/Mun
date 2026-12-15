@@ -1,3 +1,4 @@
+import { adoptHotType } from "../hot.js"
 import {
   closureForKind,
   closureKindOf,
@@ -794,6 +795,21 @@ export class ViewType<Props extends object = Record<string, unknown>> {
 
   bind(target: unknown): void { this.target = target }
 
+  /** Bumped each time hot replacement swaps in a new definition. */
+  hotGeneration = 0
+
+  /**
+   * Hot replacement: take `next`'s definition while keeping this object, which
+   * renderers use as the identity that owns each instance's State.
+   */
+  replaceDefinition(next: ViewType<Props>): void {
+    const target = this.target
+    const generation = this.hotGeneration + 1
+    Object.assign(this, next)
+    this.target = target
+    this.hotGeneration = generation
+  }
+
   createNode(args: readonly unknown[]): ModifiableViewNode {
     if (!this.target) throw new TypeError(`View type ${this.name} is not bound to a constructor`)
     const resolution = resolveInitializer(this.target, args)
@@ -855,7 +871,10 @@ export function defineView<
   Props extends object = Record<string, unknown>,
   Args extends readonly unknown[] = readonly unknown[],
 >(name: string, definition: ViewDefinition<Props>): ViewConstructor<Props, Args> {
-  const viewType = new ViewType(name, definition)
+  const fresh = new ViewType(name, definition)
+  const adopted = adoptHotType(name, fresh)
+  const viewType = adopted.type
+  if (adopted.replaced) viewType.replaceDefinition(fresh)
   const Type = ((...args: unknown[]) => viewType.createNode(args)) as unknown as ViewConstructor<Props, Args>
   Object.defineProperty(Type, munView, { configurable: false, value: true })
   Object.defineProperty(Type, "displayName", { configurable: true, value: name })

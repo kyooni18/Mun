@@ -116,3 +116,21 @@ export default defineConfig({
 ```
 
 The Mün transform must run before the renderer plugin.
+
+## 7. Hot replacement on the web
+
+With the Vite dev server, saving a `.mun` file updates the page without
+reloading it. Each edited View's definition is swapped in place, and every
+mounted instance of it keeps its `@State`:
+
+- State still declared keeps its value; newly declared State starts from its
+  initializer, and removed State is dropped.
+- Instances are matched by file and View name. Renaming a View, or moving it
+  to another file, mounts it fresh.
+- Module-level values (`const`, `Namespace`, module State) are created again
+  by the new module. Views from files that were not edited keep using the old
+  values.
+- Production builds (`vite build`) contain none of this code.
+
+`tests/web-hot.test.mjs` covers the runtime and the plugin. Native builds have
+their own hot reload ([DESKTOP.md](DESKTOP.md)).

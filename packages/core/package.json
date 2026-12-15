@@ -29,6 +29,10 @@
       "types": "./dist/api-manifest.d.ts",
       "import": "./dist/api-manifest.js"
     },
+    "./internal/hot": {
+      "types": "./dist/hot.d.ts",
+      "import": "./dist/hot.js"
+    },
     "./internal/commit": {
       "types": "./dist/commit-hooks.d.ts",
       "import": "./dist/commit-hooks.js"

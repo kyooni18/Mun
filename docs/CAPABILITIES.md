@@ -24,6 +24,7 @@ because they appear there.
 | SSR state payload | partial | `tests/ssr-state.test.mjs`: `renderToHTMLWithState` + `statePayloadScript`; hydrate adopts JSON-serializable `@State` by render order and View name ([SSR state](SSR_STATE.md)). No streaming, server loaders or server mutation |
 | Forms, IME, autofill and accessibility coverage | partial | Native form/submit/input with accessible name and live status. Validation is application code; IME, autofill, field-error framework and screen-reader testing remain |
 | General builder/module/model language | partial | Existing builder branches/loops, observable classes and ES modules retained; not a full Swift implementation or complete type checker |
+| Web hot replacement (Vite dev) | partial | `tests/web-hot.test.mjs`: an edited View swaps its definition in place; kept `@State` survives, new State starts fresh, every mounted root re-renders; dev-only plugin wrapper. Module-level values are re-created; [local development](LOCAL_DEVELOPMENT.md#7-hot-replacement-on-the-web) |
 | Tauri 2 desktop / WKWebView | partial | Real macOS development, HMR, scoped native IO and packaged offline launch; [desktop validation](DESKTOP_VALIDATION.md). Windows/Linux and actual OS IME validation remain open |
 | Native Semantic UI IR, Rust and resident compute | experimental | Explicit native APIs/commands retained independently of the web language path |
 

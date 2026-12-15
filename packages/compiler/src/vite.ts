@@ -78,6 +78,17 @@ function emitCanonicalMunJavaScript(code: string, fileName: string): string {
   }).outputText
 }
 
+/**
+ * Wrap a compiled .mun module for hot replacement. The prefix stays on the
+ * first line so later lines keep their source-map positions.
+ */
+function withHotReplacement(code: string): string {
+  return `import { hotScope as __munHotScope, hotUpdated as __munHotUpdated } from "@mun-ui/core/internal/hot"; __munHotScope(import.meta.url); ${code}
+__munHotScope(undefined)
+if (import.meta.hot) import.meta.hot.accept(() => __munHotUpdated())
+`
+}
+
 export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
   const cache = new Map<string, { source: string; result: MunTransformResult | null }>()
   const maximumCacheEntries = 128
@@ -91,6 +102,9 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
     }
   }
   let sourceMapEnabled = options.sourceMap !== false
+  // Dev server only: .mun modules accept their own updates and re-run under
+  // a hot scope, so View types keep their identity and mounted State survives.
+  let serving = false
   const transform = (source: string, id: string): MunTransformResult | null => {
     const fileName = id.split("?", 1)[0]
     const query = id.slice(fileName.length + (id.includes("?") ? 1 : 0))
@@ -174,9 +188,10 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
     }
     if (!isVue && /\.mun$/i.test(fileName)) assertCanonicalMunSource(source, fileName)
     const lowered = isVue && !isVueScript ? vueSource : transformMunSource(source, fileName)
-    const code = !isVue && /\.mun$/i.test(fileName)
+    const emitted = !isVue && /\.mun$/i.test(fileName)
       ? emitCanonicalMunJavaScript(lowered, fileName)
       : lowered
+    const code = serving && /\.mun$/i.test(fileName) ? withHotReplacement(emitted) : emitted
     const transformed = code === source ? null : {
       code,
       map: sourceMapEnabled ? createMunSourceMap(source, code, fileName) : emptySourceMap(fileName),
@@ -194,7 +209,8 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
   return {
     name: "mun-compiler",
     enforce: "pre" as const,
-    configResolved(resolvedConfig: { build?: { sourcemap?: boolean | "inline" | "hidden" } }) {
+    configResolved(resolvedConfig: { command?: string; build?: { sourcemap?: boolean | "inline" | "hidden" } }) {
+      serving = resolvedConfig.command === "serve"
       // Direct unit tests and non-Vite callers have no resolved config, so the
       // option defaults to the historical detailed-map behavior. In a real
       // Vite build, honor build.sourcemap unless explicitly overridden.
