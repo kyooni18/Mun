@@ -745,13 +745,34 @@ function concealLiveText(element: Element): Concealment {
   }
 }
 
+function hasRangeGeometry(doc: Document): boolean {
+  return typeof doc.createRange?.().getBoundingClientRect === "function"
+}
+
+// DOM ranges expose caret positions even inside ligatures. Treat connected
+// words as indivisible when cutting windows from a shaped row. Keep digits
+// independent in mixed labels such as "오전 7:30" and "6.0 days".
+function textPlaces(overlay: HTMLElement, text: string): string[] {
+  const parts = graphemes(text)
+  if (!hasRangeGeometry(overlay.ownerDocument)) return parts
+  const places: string[] = []
+  let joining = false
+  for (const part of parts) {
+    const letter = /[\p{L}\p{M}]/u.test(part)
+    if (letter && joining) places[places.length - 1] += part
+    else places.push(part)
+    joining = letter
+  }
+  return places
+}
+
 /** Grapheme (or whole-string) boxes, relative to a box of `width` laid out with the host's text style. */
 function measureTextRow(overlay: HTMLElement, segments: readonly string[], width: number): ContentRect[] {
   // One unbroken text node, measured with ranges: a span per grapheme broke
   // the font's kerning, so glyphs (a colon between digits most visibly) sat
   // a pixel or two off the live text and jumped when the overlay left.
   const doc = overlay.ownerDocument
-  if (typeof doc.createRange !== "function" || typeof doc.createRange().getBoundingClientRect !== "function") return measureSpanRow(overlay, segments, width)
+  if (!hasRangeGeometry(doc)) return measureSpanRow(overlay, segments, width)
   const row = doc.createElement("div")
   row.style.cssText = "position:absolute;inset:0;white-space:pre;"
   const node = doc.createTextNode(segments.join(""))
@@ -950,6 +971,7 @@ function runTextTransition(
   const glyphs = specs.map(spec => {
     const span = spec.span ?? glyphSpan(overlay, spec)
     span.setAttribute("data-mun-text-place", spec.place)
+    span.style.left = `${spec.context?.lead ?? spec.lead ?? 0}px`
     overlay.appendChild(span)
     const fades = spec.fromLook.opacity !== spec.toLook.opacity
     const blurs = spec.fromLook.blur !== 0 || spec.toLook.blur !== 0
@@ -981,14 +1003,13 @@ function runTextTransition(
       // one; fading over the whole duration stacked ghost digits.
       const fade = glyph.spec.place === "leftover" ? Math.min(1, progress * 5) : progress
       const opacity = fromLook.opacity + (toLook.opacity - fromLook.opacity) * fade
-      const blur = fromLook.blur + (toLook.blur - fromLook.blur) * progress
+      const blur = Math.max(0, fromLook.blur + (toLook.blur - fromLook.blur) * progress)
       glyph.x = x
       glyph.y = y
       glyph.current = { opacity, scale, blur }
       // Put the measured row origin in layout coordinates. The browser
       // rasterizes it with the same subpixel policy as ordinary inline text.
       const lead = glyph.spec.context?.lead ?? glyph.spec.lead ?? 0
-      glyph.span.style.left = `${lead}px`
       glyph.span.style.transform = x === lead && y === 0 && scale === 1 ? "" : `translate(${x - lead}px, ${y}px)${scale === 1 ? "" : ` scale(${scale})`}`
       if (glyph.fades || opacity !== 1) glyph.span.style.opacity = String(opacity)
       if (glyph.blurs) glyph.span.style.filter = `blur(${blur}px)`
@@ -1090,11 +1111,9 @@ function graphemeReplacementSpecs(
   to: string,
   roll: number | undefined,
 ): TextGlyphSpec[] | undefined {
-  // A caret boundary can bisect a ligature or joining cluster. Keep
-  // contextual words intact instead of rolling through connected ink.
-  if (/[^0-9.,: +%/−-]/u.test(from + to) && typeof overlay.ownerDocument.createRange?.().getBoundingClientRect === "function") return undefined
-  const oldValues = graphemes(from)
-  const newValues = graphemes(to)
+  if (from.length + to.length > 2048 || /[\n\r]/.test(from + to)) return undefined
+  const oldValues = textPlaces(overlay, from)
+  const newValues = textPlaces(overlay, to)
   // LCS gives stable repeated-grapheme matching, but its matrix is O(n*m).
   // Long prose is better served by a bounded whole-text fallback than by
   // allocating a large table for an effect intended primarily for labels.
@@ -1130,7 +1149,7 @@ function graphemeReplacementSpecs(
       fromLook: roll === undefined ? look(0, 0.88) : hidden, toLook: solid,
     })
   }
-  if (typeof overlay.ownerDocument.createRange?.().getBoundingClientRect !== "function") return specs
+  if (!hasRangeGeometry(overlay.ownerDocument)) return specs
   return shapedPlaces(specs, from, to, oldLayout, newLayout, oldBox, newBox)
 }
 
@@ -1188,23 +1207,17 @@ function odometerSpecs(
   to: string,
   direction: number,
 ): TextGlyphSpec[] | undefined {
-  // A caret boundary can bisect a ligature or joining cluster. Keep
-  // contextual words intact instead of rolling through connected ink.
-  if (/[^0-9.,: +%/−-]/u.test(from + to) && typeof overlay.ownerDocument.createRange?.().getBoundingClientRect === "function") return undefined
-  const oldValues = graphemes(from)
-  const newValues = graphemes(to)
+  if (from.length + to.length > 2048 || /[\n\r]/.test(from + to)) return undefined
+  const oldValues = textPlaces(overlay, from)
+  const newValues = textPlaces(overlay, to)
   const places = Math.max(oldValues.length, newValues.length)
   if (places > maximumOdometerPlaces) return undefined
   const oldLayout = measureTextRow(overlay, oldValues, oldBox.width)
   const newLayout = measureTextRow(overlay, newValues, newBox.width)
   const fallbackRect = { left: 0, top: 0, width: 0, height: newBox.height }
-  // One glyph's height: the box can be several lines tall when text wraps,
-  // which threw digits across neighbouring lines. The window mask (see
-  // maskOdometer) hides a glyph that has travelled this far.
+  // Keep travel proportional to a single line.
   const lineHeight = newLayout.find(rect => rect && rect.height > 0)?.height ?? newBox.height
-  // As in SwiftUI's numericText: a digit travels a little over half a line
-  // and blurs and fades as it goes, so nothing needs a hard window and no
-  // glyph is ever cut off at the box edge.
+  // Blur is applied outside the place window.
   const distance = Math.max(4, lineHeight * 0.6)
   const gone: TextLook = { opacity: 0, scale: 1, blur: Math.max(2, lineHeight * 0.12) }
   const specs: TextGlyphSpec[] = []
@@ -1241,7 +1254,7 @@ function odometerSpecs(
       })
     }
   }
-  if (typeof overlay.ownerDocument.createRange?.().getBoundingClientRect !== "function") return specs
+  if (!hasRangeGeometry(overlay.ownerDocument)) return specs
   return shapedPlaces(specs, from, to, oldLayout, newLayout, oldBox, newBox)
 }
 
