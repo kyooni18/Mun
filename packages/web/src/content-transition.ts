@@ -935,6 +935,23 @@ function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
   return span
 }
 
+// Each place exposes only part of a shaped row. Clipping its text-shadow
+// would leave a rectangular slice of *every* neighbour's halo. Cast the
+// shadow from the assembled ink instead. CSS text-shadow uses a blur radius,
+// while drop-shadow takes the Gaussian standard deviation (half the radius).
+function moveShadowOutsidePlaces(overlay: HTMLElement): void {
+  const shadow = overlay.style.textShadow
+  if (!shadow || shadow === "none") return
+  const filters = shadow.split(/,(?![^()]*\))/).map(layer => {
+    let length = 0
+    const args = layer.trim().replace(/-?[\d.]+px/g, value =>
+      ++length === 3 ? `${parseFloat(value) / 2}px` : value)
+    return `drop-shadow(${args})`
+  })
+  overlay.style.filter = filters.join(" ")
+  if (overlay.style.filter) overlay.style.textShadow = "none"
+}
+
 function runTextTransition(
   element: Element,
   overlay: HTMLElement,
@@ -944,6 +961,7 @@ function runTextTransition(
   to: string,
   handoff: readonly TextHandoffGlyph[] | undefined,
 ): MotionHandle {
+  if (specs.some(spec => spec.context)) moveShadowOutsidePlaces(overlay)
   if (handoff) {
     // Continue from what the previous transition shows: shared glyphs start
     // at its current place and look, glyphs it was not showing start hidden,
