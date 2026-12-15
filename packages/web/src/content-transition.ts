@@ -890,15 +890,6 @@ const absolutePoint = (box: ContentRect, rect: ContentRect, dx = 0, dy = 0): Tex
   ({ x: box.left + rect.left + dx, y: box.top + rect.top + dy, absolute: true })
 const relativePoint = (rect: ContentRect, dx = 0, dy = 0): TextPoint => ({ x: rect.left + dx, y: rect.top + dy, absolute: false })
 
-// Live text sits on whole device pixels vertically everywhere; WebKit keeps
-// glyphs at fractional x while Blink snaps them. Glyphs placed the same way
-// rasterize exactly where the live text does instead of a pixel off.
-const snapsX = typeof navigator === "undefined" || !/AppleWebKit/.test(navigator.userAgent) || /Chrome|Chromium|Edg\//.test(navigator.userAgent)
-const snapPx = (value: number) => {
-  const dpr = (typeof globalThis.devicePixelRatio === "number" && globalThis.devicePixelRatio) || 1
-  return Math.round(value * dpr) / dpr
-}
-
 function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
   const span = overlay.ownerDocument.createElement("span")
   span.style.cssText = "position:absolute;left:0;top:0;white-space:pre;transform-origin:center;"
@@ -989,7 +980,11 @@ function runTextTransition(
       glyph.x = x
       glyph.y = y
       glyph.current = { opacity, scale, blur }
-      glyph.span.style.transform = x === 0 && y === 0 && scale === 1 ? "" : `translate(${snapsX ? (snapPx(rect.left + x * rect.sx) - rect.left) / rect.sx : x}px, ${(snapPx(rect.top + y * rect.sy) - rect.top) / rect.sy}px)${scale === 1 ? "" : ` scale(${scale})`}`
+      // Put the measured row origin in layout coordinates. The browser
+      // rasterizes it with the same subpixel policy as ordinary inline text.
+      const lead = glyph.spec.context?.lead ?? 0
+      glyph.span.style.left = `${lead}px`
+      glyph.span.style.transform = x === lead && y === 0 && scale === 1 ? "" : `translate(${x - lead}px, ${y}px)${scale === 1 ? "" : ` scale(${scale})`}`
       if (glyph.fades) glyph.span.style.opacity = String(opacity)
       if (glyph.blurs) glyph.span.style.filter = `blur(${blur}px)`
     }
@@ -1128,6 +1123,7 @@ function graphemeReplacementSpecs(
       fromLook: roll === undefined ? look(0, 0.88) : hidden, toLook: solid,
     })
   }
+  if (typeof overlay.ownerDocument.createRange?.().getBoundingClientRect !== "function") return specs
   return shapedPlaces(specs, from, to, oldLayout, newLayout, oldBox, newBox)
 }
 
@@ -1230,12 +1226,12 @@ function odometerSpecs(
       })
     }
   }
+  if (typeof overlay.ownerDocument.createRange?.().getBoundingClientRect !== "function") return specs
   return shapedPlaces(specs, from, to, oldLayout, newLayout, oldBox, newBox)
 }
 
 function shapedPlaces(specs: TextGlyphSpec[], from: string, to: string,
   oldLayout: ContentRect[], newLayout: ContentRect[], oldBox: ContentRect, newBox: ContentRect): TextGlyphSpec[] {
-  if (typeof document === "undefined") return specs
   return specs.map(spec => {
     const exiting = spec.place === "out"
     const key = exiting ? spec.oldKey : spec.newKey
