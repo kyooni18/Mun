@@ -35,14 +35,25 @@ export interface RouteOptions<P extends string = string> {
    * `signal`. Loaders do not run for SSR or the first client render.
    */
   readonly load?: (params: RouteParams<P>, signal: AbortSignal) => unknown
+  /**
+   * Nested routes, matched against the rest of the path after this route's
+   * pattern. This route's content then receives the matched child's View as
+   * its third argument and renders it where the child belongs; the layout
+   * keeps its nodes and State while only the child changes. A child receives
+   * the parent's params merged with its own. Use `Route("", ...)` as the index.
+   */
+  readonly children?: readonly RouteDefinition<any>[]
 }
 
 export interface RouteDefinition<P extends string = string> {
   readonly pattern: P
   match(path: string): RouteParams<P> | null
   href(params: RouteParams<P>): string
-  readonly content: (params: RouteParams<P>, data?: unknown) => ViewValue
+  readonly content: (params: RouteParams<P>, data?: unknown, child?: ViewValue) => ViewValue
   readonly load?: RouteOptions<P>["load"]
+  readonly children?: readonly RouteDefinition<any>[]
+  /** Match the leading segments of `parts`; returns params and how many were consumed. */
+  matchPrefix(parts: readonly string[]): { params: Record<string, string | number>; consumed: number } | null
 }
 
 interface Segment { literal?: string; name?: string; type?: "int" | "string" }
@@ -62,38 +73,64 @@ function pathnameOf(url: string): string {
   return path.startsWith("/") ? path : `/${path}`
 }
 
-export function Route<P extends string>(pattern: P, content: (params: RouteParams<P>, data?: unknown) => ViewValue, options: RouteOptions<P> = {}): RouteDefinition<P> {
+export function Route<P extends string>(pattern: P, content: (params: RouteParams<P>, data?: unknown, child?: ViewValue) => ViewValue, options: RouteOptions<P> = {}): RouteDefinition<P> {
   const segments = parsePattern(pattern)
   if (options.load !== undefined && typeof options.load !== "function") throw new TypeError(`Route "${pattern}": load must be a function`)
-  return Object.freeze({
+  if (options.children !== undefined && !Array.isArray(options.children)) throw new TypeError(`Route "${pattern}": children must be an array of Route`)
+  const matchPrefix = (parts: readonly string[]) => {
+    if (parts.length < segments.length) return null
+    const params: Record<string, string | number> = {}
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i]!
+      let part: string
+      try { part = decodeURIComponent(parts[i]!) } catch { return null }
+      if (segment.literal !== undefined) {
+        if (segment.literal !== part) return null
+      } else if (segment.type === "int") {
+        const value = Number(part)
+        if (!/^-?\d+$/.test(part) || !Number.isSafeInteger(value)) return null
+        params[segment.name!] = value
+      } else {
+        params[segment.name!] = part
+      }
+    }
+    return { params, consumed: segments.length }
+  }
+  const route: RouteDefinition<P> = Object.freeze({
     pattern,
     content,
     ...(options.load ? { load: options.load } : {}),
+    ...(options.children ? { children: Object.freeze([...options.children]) } : {}),
+    matchPrefix,
     match(url: string) {
-      const parts = pathnameOf(url).split("/").filter(Boolean)
-      if (parts.length !== segments.length) return null
-      const params: Record<string, string | number> = {}
-      for (let i = 0; i < segments.length; i++) {
-        const segment = segments[i]!
-        let part: string
-        try { part = decodeURIComponent(parts[i]!) } catch { return null }
-        if (segment.literal !== undefined) {
-          if (segment.literal !== part) return null
-        } else if (segment.type === "int") {
-          const value = Number(part)
-          if (!/^-?\d+$/.test(part) || !Number.isSafeInteger(value)) return null
-          params[segment.name!] = value
-        } else {
-          params[segment.name!] = part
-        }
-      }
-      return params as RouteParams<P>
+      const chain = resolveRoutes([route], pathnameOf(url).split("/").filter(Boolean))
+      return chain ? chain.at(-1)!.params as RouteParams<P> : null
     },
     href(params: RouteParams<P>) {
       const values = params as Record<string, unknown>
       return "/" + segments.map(segment => segment.literal ?? encodeURIComponent(String(values[segment.name!]))).join("/")
     },
   })
+  return route
+}
+
+interface MatchedRoute { route: RouteDefinition<any>; params: Record<string, string | number> }
+
+/** The matched route chain, outermost first, with params merged downward. */
+function resolveRoutes(routes: readonly RouteDefinition<any>[], parts: readonly string[], inherited: Record<string, string | number> = {}): MatchedRoute[] | null {
+  for (const route of routes) {
+    const prefix = route.matchPrefix(parts)
+    if (!prefix) continue
+    const params = { ...inherited, ...prefix.params }
+    const rest = parts.slice(prefix.consumed)
+    if (!route.children) {
+      if (rest.length === 0) return [{ route, params }]
+      continue
+    }
+    const inner = resolveRoutes(route.children, rest, params)
+    if (inner) return [{ route, params }, ...inner]
+  }
+  return null
 }
 
 const location = State("/")
@@ -188,24 +225,18 @@ export function currentLocation(): string {
 // Routes of the rendered routers, by pattern, so navigation can find a loader
 // before anything renders. Re-rendering a router overwrites its entries.
 const knownRoutes = new Map<string, RouteDefinition<any>>()
+const routesOf = () => [...knownRoutes.values()]
 const pending = State<string | null>(null)
 let pendingController: AbortController | undefined
-let loaded: { url: string; data: unknown } | undefined
-
-function matchKnown(url: string): { route: RouteDefinition<any>; params: object } | undefined {
-  for (const route of knownRoutes.values()) {
-    const params = route.match(url)
-    if (params) return { route, params }
-  }
-  return undefined
-}
+let loaded: { url: string; data: Map<RouteDefinition<any>, unknown> } | undefined
 
 /** Commit `apply` now, or after the target route's loader settles. */
 function commitNavigation(url: string, apply: () => void): void {
   pendingController?.abort()
   pendingController = undefined
-  const found = matchKnown(url)
-  if (!found?.route.load) {
+  const chain = resolveRoutes(routesOf(), pathnameOf(url).split("/").filter(Boolean)) ?? []
+  const loading = chain.filter(entry => entry.route.load)
+  if (loading.length === 0) {
     pending.value = null
     apply()
     return
@@ -213,16 +244,18 @@ function commitNavigation(url: string, apply: () => void): void {
   const controller = new AbortController()
   pendingController = controller
   pending.value = url
-  const finish = (data: unknown) => {
-    if (controller.signal.aborted) return
-    pendingController = undefined
-    loaded = { url: pathnameOf(url), data }
-    pending.value = null
-    apply()
-  }
-  Promise.resolve()
-    .then(() => found.route.load!(found.params as never, controller.signal))
-    .then(finish, () => finish(undefined))
+  // Every loader on the chain runs in parallel; a rejection yields undefined
+  // for that route only.
+  Promise.all(loading.map(entry => Promise.resolve()
+    .then(() => entry.route.load!(entry.params as never, controller.signal))
+    .then(value => [entry.route, value] as const, () => [entry.route, undefined] as const)))
+    .then(results => {
+      if (controller.signal.aborted) return
+      pendingController = undefined
+      loaded = { url: pathnameOf(url), data: new Map(results) }
+      pending.value = null
+      apply()
+    })
 }
 
 /** The URL a navigation is loading, or null. Reading it subscribes the reading View. */
@@ -285,9 +318,15 @@ export const NavigationRouter = defineView<RouterProps>("NavigationRouter", {
   body: props => {
     const path = currentLocation()
     for (const route of props.routes) knownRoutes.set(route.pattern, route)
-    for (const route of props.routes) {
-      const params = route.match(path)
-      if (params) return route.content(params, loaded?.url === pathnameOf(path) ? loaded.data : undefined)
+    const chain = resolveRoutes(props.routes, pathnameOf(path).split("/").filter(Boolean))
+    if (chain) {
+      const data = loaded?.url === pathnameOf(path) ? loaded.data : undefined
+      let child: ViewValue | undefined
+      for (let i = chain.length - 1; i >= 0; i--) {
+        const { route, params } = chain[i]!
+        child = route.content(params as never, data?.get(route), child)
+      }
+      return child!
     }
     return props.fallback ? props.fallback(path) : Element("p", { "data-mun-route": "unmatched" }, () => [Text(`No route for ${pathnameOf(path)}`)])
   },

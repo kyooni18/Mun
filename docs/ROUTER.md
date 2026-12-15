@@ -40,6 +40,29 @@ struct App: View {
 - `currentLocation()` returns the current path+query+hash and subscribes the
   reading View.
 
+## Nested routes
+
+A route with `children` is a layout. Its content receives the matched child's
+View as the third argument and places it where the child belongs:
+
+```swift
+Route("/projects/:id<int>", (p, data, child) => ProjectShell(id: p.id, content: child), { children: [
+  Route("", p => Overview()),
+  Route("tasks/:task<int>", p => TaskPane(project: p.id, task: p.task))
+] })
+```
+
+- Child patterns are relative to the parent's. `Route("")` is the index child.
+- A child's params include the parent's (`p.id` above).
+- A layout matches only when one of its children matches the rest of the
+  path. With no index child, `/projects/3` falls through to the next route.
+- The layout keeps its DOM nodes and State while only the child changes.
+  Moving between projects re-renders it with new params.
+- Each route on the matched chain may have a `load`. They run in parallel
+  and navigation waits for all of them; each content gets its own data.
+- `route.match(url)` on a layout returns the merged params of the deepest
+  match. `href` only builds the route's own pattern.
+
 ## Loaders
 
 `Route(pattern, content, { load })` loads data before navigation to the route
@@ -91,5 +114,5 @@ and history back.
 
 ## Limits
 
-No nested routes/layout outlets, no loader timeout or cancel-on-unmount, no inner scroll-view restoration and no base-path option yet. The existing
+No loader timeout or cancel-on-unmount, no inner scroll-view restoration and no base-path option yet. The existing
 `NavigationStack(path:destinations:)` in-memory stack is unchanged.

@@ -23,6 +23,7 @@ test("tasks example: SSR list hydrates from the payload, then the form posts and
 
   const requests = []
   const dom = new JSDOM(`<div id=app>${html}</div>${statePayloadScript(payload)}`, { url: "http://localhost/" })
+  dom.window.scrollTo = () => {}
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, history: dom.window.history, location: dom.window.location })
   globalThis.fetch = async (url, init = {}) => {
     requests.push(`${init.method ?? "GET"} ${url}`)

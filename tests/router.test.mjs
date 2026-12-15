@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom"
 import { compileMunFile, diagnoseMunSource } from "../packages/compiler/dist/index.js"
 import { mount, renderToHTML } from "../packages/web/dist/index.js"
 import { NavigationRouter, Route, RouteLink, navigate, pendingLocation } from "../packages/core/dist/router.js"
-import { Text } from "../packages/core/dist/index.js"
+import { Element, Text, VStack } from "../packages/core/dist/index.js"
 
 const coreURL = new URL("../packages/core/dist/index.js", import.meta.url).href
 const routerURL = new URL("../packages/core/dist/router.js", import.meta.url).href
@@ -66,6 +66,7 @@ test("router renders the requested URL on the server, hydrates in place and foll
   assert.doesNotMatch(html, /Home page/)
 
   const dom = new JSDOM(`<div id=app>${html}</div>`, { url: "http://localhost/users/7" })
+  dom.window.scrollTo = () => {}
   const { window } = dom
   const previous = { window: globalThis.window }
   globalThis.window = window
@@ -91,6 +92,7 @@ test("router renders the requested URL on the server, hydrates in place and foll
 
 test("RouteLink leaves new-tab, download and cross-origin clicks to the browser", () => {
   const dom = new JSDOM("", { url: "http://localhost/start" })
+  dom.window.scrollTo = () => {}
   const previous = globalThis.window
   globalThis.window = dom.window
   const click = () => ({ defaultPrevented: false, button: 0, prevented: false, preventDefault() { this.prevented = true } })
@@ -113,6 +115,7 @@ test("RouteLink leaves new-tab, download and cross-origin clicks to the browser"
 
 test("a route loader holds the current route and URL until it settles; a newer navigation aborts it", async () => {
   const dom = new JSDOM("<div id=app></div>", { url: "http://localhost/" })
+  dom.window.scrollTo = () => {}
   const { window } = dom
   const previous = globalThis.window
   globalThis.window = window
@@ -153,6 +156,7 @@ test("a route loader holds the current route and URL until it settles; a newer n
 
 test("navigation starts new entries at the top and back/forward restores each entry's scroll", async () => {
   const dom = new JSDOM("<div id=app></div>", { url: "http://localhost/" })
+  dom.window.scrollTo = () => {}
   const { window } = dom
   const previous = globalThis.window
   globalThis.window = window
@@ -183,5 +187,40 @@ test("navigation starts new entries at the top and back/forward restores each en
     dispose()
     globalThis.window = previous
     window.close()
+  }
+})
+
+test("nested routes keep the layout's nodes while the child changes, merge params and run every loader", async () => {
+  const loads = []
+  const routes = [Route("/projects/:id<int>", (p, data, child) => VStack(() => [Element("aside", {}, () => [Text(`Project ${p.id} ${data}`)]), child]), {
+    load: p => { loads.push(`project ${p.id}`); return "loaded" },
+    children: [
+      Route("", () => Text("Overview")),
+      Route("tasks/:task<int>", p => Text(`Task ${p.task} of ${p.id}`), { load: p => { loads.push(`task ${p.task}`) } }),
+    ],
+  })]
+  assert.deepEqual(routes[0].match("/projects/3/tasks/9"), { id: 3, task: 9 })
+  assert.equal(routes[0].match("/projects/3/nope"), null)
+  assert.match(renderToHTML(NavigationRouter(routes), { url: "/projects/3" }), /Project 3.*Overview/s)
+
+  const dom = new JSDOM("<div id=app></div>", { url: "http://localhost/projects/3" })
+  dom.window.scrollTo = () => {}
+  const previous = globalThis.window
+  globalThis.window = dom.window
+  const { NavigationRouter: Router, navigate: go } = await import("../packages/core/dist/router.js?nested")
+  const root = dom.window.document.querySelector("#app")
+  const dispose = mount(Router(routes), root)
+  try {
+    const aside = root.querySelector("aside")
+    go("/projects/3/tasks/9")
+    for (let i = 0; i < 3; i++) { await new Promise(resolve => setTimeout(resolve, 0)); await flush() }
+    assert.deepEqual(loads, ["project 3", "task 9"])
+    assert.match(root.textContent, /Project 3 loaded/)
+    assert.match(root.textContent, /Task 9 of 3/)
+    assert.equal(root.querySelector("aside"), aside, "the layout's DOM node survives a child change")
+  } finally {
+    dispose()
+    globalThis.window = previous
+    dom.window.close()
   }
 })
