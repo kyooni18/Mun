@@ -1468,3 +1468,23 @@ export const App = defineView("App", { initializers: [initializer("App()", args 
   const output = transformMunSource(source, "ImplicitStateCollection.mun.ts")
   assert.match(output, /ForEach\.viewType\.createNodeCompiled\(0, \[items\.value, compiledCollectionContent/)
 })
+
+test("x.d.mun.ts sidecars let tsc check imports of .mun modules against their annotations", async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  const { writeMunDeclarations } = await import("../packages/compiler/dist/index.js")
+  const dir = mkdtempSync(join(tmpdir(), "mun-types-"))
+  try {
+    const mun = join(dir, "Card.mun")
+    writeFileSync(mun, `export interface CardInput { readonly title: string }\nexport function cardView(input: CardInput, plain) {\n  return Card(title: input.title)\n}\nstruct Card: View {\n  let title\n  var body: some View { Text(title) }\n}\n`)
+    assert.equal(writeMunDeclarations(mun), true)
+    assert.equal(writeMunDeclarations(mun), false, "unchanged sidecar is not rewritten")
+    writeFileSync(join(dir, "use.ts"), `import { cardView } from "./Card.mun"\ncardView({ title: "a" }, 1)\ncardView({ title: 1 }, 1)\n`)
+    const program = ts.createProgram([join(dir, "use.ts")], { allowArbitraryExtensions: true, noEmit: true, strict: true, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, skipLibCheck: true, types: [] })
+    const errors = ts.getPreEmitDiagnostics(program).filter(d => d.file?.fileName.endsWith("use.ts"))
+    assert.deepEqual(errors.map(d => ts.getLineAndCharacterOfPosition(d.file, d.start).line), [2], errors.map(d => ts.flattenDiagnosticMessageText(d.messageText, "\n")).join("\n"))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

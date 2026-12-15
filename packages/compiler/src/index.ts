@@ -67,6 +67,7 @@ export type {
 } from "@mun-ui/core"
 export { resolveSemanticCall, resolveSemanticInitializer, SemanticModel } from "@mun-ui/core"
 export { createMunSourceMap, mapGeneratedPosition, mapOriginalPosition } from "./source-map.js"
+export { emitMunDeclarations, munDeclarationPath, writeMunDeclarations } from "./declarations.js"
 export type { MunSourceMapAnchor, MunSourcePosition } from "./source-map.js"
 
 export function compileMunFile(source: string, fileName = "mun-source.mun"): MunTransformResult {

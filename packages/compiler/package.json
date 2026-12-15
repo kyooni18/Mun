@@ -1,7 +1,7 @@
 {
   "name": "@mun-ui/compiler",
   "version": "0.2.3",
-  "description": "Compiler for canonical .mun source and Mün Semantic UI IR.",
+  "description": "Compiler for canonical .mun source and M\u00fcn Semantic UI IR.",
   "type": "module",
   "files": [
     "dist"
@@ -31,5 +31,8 @@
   "sideEffects": false,
   "publishConfig": {
     "access": "public"
+  },
+  "bin": {
+    "mun-types": "./dist/types-cli.js"
   }
 }

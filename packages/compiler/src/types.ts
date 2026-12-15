@@ -44,6 +44,11 @@ export interface MunVitePluginOptions {
   /** Generate detailed compiler maps for transformed modules (default: true). */
   readonly sourceMap?: boolean
   /**
+   * Write `x.d.mun.ts` beside each compiled `x.mun` (default: false), so
+   * TypeScript with `allowArbitraryExtensions` types `.mun` imports per file.
+   */
+  readonly declarations?: boolean
+  /**
    * Optional transitional Vue-host codegen. When configured, importing a
    * `.mun` source with `?vue-host` emits a thin runtime placement component
    * from the selected Mun initializer plan. Use generateVueHostModule for a

@@ -6,6 +6,7 @@ import { createMunExecutionPlan } from "./execution-plan.js"
 import { generateVueHostModule } from "./vue-host.js"
 import { assertCanonicalMunSource } from "./analysis.js"
 import type { MunSourceMap, MunTransformResult, MunVitePluginOptions } from "./types.js"
+import { munDeclarationPath, writeMunDeclarations } from "./declarations.js"
 
 const MUN_SOURCE_RE = /\.mun(?:\.tsx?)?$/i
 const HOST_SCRIPT_RE = /\.[cm]?[jt]sx?$/i
@@ -187,6 +188,10 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
       return null
     }
     if (!isVue && /\.mun$/i.test(fileName)) assertCanonicalMunSource(source, fileName)
+    if (options.declarations && /\.mun$/i.test(fileName)) {
+      // Types are a convenience for the editor and tsc; never fail the build on them.
+      try { writeMunDeclarations(fileName, source) } catch (error) { console.warn(`[mun] ${munDeclarationPath(fileName)}: ${error instanceof Error ? error.message : String(error)}`) }
+    }
     const lowered = isVue && !isVueScript ? vueSource : transformMunSource(source, fileName)
     const emitted = !isVue && /\.mun$/i.test(fileName)
       ? emitCanonicalMunJavaScript(lowered, fileName)

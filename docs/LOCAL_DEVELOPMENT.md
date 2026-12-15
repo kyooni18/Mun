@@ -134,3 +134,27 @@ mounted instance of it keeps its `@State`:
 
 `tests/web-hot.test.mjs` covers the runtime and the plugin. Native builds have
 their own hot reload ([DESKTOP.md](DESKTOP.md)).
+
+## 8. TypeScript types for `.mun` imports
+
+TypeScript files that import a `.mun` module get its types from a generated
+sidecar, `x.d.mun.ts`, which TypeScript resolves for `import "./x.mun"` when
+`allowArbitraryExtensions` is on:
+
+```jsonc
+// tsconfig.json
+{ "compilerOptions": { "allowArbitraryExtensions": true } }
+```
+
+Generate the sidecars with `munPlugin({ declarations: true })` while Vite runs,
+or with `mun-types [paths]` (default `src`) before `tsc`; `mun-types --check`
+fails in CI when one is stale. TypeScript emits them from the compiled module,
+so annotate exported functions in `.mun` to get precise types:
+
+```swift
+import type { ViewGraphValue } from "@mun-ui/core"
+export function cardView(input: CardInput): ViewGraphValue { ... }
+```
+
+Unannotated parameters and results are `any`. Commit the sidecars or ignore
+`*.d.mun.ts`; either works, as long as CI runs one of the generators.
