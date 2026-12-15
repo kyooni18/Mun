@@ -13,6 +13,8 @@ export class WebGLUniformBinder {
     requestFrame?: (callback: FrameRequestCallback) => any;
     cancelFrame?: (id: any) => void;
     flushInitial?: boolean;
+    /** Runs after a flush wrote at least one uniform: draw here to render only on change. */
+    onFlush?: (writes: number) => void;
   });
   add(binding: WebGLUniformBinding): this;
   flush(): number;

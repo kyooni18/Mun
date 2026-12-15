@@ -17,11 +17,14 @@ export class WebGLUniformBinder {
     requestFrame,
     cancelFrame,
     flushInitial = true,
+    onFlush,
   } = {}) {
     if (!gl) throw new TypeError('WebGLUniformBinder requires a WebGL-like context.');
     this.gl = gl;
     this.program = program;
     this.autoUseProgram = autoUseProgram;
+    // Called after a flush wrote uniforms, so the owner draws only on change.
+    this.onFlush = typeof onFlush === 'function' ? onFlush : null;
     this.entries = [];
     this.unsubscribers = [];
     this.dirtyCount = 0;
@@ -73,6 +76,7 @@ export class WebGLUniformBinder {
       writes += 1;
     }
     this.dirtyCount = 0;
+    if (writes > 0) this.onFlush?.(writes);
     return writes;
   }
 

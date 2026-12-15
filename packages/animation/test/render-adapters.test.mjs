@@ -44,6 +44,7 @@ test('WebGL adapter caches locations and batches dirty uniform writes', () => {
   const y = motionValue(2);
   const calls = [];
   let locations = 0;
+  const draws = [];
   const gl = {
     getUniformLocation(_program, name) { locations += 1; return { name }; },
     useProgram(program) { calls.push(['use', program]); },
@@ -55,6 +56,7 @@ test('WebGL adapter caches locations and batches dirty uniform writes', () => {
     { name: 'uPosition', values: [x, y] },
   ], {
     flushInitial: false,
+    onFlush: (writes) => draws.push(writes),
     requestFrame: (cb) => frames.request(cb),
     cancelFrame: () => frames.cancel(),
   });
@@ -69,6 +71,9 @@ test('WebGL adapter caches locations and batches dirty uniform writes', () => {
     ['1f', 'uX', 8],
     ['2fv', 'uPosition', 8, 9],
   ]);
+  // One draw per flush that wrote uniforms; an idle frame draws nothing.
+  frames.run(32);
+  assert.deepEqual(draws, [2, 2]);
   binder.dispose();
 });
 
