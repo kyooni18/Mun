@@ -610,9 +610,11 @@ for (const disableLayout of [false, true]) test(`@mun-ui/web ${disableLayout ? "
     assert.equal(element.style.scale, "", "the box must not scale its contents")
     assert.equal(element.style.translate, "")
   } else {
-    assert.notEqual(element.style.scale, "", "intrinsic width delta should produce an independent FLIP scale channel")
+    // As in SwiftUI, resized text lays out again and moves; it never stretches.
+    assert.equal(element.style.scale, "", "a text box must not scale its glyphs")
+    assert.notEqual(element.style.translate, "", "the size change still moves the box's center")
     await new Promise(resolve => setTimeout(resolve, 130))
-    assert.match(element.style.scale, /^1(?:\.0+)? 1(?:\.0+)?$/)
+    assert.match(element.style.translate, /^0px(?: 0px)?$/)
   }
 
   unmount()

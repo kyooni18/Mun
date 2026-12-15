@@ -1084,8 +1084,12 @@ export function animateDomLayout(
   if (!(after.width > 0) || !(after.height > 0) || !(before.width > 0) || !(before.height > 0)) return false
   const dx = before.left + before.width / 2 - (after.left + after.width / 2)
   const dy = before.top + before.height / 2 - (after.top + after.height / 2)
-  const sx = before.width / after.width
-  const sy = before.height / after.height
+  // Scaling a box that holds text squeezes its glyphs, which text never does
+  // in SwiftUI: a resized Text lays out again and only moves. Such boxes
+  // keep the translate half of FLIP and take their new size at once.
+  const textual = (element.textContent ?? "").trim().length > 0
+  const sx = textual ? 1 : before.width / after.width
+  const sy = textual ? 1 : before.height / after.height
   const moved = Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01
   const resized = Math.abs(sx - 1) >= 0.0001 || Math.abs(sy - 1) >= 0.0001
   if (!moved && !resized) return false

@@ -595,7 +595,10 @@ function copyTextStyle(source: Element, target: HTMLElement): void {
   try {
     const style = source.ownerDocument.defaultView?.getComputedStyle(source)
     if (!style) return
-    for (const name of ["font", "font-family", "font-size", "font-weight", "font-style", "letter-spacing", "line-height", "color", "text-align", "text-transform", "direction", "white-space"]) {
+    for (const name of ["font", "font-family", "font-size", "font-weight", "font-style", "letter-spacing", "line-height", "color", "text-align", "text-transform", "direction", "white-space",
+      // How the glyphs look, not just where they sit: a rolling digit without
+      // the host's shadow or numeral style flickers flat for the roll.
+      "text-shadow", "font-variant-numeric", "font-feature-settings", "font-variation-settings", "-webkit-text-stroke"]) {
       const value = style.getPropertyValue(name)
       if (value) target.style.setProperty(name, value)
     }
@@ -634,6 +637,9 @@ function hostFrame(element: Element): HostFrame | undefined {
     typeof layout === "number" && layout > 0 && Math.abs(visual - layout) > 1 ? { size: layout, scale: visual / layout } : { size: visual, scale: 1 }
   const x = axis(rect.width, offsetWidth)
   const y = axis(rect.height, offsetHeight)
+  // Follow a uniform scale (zoom, a scale effect), never a stretch: glyphs
+  // squeezed to fit a box mid-resize read as distortion, not motion.
+  if (Math.abs(x.scale - y.scale) > 0.01) return { left: rect.left + (rect.width - x.size) / 2, top: rect.top + (rect.height - y.size) / 2, width: x.size, height: y.size, sx: 1, sy: 1 }
   return { left: rect.left, top: rect.top, width: x.size, height: y.size, sx: x.scale, sy: y.scale }
 }
 
@@ -1121,7 +1127,11 @@ function odometerSpecs(
   // which threw digits across neighbouring lines. The window mask (see
   // maskOdometer) hides a glyph that has travelled this far.
   const lineHeight = newLayout.find(rect => rect && rect.height > 0)?.height ?? newBox.height
-  const distance = Math.max(4, lineHeight)
+  // As in SwiftUI's numericText: a digit travels a little over half a line
+  // and blurs and fades as it goes, so nothing needs a hard window and no
+  // glyph is ever cut off at the box edge.
+  const distance = Math.max(4, lineHeight * 0.6)
+  const gone: TextLook = { opacity: 0, scale: 1, blur: Math.max(2, lineHeight * 0.12) }
   const specs: TextGlyphSpec[] = []
   for (let place = 0; place < places; place += 1) {
     const oldIndex = oldValues.length - 1 - place
@@ -1143,11 +1153,8 @@ function odometerSpecs(
       const rect = oldLayout[oldIndex] ?? fallbackRect
       specs.push({
         value: before, place: "out", oldKey: oldIndex,
-        // No fade: the window mask hides a digit as it leaves. Fading too made
-        // both digits half-transparent mid-roll, so a scrubbed readout spent
-        // most of its time unreadable.
         from: absolutePoint(oldBox, rect), to: absolutePoint(oldBox, rect, 0, direction * distance),
-        fromLook: solid, toLook: solid,
+        fromLook: solid, toLook: gone,
       })
     }
     if (after !== undefined) {
@@ -1155,34 +1162,11 @@ function odometerSpecs(
       specs.push({
         value: after, place: "in", newKey: newIndex,
         from: relativePoint(rect, 0, -direction * distance), to: relativePoint(rect),
-        fromLook: solid, toLook: solid,
+        fromLook: gone, toLook: solid,
       })
     }
   }
   return specs
-}
-
-/**
- * A rolling glyph is seen through a window one line tall with soft top and
- * bottom edges, the way an odometer drum is: it slides out of view instead
- * of drifting over neighbouring text as a ghost.
- */
-function maskRollingWindow(overlay: HTMLElement, specs: readonly TextGlyphSpec[]): void {
-  if (!specs.some(spec => spec.place !== "steady")) return
-  const feather = "18%"
-  const mask = `linear-gradient(to bottom, transparent 0, #000 ${feather}, #000 calc(100% - ${feather}), transparent 100%)`
-  // Extend the window a little past the box so resting glyphs are never cut.
-  overlay.style.setProperty("mask-image", mask)
-  overlay.style.setProperty("-webkit-mask-image", mask)
-  overlay.style.setProperty("mask-repeat", "no-repeat")
-  overlay.style.setProperty("-webkit-mask-repeat", "no-repeat")
-  overlay.style.setProperty("mask-size", "100% 130%")
-  overlay.style.setProperty("-webkit-mask-size", "100% 130%")
-  overlay.style.setProperty("mask-position", "0 50%")
-  overlay.style.setProperty("-webkit-mask-position", "0 50%")
-  // The mask alone does not clip in every engine (glyphs a line away stayed
-  // visible in Chromium); a hard window guarantees the drum edge.
-  overlay.style.setProperty("clip-path", "inset(-15% -50% -15% -50%)")
 }
 
 /**
@@ -1250,7 +1234,6 @@ function textTransitionSpecs(
       ? odometerSpecs(overlay, oldBox, newBox, from, to, direction)
       : graphemeReplacementSpecs(overlay, oldBox, newBox, from, to, direction)
     if (replaced) {
-      maskRollingWindow(overlay, replaced)
       return replaced
     }
     // Graphemes could not be measured (or the text is huge): roll the whole
