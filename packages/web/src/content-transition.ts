@@ -864,13 +864,6 @@ interface TextGlyphSpec {
   fromLook: TextLook
   readonly toLook: TextLook
   span?: HTMLSpanElement
-  /**
-   * The whole string this glyph was laid out in and its box within it. The
-   * glyph is drawn as a window onto that string, so it keeps the shape and
-   * advance it has in context (a colon between digits is raised and spaced
-   * by the font's contextual rules; drawn alone it would sit low and narrow).
-   */
-  readonly context?: { readonly text: string; readonly start: number; readonly width: number }
 }
 
 /** What a transition shows right now, handed to the transition that replaces it. */
@@ -897,29 +890,8 @@ const relativePoint = (rect: ContentRect, dx = 0, dy = 0): TextPoint => ({ x: re
 
 function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
   const span = overlay.ownerDocument.createElement("span")
+  span.textContent = spec.value
   span.style.cssText = "position:absolute;left:0;top:0;white-space:pre;transform-origin:center;"
-  const context = spec.context
-  if (context && context.width > 0) {
-    // A window one glyph wide onto the whole shaped string; only the sides
-    // clip, so ascenders, descenders and blur still spill vertically.
-    // The clip lives on a child, so the blur painted on the span itself
-    // softens the window's edges instead of being cut by them.
-    const doc = overlay.ownerDocument
-    const window_ = doc.createElement("span")
-    window_.style.cssText = `position:absolute;left:0;top:0;width:${context.width}px;height:100%;clip-path:inset(-100% 0 -100% 0);`
-    const inner = doc.createElement("span")
-    inner.textContent = context.text
-    inner.setAttribute("aria-hidden", "true")
-    inner.style.cssText = `position:absolute;left:${-context.start}px;top:0;white-space:pre;`
-    window_.appendChild(inner)
-    span.appendChild(window_)
-    span.style.width = `${context.width}px`
-    span.style.height = "100%"
-    // Read back as the glyph itself (handoff and tests use textContent).
-    Object.defineProperty(span, "textContent", { get: () => spec.value, configurable: true })
-  } else {
-    span.textContent = spec.value
-  }
   span.setAttribute("data-mun-text-place", spec.place)
   return span
 }
@@ -1202,13 +1174,6 @@ function odometerSpecs(
   // glyph is ever cut off at the box edge.
   const distance = Math.max(4, lineHeight * 0.6)
   const gone: TextLook = { opacity: 0, scale: 1, blur: Math.max(2, lineHeight * 0.12) }
-  // Each glyph is cut from its whole string (see TextGlyphSpec.context). Only
-  // for a single-line row: a wrapped string has no one left edge.
-  const contextOf = (values: readonly string[], layout: readonly ContentRect[], index: number) => {
-    const rect = layout[index], first = layout[0]
-    if (!rect || !first || layout.some(r => r && Math.abs(r.top - first.top) > 1)) return undefined
-    return { text: values.join(""), start: rect.left - first.left, width: rect.width }
-  }
   const specs: TextGlyphSpec[] = []
   for (let place = 0; place < places; place += 1) {
     const oldIndex = oldValues.length - 1 - place
@@ -1223,7 +1188,6 @@ function odometerSpecs(
         from: absolutePoint(oldBox, oldLayout[oldIndex] ?? fallbackRect),
         to: relativePoint(newLayout[newIndex] ?? fallbackRect),
         fromLook: solid, toLook: solid,
-        context: contextOf(oldValues, oldLayout, oldIndex),
       })
       continue
     }
@@ -1233,7 +1197,6 @@ function odometerSpecs(
         value: before, place: "out", oldKey: oldIndex,
         from: absolutePoint(oldBox, rect), to: absolutePoint(oldBox, rect, 0, direction * distance),
         fromLook: solid, toLook: gone,
-        context: contextOf(oldValues, oldLayout, oldIndex),
       })
     }
     if (after !== undefined) {
@@ -1242,7 +1205,6 @@ function odometerSpecs(
         value: after, place: "in", newKey: newIndex,
         from: relativePoint(rect, 0, -direction * distance), to: relativePoint(rect),
         fromLook: gone, toLook: solid,
-        context: contextOf(newValues, newLayout, newIndex),
       })
     }
   }
