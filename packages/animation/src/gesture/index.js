@@ -374,3 +374,210 @@ export class DragController {
 export function createDragController(options) {
   return new DragController(options);
 }
+
+const TAU = Math.PI * 2;
+
+function wrapDelta(delta) {
+  // Shortest signed turn between two pointer angles, in (-π, π].
+  return delta - TAU * Math.round(delta / TAU);
+}
+
+function periodicSnap(target, points, period) {
+  if (typeof points === 'function') return nearestSnap(target, points);
+  if (!Array.isArray(points) || points.length === 0) return target;
+  const base = Math.floor(target / period) * period;
+  const candidates = [];
+  for (const point of points) {
+    if (!Number.isFinite(point)) continue;
+    const local = ((point % period) + period) % period;
+    candidates.push(base + local - period, base + local, base + local + period);
+  }
+  return nearestSnap(target, candidates);
+}
+
+function resolveCenter(center) {
+  const source = typeof center === 'function' ? center() : center;
+  return { x: finite(source?.x), y: finite(source?.y) };
+}
+
+/**
+ * Drags a MotionValue around a center point, as an unwrapped angle in radians.
+ *
+ * The value keeps counting past a full turn (no jump at ±π), so a dial can
+ * scrub through several revolutions. Angles follow screen space: 0 points
+ * right and positive turns clockwise (y grows downward).
+ *
+ * - `detents` are periodic angles (mod `period`) the pointer crosses during a
+ *   drag; each crossing calls `onDetent` (for a tick or haptic), and within
+ *   `detentRadius` the value is pulled toward the detent by `detentStrength`.
+ * - On release the value either coasts with angular inertia and lands on the
+ *   nearest `snap` angle, or springs to it when `momentum` is false.
+ * - Pointers inside `deadZone` px of the center are ignored: their angle is
+ *   unstable and would spin the value.
+ */
+export class RotateController {
+  constructor({
+    value,
+    center = { x: 0, y: 0 },
+    engine = defaultEngine,
+    period = TAU,
+    deadZone = 12,
+    momentum = true,
+    inertia = {},
+    snap = null,
+    detents = null,
+    detentRadius = 0.06,
+    detentStrength = 0.6,
+    settle = {},
+    velocity = {},
+    onStart,
+    onMove,
+    onDetent,
+    onEnd,
+  } = {}) {
+    if (!value?.set) throw new TypeError('RotateController requires a value MotionValue.');
+    this.value = value;
+    this.centerSource = center;
+    this.engine = engine;
+    this.period = Math.abs(finite(period, TAU)) || TAU;
+    this.deadZone = Math.max(0, finite(deadZone, 12));
+    this.momentum = momentum;
+    this.inertiaOptions = inertia;
+    this.snap = snap;
+    this.detents = Array.isArray(detents) ? detents.filter(Number.isFinite) : null;
+    this.detentRadius = Math.max(0, finite(detentRadius, 0.06));
+    this.detentStrength = Math.max(0, Math.min(1, finite(detentStrength, 0.6)));
+    this.settleOptions = settle;
+    this.onStart = onStart;
+    this.onMove = onMove;
+    this.onDetent = onDetent;
+    this.onEnd = onEnd;
+    this.tracker = new VelocityTracker(velocity);
+    this.active = false;
+    this.pointerAngle = 0;
+    this.raw = 0;
+    this.lastPoint = { x: 0, y: 0 };
+  }
+
+  #angleOf(point) {
+    const c = resolveCenter(this.centerSource);
+    const dx = point.x - c.x;
+    const dy = point.y - c.y;
+    if (Math.hypot(dx, dy) < this.deadZone) return null;
+    return Math.atan2(dy, dx);
+  }
+
+  #magnet(raw) {
+    if (!this.detents?.length || this.detentStrength === 0 || this.detentRadius === 0) return raw;
+    const nearest = periodicSnap(raw, this.detents, this.period);
+    const distance = raw - nearest;
+    if (Math.abs(distance) >= this.detentRadius) return raw;
+    // Ease the pull out toward the edge of the radius so there is no step.
+    const pull = this.detentStrength * (1 - Math.abs(distance) / this.detentRadius) ** 2;
+    return raw - distance * pull;
+  }
+
+  #emitCrossings(from, to) {
+    if (!this.onDetent || !this.detents?.length || from === to) return;
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    const hits = [];
+    for (const detent of this.detents) {
+      const local = ((detent % this.period) + this.period) % this.period;
+      let k = Math.ceil((lo - local) / this.period);
+      for (let angle = local + k * this.period; angle <= hi; angle = local + ++k * this.period) {
+        if (angle > lo || (angle === lo && to < from)) hits.push(angle);
+      }
+    }
+    hits.sort((a, b) => (to > from ? a - b : b - a));
+    for (const angle of hits) this.onDetent({ angle, detent: ((angle % this.period) + this.period) % this.period, direction: to > from ? 1 : -1 });
+  }
+
+  start(point, time = nowMs()) {
+    this.engine.stop(this.value, 'interrupted');
+    const angle = this.#angleOf(point);
+    this.active = true;
+    this.lastPoint = { x: finite(point?.x), y: finite(point?.y) };
+    this.pointerAngle = angle ?? 0;
+    this.hasAngle = angle !== null;
+    this.raw = this.value.get();
+    this.tracker.reset(this.raw, time);
+    const state = this.getState();
+    this.onStart?.(state);
+    return state;
+  }
+
+  move(point, time = nowMs()) {
+    if (!this.active) return this.getState();
+    this.lastPoint = { x: finite(point?.x, this.lastPoint.x), y: finite(point?.y, this.lastPoint.y) };
+    const angle = this.#angleOf(this.lastPoint);
+    if (angle !== null) {
+      if (this.hasAngle) {
+        const before = this.raw;
+        this.raw += wrapDelta(angle - this.pointerAngle);
+        this.#emitCrossings(before, this.raw);
+      }
+      this.pointerAngle = angle;
+      this.hasAngle = true;
+    }
+    this.tracker.add(this.raw, time);
+    this.value.set(this.#magnet(this.raw), this.tracker.velocity);
+    const state = this.getState();
+    this.onMove?.(state);
+    return state;
+  }
+
+  end(time = nowMs()) {
+    if (!this.active) return { ...this.getState(), controls: groupControls([]) };
+    this.tracker.add(this.raw, time);
+    this.active = false;
+    const velocity = this.tracker.velocity;
+    const current = this.value.get();
+    let control = null;
+    if (this.momentum) {
+      const userModify = this.inertiaOptions.modifyTarget;
+      control = this.engine.animateVelocity(this.value, inertiaSpec({
+        ...this.inertiaOptions,
+        velocity,
+        modifyTarget: (target) => {
+          const modified = typeof userModify === 'function' ? userModify(target) : target;
+          return periodicSnap(modified, this.snap, this.period);
+        },
+      }));
+    } else {
+      const target = periodicSnap(current, this.snap, this.period);
+      if (target !== current) {
+        control = this.engine.animate(this.value, target, spring({
+          response: this.settleOptions.response ?? 0.3,
+          dampingRatio: this.settleOptions.dampingRatio ?? 0.85,
+          initialVelocity: velocity,
+        }));
+      } else {
+        this.value.set(current, 0);
+      }
+    }
+    const result = { ...this.getState(), velocity, controls: groupControls([control]) };
+    this.onEnd?.(result);
+    return result;
+  }
+
+  cancel() {
+    if (!this.active) return this.getState();
+    this.active = false;
+    this.value.set(this.value.get(), 0);
+    return this.getState();
+  }
+
+  getState() {
+    return {
+      active: this.active,
+      point: { ...this.lastPoint },
+      value: this.value.get(),
+      velocity: this.tracker.velocity,
+    };
+  }
+}
+
+export function createRotateController(options) {
+  return new RotateController(options);
+}

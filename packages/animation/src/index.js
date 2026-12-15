@@ -42,7 +42,7 @@ export {
 export { parsePath, normalizePathPair, PathMorpher, createPathMorpher, interpolatePath } from './path/index.js';
 export { materials, resolveMaterial, mixMaterial, interpolateMaterial, materialToCss } from './material/index.js';
 
-export { VelocityTracker, DragController, createDragController, rubberBandDistance, constrainWithRubberBand } from './gesture/index.js';
+export { VelocityTracker, DragController, createDragController, RotateController, createRotateController, rubberBandDistance, constrainWithRubberBand } from './gesture/index.js';
 
 export { Timeline, TimelinePlayer, PhaseTimeline, TimelineScrubber, timeline, createPhaseTimeline, createTimelineScrubber, stagger } from './timeline/index.js';
 

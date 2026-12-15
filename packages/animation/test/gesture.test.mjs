@@ -5,6 +5,7 @@ import {
   VelocityTracker,
   constrainWithRubberBand,
   createDragController,
+  createRotateController,
   rubberBandDistance,
 } from '../src/gesture/index.js';
 import { bindPointerDrag } from '../src/dom/index.js';
@@ -188,4 +189,27 @@ test('DOM pointer binding captures one pointer and restores touch-action on tear
   assert.equal(element.captured.has(1), false);
   unbind();
   assert.equal(element.style.touchAction, 'pan-y');
+});
+
+test('rotate controller unwraps past ±π, reports detent crossings, and snaps periodically on release', () => {
+  const runtime = engine();
+  const angle = motionValue(0);
+  const crossed = [];
+  const rotate = createRotateController({
+    value: angle, engine: runtime, center: { x: 0, y: 0 }, momentum: false,
+    detents: [Math.PI / 2], detentStrength: 0, snap: [0, Math.PI / 2, Math.PI, -Math.PI / 2],
+    onDetent: (e) => crossed.push(e.direction),
+  });
+  const at = (a) => ({ x: Math.cos(a) * 100, y: Math.sin(a) * 100 });
+  rotate.start(at(0), 0);
+  // One and a quarter clockwise turns in small steps: passes ±π without a jump.
+  for (let i = 1; i <= 50; i += 1) rotate.move(at((i / 40) * Math.PI * 2 + 0.1), i * 16);
+  const turned = angle.get();
+  assert(Math.abs(turned - (Math.PI * 2.5 + 0.1)) < 1e-9);
+  assert.deepEqual(crossed, [1, 1]); // π/2 and π/2 + 2π
+  rotate.move({ x: 1, y: 1 }, 900); // inside the dead zone: ignored
+  assert.equal(angle.get(), turned);
+  rotate.end(2000);
+  settle(runtime);
+  assert(Math.abs(angle.get() - Math.PI * 2.5) < 1e-3);
 });

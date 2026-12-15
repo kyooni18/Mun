@@ -64,3 +64,34 @@ export class DragController {
   getState(): DragState;
 }
 export function createDragController(options?: DragControllerOptions): DragController;
+
+export type RotateState = { active: boolean; point: Point; value: number; velocity: number };
+export type RotateControllerOptions = {
+  value: MotionValue;
+  center?: Point | (() => Point);
+  engine?: MotionEngine;
+  period?: number;
+  deadZone?: number;
+  momentum?: boolean;
+  inertia?: InertiaOptions;
+  snap?: number[] | ((target: number) => number) | null;
+  detents?: number[] | null;
+  detentRadius?: number;
+  detentStrength?: number;
+  settle?: { response?: number; dampingRatio?: number };
+  velocity?: { windowMs?: number; maxSamples?: number; maxVelocity?: number };
+  onStart?: (state: RotateState) => void;
+  onMove?: (state: RotateState) => void;
+  onDetent?: (event: { angle: number; detent: number; direction: 1 | -1 }) => void;
+  onEnd?: (state: RotateState & { controls: GroupAnimationControls }) => void;
+};
+export class RotateController {
+  constructor(options: RotateControllerOptions);
+  readonly active: boolean;
+  start(point: Point, time?: number): RotateState;
+  move(point: Point, time?: number): RotateState;
+  end(time?: number): RotateState & { controls: GroupAnimationControls };
+  cancel(): RotateState;
+  getState(): RotateState;
+}
+export function createRotateController(options: RotateControllerOptions): RotateController;
