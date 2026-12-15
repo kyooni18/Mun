@@ -59,7 +59,10 @@ test('shape clipping belongs to each backdrop filter, not an ancestor', () => {
 test('quality budgets reduce the stack while retaining its radius and profile', () => {
   const profile = BlurProfile.edge('bottom', 100)
   for (const radius of [4, 12, 24]) {
-    assert.equal(layerCount(radius), Math.min(8, Math.max(3, Math.round(radius / 2))))
+    const full = planBlur(profile, { radius })
+    assert.equal(full.length, 3)
+    assert.ok(full[0].blur < full[1].blur && full[1].blur < full[2].blur, 'the ramp starts with the softest layer')
+    assert.ok(Math.abs(Math.hypot(...full.map(layer => layer.blur)) - radius) < 0.02)
     const layers = planBlur(profile, { radius, quality: 'reduced' })
     assert.equal(layers.length, 2)
     assert.ok(Math.abs(Math.hypot(...layers.map(layer => layer.blur)) - radius) < 0.01)

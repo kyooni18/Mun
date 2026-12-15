@@ -7,10 +7,15 @@
  * share it and it can be tested without a browser.
  *
  * Why layers: blur radii of stacked backdrop layers combine as the root of the
- * sum of squares. With N layers of radius R/sqrt(N), fully opaque layers give R,
- * and a layer at partial opacity contributes proportionally to variance. So the
- * effective radius at strength `s` (0...1) is R * sqrt(s). The planner squares
- * the eased curve so the *radius* itself follows the curve you asked for.
+ * sum of squares, and a layer at partial opacity contributes proportionally to
+ * variance. Each layer owns a share of the total variance R^2; layers fade in one
+ * after another, and the planner squares the eased curve so the *radius* itself
+ * follows the curve you asked for.
+ *
+ * Why unequal shares: a half-faded layer shows sharp content through it. Equal
+ * shares make that first layer strong, so text ghosts unless many layers are
+ * stacked, and every layer is a full-size backdrop filter. Growing shares (1:3:9)
+ * start with a soft layer, so three look closer to eight equal ones than four do.
  */
 
 export type Edge = "top" | "bottom" | "leading" | "trailing"
@@ -102,18 +107,30 @@ export function strengthAt(profile: BlurProfile, t: number): number {
 
 export function layerCount(radius: number, quality: BlurQuality = "full"): number {
   if (!(radius > 0) || quality === "none") return 0
-  return quality === "reduced" ? 2 : Math.min(8, Math.max(3, Math.round(radius / 2)))
+  return quality === "reduced" ? 2 : 3
+}
+
+/** Each layer's share of the total variance, weakest first; they sum to 1. */
+export function layerShares(count: number): number[] {
+  const weights = Array.from({ length: count }, (_, index) => 3 ** index)
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  return weights.map(weight => weight / total)
 }
 
 /** Per-layer opacity for a strength fraction; exported so backends and tests agree on the model. */
 export function layerAlphas(strength: number, count: number): number[] {
-  const variance = clamp01(strength) ** 2 // radius fraction -> variance fraction
-  return Array.from({ length: count }, (_, index) => clamp01(count * variance - index))
+  let remaining = clamp01(strength) ** 2 // radius fraction -> variance fraction
+  return layerShares(count).map(share => {
+    const alpha = clamp01(remaining / share)
+    remaining -= share
+    return alpha
+  })
 }
 
-/** Effective blur radius produced by `alphas` over `count` equal-variance layers of total radius `radius`. */
+/** Effective blur radius produced by `alphas` over `count` layers of total radius `radius`. */
 export function effectiveRadius(alphas: readonly number[], count: number, radius: number): number {
-  return radius * Math.sqrt(alphas.reduce((sum, alpha) => sum + alpha, 0) / Math.max(1, count))
+  const shares = layerShares(count)
+  return radius * Math.sqrt(alphas.reduce((sum, alpha, index) => sum + alpha * (shares[index] ?? 0), 0))
 }
 
 const unit = (point: UnitPoint): { x: number; y: number } => {
@@ -186,6 +203,8 @@ export function planBlur(profile: BlurProfile, options: PlanOptions): BlurLayer[
   if (options.quality === "none") return []
   if (profile.kind === "uniform") return options.radius > 0 ? [{ blur: options.radius }] : []
   const count = layerCount(options.radius, options.quality)
-  const blur = count === 0 ? 0 : Math.round((options.radius / Math.sqrt(count)) * 100) / 100
-  return Array.from({ length: count }, (_, index) => ({ blur, mask: maskFor(profile, index, count, options) }))
+  return layerShares(count).map((share, index) => ({
+    blur: Math.round(options.radius * Math.sqrt(share) * 100) / 100,
+    mask: maskFor(profile, index, count, options),
+  }))
 }

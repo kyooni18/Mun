@@ -122,7 +122,7 @@ test("GPU renderer startup prepares quality consumed by hydrated blur layers", a
       assert.equal(container.querySelector("[data-pb-amount]"), box)
       const active = [...box.children].filter(child => child.style.display !== "none")
       assert.equal(active.length, quality === "none" ? 0 : 2)
-      if (active.length) assert.equal(active[0].style.backdropFilter, "blur(8.49px)")
+      if (active.length) assert.equal(active[0].style.backdropFilter, "blur(6px)")
       dispose()
     } finally { b.dom.window.close() }
   }

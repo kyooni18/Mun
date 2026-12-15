@@ -7,7 +7,7 @@ the pure numeric animation runtime does not start browser work merely by being i
 
 | Level | Progressive blur | Continuous GPU/Canvas drawing |
 | --- | --- | --- |
-| `full` | Existing radius-based 3–8 layers; uniform 1 | Display cadence |
+| `full` | 3 layers of growing strength; uniform 1 | Display cadence |
 | `reduced` | 2 layers, preserving maximum radius; uniform 1 | At most 30fps |
 | `none` | 0 layers, including uniform | Paused, retaining the last image |
 

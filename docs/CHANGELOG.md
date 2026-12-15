@@ -10,6 +10,9 @@
 - Progressive blur is the first opt-in feature of `@mun-ui/ui`: `@mun-ui/ui/progressive-blur`
   and `@mun-ui/ui/progressive-blur/plan`. `@mun-ui/progressive-blur` keeps working and is the
   same module instance.
+- Progressive blur stacks 3 backdrop layers instead of 3–8. Layer strength now grows
+  1:3:9 rather than evenly, which keeps the ramp free of ghosted text at a fraction of
+  the compositing cost. Adds `layerShares` to the planner.
 - `@mun-ui/web` hydration keeps a `ref` and event handlers when a later modifier (for example
   `clipShape`) adds props to the same element during candidate hydration.
 - `@mun-ui/web` keeps listeners, refs and animations of a live View that is carried into a

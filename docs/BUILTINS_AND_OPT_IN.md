@@ -71,7 +71,7 @@ plugin registry and no initialization step. An import that is never used adds ze
 | Feature | Import path | Contents |
 | --- | --- | --- |
 | Progressive blur | `@mun-ui/ui/progressive-blur` | `ProgressiveBlur`, `progressiveBlur`, `BlurProfile`, `blurFocus`, `focus`, `planBlur`, `prepareProgressiveBlur` |
-| Progressive blur planner | `@mun-ui/ui/progressive-blur/plan` | `planBlur`, `BlurProfile`, `focus`, `strengthAt`, `layerAlphas`, `layerCount`, `effectiveRadius` (pure, DOM-free) |
+| Progressive blur planner | `@mun-ui/ui/progressive-blur/plan` | `planBlur`, `BlurProfile`, `focus`, `strengthAt`, `layerAlphas`, `layerCount`, `layerShares`, `effectiveRadius` (pure, DOM-free) |
 | Rendering quality | `@mun-ui/ui/rendering-quality` | `getRenderingQuality`, `observeRenderingQuality`, `prepareRenderingQuality`, `setRenderingQualityDebug` |
 
 ```swift
