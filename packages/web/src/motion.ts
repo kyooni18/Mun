@@ -1067,6 +1067,19 @@ export function animateDomStyles(element: Element, changes: readonly DomStyleMot
   return animated
 }
 
+// Inline wrappers share their parent's text flow. Independent layout
+// boxes (including the SVG dial) may scale uniformly as a unit.
+function hasInlineText(element: Element): boolean {
+  return Array.from(element.childNodes ?? []).some(node => {
+    if (node.nodeType === 3) return Boolean(node.textContent?.trim())
+    if (node.nodeType !== 1 || !node.textContent?.trim()) return false
+    const child = node as Element
+    if (child.namespaceURI === "http://www.w3.org/2000/svg") return false
+    const display = child.ownerDocument.defaultView?.getComputedStyle(child).display
+    return (!display || display === "inline" || display === "contents" || display === "inline-block") && hasInlineText(child)
+  })
+}
+
 /**
  * FLIP-style geometry animation for intrinsic layout changes. Built-in offset,
  * rotation and scale use the independent CSS translate/rotate/scale channels,
@@ -1087,9 +1100,8 @@ export function animateDomLayout(
   // Scaling a box that holds text squeezes its glyphs, which text never does
   // in SwiftUI: a resized Text lays out again and only moves. Such boxes
   // keep the translate half of FLIP and take their new size at once.
-  // Only a box that directly holds text is kept unscaled: a container that
-    // merely has text somewhere inside (a dial with labels) still scales.
-    const textual = Array.from(element.childNodes).some(node => node.nodeType === 3 && (node.textContent ?? "").trim().length > 0)
+  const nonUniform = Math.abs(before.width / after.width - before.height / after.height) > 0.001
+  const textual = hasInlineText(element) || (nonUniform && Boolean(element.textContent?.trim()))
   const sx = textual ? 1 : before.width / after.width
   const sy = textual ? 1 : before.height / after.height
   const moved = Math.abs(dx) >= 0.01 || Math.abs(dy) >= 0.01
