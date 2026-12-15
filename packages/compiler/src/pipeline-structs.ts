@@ -450,9 +450,15 @@ export function lowerStructDefinition(
   const plans = structInitializerPlans(declaration)
   const initializers = plans.map((plan, index) => delegatedStructInitializer(declaration.name, plan, fields, plans, index))
   const stateFields = fields.filter(field => field.kind === "state")
+  const stateEntries = stateFields.map(field => `${field.name}: ${field.defaultValue !== undefined && /^State\s*\(/.test(field.defaultValue) ? field.defaultValue : `State(${field.defaultValue ?? "undefined"})`}`).join(", ")
+  // Like SwiftUI, an initial value may read the View's properties; it is
+  // evaluated once per View identity, so later property values do not reset it.
+  const seededFrom = fields.filter(field => field.kind !== "state" && stateFields.some(state => state.defaultValue !== undefined && new RegExp(`(?<![\\w$.])${field.name.replace(/\$/g, "\\$")}(?![\\w$])`).test(state.defaultValue))).map(field => field.name)
   const state = stateFields.length === 0
     ? ""
-    : `, state: () => ({ ${stateFields.map(field => `${field.name}: ${field.defaultValue !== undefined && /^State\s*\(/.test(field.defaultValue) ? field.defaultValue : `State(${field.defaultValue ?? "undefined"})`}`).join(", ")} })`
+    : seededFrom.length === 0
+      ? `, state: () => ({ ${stateEntries} })`
+      : `, state: (__munProps: any) => { const { ${seededFrom.join(", ")} } = __munProps; return ({ ${stateEntries} }) }`
   const rawBody = declaration.bodyExpressionSource.trim().replace(/^return\s+/, "").replace(/;\s*$/, "")
   // A body that is a bare `if`/`else`, or that starts with local declarations
   // (`let x = ...` before its Views, as Swift result builders allow), is a

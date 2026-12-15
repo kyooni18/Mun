@@ -68,7 +68,7 @@ available. Stateful child Views persist by structural/key identity; removing and
 reintroducing a View creates fresh state. A different branch or key can change
 identity. `.id` and collection keys must be stable and unique.
 
-`@State var name = ""` belongs to a rendered View instance. Read/write `name` as a
+`@State var name = ""` belongs to a rendered View instance. Its initial value may read the View's properties (`@State var draft = initial`); like SwiftUI, it is evaluated once per View identity, so a later property value does not reset it. Change the View's `.id(...)` to start over. Read/write `name` as a
 plain value inside the View; `$name` projects a writable binding. A child declares
 `@Binding var name: String` and receives `NameField(name: $name)`. Bare `name` is a
 value and is invalid where a known binding parameter is required.

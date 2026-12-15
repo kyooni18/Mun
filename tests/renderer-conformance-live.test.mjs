@@ -390,6 +390,39 @@ export const create = () => VStack { Tally(label: "a"); Tally(label: "b") }`)
   }
 })
 
+test("@State seeded from a property starts there once and keeps its edits when the property changes", async () => {
+  const compiled = await importCompiled(`import { Button, Text, VStack, State } from "@mun-ui/core/compat"
+export const source = State("Ada")
+struct Editor: View {
+  let initial: string
+  @State var draft = initial + "!"
+  var body: some View {
+    VStack {
+      Text("\\(initial) -> \\(draft)")
+      Button("Edit") { draft = "edited" }
+    }
+  }
+}
+struct Root: View {
+  var body: some View { Editor(initial: source.value) }
+}
+export const create = () => Root()`)
+  for (const renderer of ["react", "vue", "web"]) {
+    const restore = installDOM()
+    try {
+      compiled.source.value = "Ada"
+      const mounted = await mountLiveValue(renderer, compiled.create())
+      assert.match(document.body.textContent ?? "", /Ada -> Ada!/, renderer)
+      await mounted.dispatch(() => document.querySelector("button").dispatchEvent(new window.MouseEvent("click", { bubbles: true })))
+      await mounted.dispatch(() => { compiled.source.value = "Grace" })
+      assert.match(document.body.textContent ?? "", /Grace -> edited/, renderer)
+      await mounted.unmount()
+    } finally {
+      restore()
+    }
+  }
+})
+
 test("@Observable models injected with .environment update descendants in every renderer", async () => {
   const compiled = await importCompiled(`import { Button, Text, VStack } from "@mun-ui/core/compat"
 @Observable
