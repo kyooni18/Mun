@@ -424,6 +424,7 @@ export class RotateController {
     deadZone = 12,
     momentum = true,
     inertia = {},
+    flickVelocity = 0,
     snap = null,
     detents = null,
     detentRadius = 0.06,
@@ -443,6 +444,8 @@ export class RotateController {
     this.deadZone = Math.max(0, finite(deadZone, 12));
     this.momentum = momentum;
     this.inertiaOptions = inertia;
+    // Releases slower than this (rad/s) do not coast: the value stays where it was let go.
+    this.flickVelocity = Math.max(0, finite(flickVelocity));
     this.snap = snap;
     this.detents = Array.isArray(detents) ? detents.filter(Number.isFinite) : null;
     this.detentRadius = Math.max(0, finite(detentRadius, 0.06));
@@ -534,7 +537,7 @@ export class RotateController {
     const velocity = this.tracker.velocity;
     const current = this.value.get();
     let control = null;
-    if (this.momentum) {
+    if (this.momentum && Math.abs(velocity) >= this.flickVelocity) {
       const userModify = this.inertiaOptions.modifyTarget;
       control = this.engine.animateVelocity(this.value, inertiaSpec({
         ...this.inertiaOptions,

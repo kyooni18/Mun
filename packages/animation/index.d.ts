@@ -342,6 +342,8 @@ export type RotateControllerOptions = {
   detents?: number[] | null;
   detentRadius?: number;
   detentStrength?: number;
+  /** Releases slower than this (units per second) stop in place instead of coasting. */
+  flickVelocity?: number;
   settle?: { response?: number; dampingRatio?: number };
   velocity?: { windowMs?: number; maxSamples?: number; maxVelocity?: number };
   onStart?: (state: RotateState) => void;

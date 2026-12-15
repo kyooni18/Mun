@@ -213,3 +213,15 @@ test('rotate controller unwraps past ±π, reports detent crossings, and snaps p
   settle(runtime);
   assert(Math.abs(angle.get() - Math.PI * 2.5) < 1e-3);
 });
+
+test('RotateController slow release stays put when below flickVelocity', () => {
+  const runtime = engine()
+  const value = motionValue(0)
+  const rotate = createRotateController({ value, engine: runtime, center: { x: 0, y: 0 }, deadZone: 0, flickVelocity: 2, inertia: { power: 0.8 } })
+  rotate.start({ x: 100, y: 0 }, 0)
+  for (let i = 1; i <= 10; i++) rotate.move({ x: 100 * Math.cos(i * 0.03), y: 100 * Math.sin(i * 0.03) }, i * 50)
+  const before = value.get()
+  rotate.end(520)
+  for (let i = 0; i < 240; i += 1) runtime.step(1000 / 120)
+  assert.equal(value.get(), before)
+})
