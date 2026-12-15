@@ -748,6 +748,10 @@ function measureTextRow(overlay: HTMLElement, segments: readonly string[], width
   const spans = segments.map(value => {
     const span = overlay.ownerDocument.createElement("span")
     span.textContent = value
+    // Inline-block reports the line box, the same box a placed glyph gets.
+    // A plain inline span reports the font's taller content area, which put
+    // every moving glyph several pixels above where the live text rests.
+    span.style.display = "inline-block"
     row.appendChild(span)
     return span
   })
@@ -1010,6 +1014,12 @@ function runTextTransition(
     queueMicrotask(frame)
   }
   void handle.finished.then(end, end)
+  // A text transition is a few hundred milliseconds. If the engine never
+  // settles (rAF stopped in a background tab, a spring interrupted mid-way),
+  // the overlay must not stay behind as a frozen half-rolled ghost with the
+  // live text hidden under it: past this cap the real text simply returns.
+  const watchdog = setTimeout(() => { if (!done) tracked.cancel() }, 2500)
+  void handle.finished.then(() => clearTimeout(watchdog), () => clearTimeout(watchdog))
   return { finished: handle.finished, cancel: tracked.cancel }
 }
 

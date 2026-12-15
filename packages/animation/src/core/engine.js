@@ -385,7 +385,10 @@ export class MotionEngine {
       // for pixels, so a wheel turning at 2 rad/s would otherwise count as
       // already at rest and jump straight to its target on the first frame.
       restSpeed: Math.min(spec.restSpeed, Math.abs(initialVelocity) * 0.01),
-      restDelta: spec.kind === 'inertia' ? spec.restDelta : 0.5,
+      // Likewise for distance: within 0.5 of the end is nothing in pixels but
+      // a visible jump for an angle or a 0..1 progress value.
+      restDelta: Math.min(spec.kind === 'inertia' ? spec.restDelta : 0.5,
+        Math.max(1e-6, Math.abs((outside ?? finalTarget) - from) * 0.002)),
       min: spec.kind === 'inertia' ? spec.min : -Infinity,
       max: spec.kind === 'inertia' ? spec.max : Infinity,
       bounceOmega: spec.kind === 'inertia' ? spec.bounceOmega : 0,

@@ -540,6 +540,11 @@ export class RotateController {
     if (this.momentum && Math.abs(velocity) >= this.flickVelocity) {
       const userModify = this.inertiaOptions.modifyTarget;
       control = this.engine.animateVelocity(this.value, inertiaSpec({
+        // Rest thresholds default to pixel scale (0.5 px, 5 px/s). An angle
+        // in radians would count as "at rest" a sizeable fraction of a turn
+        // early and jump the rest of the way: the glide must fade out instead.
+        restDelta: 0.0005,
+        restSpeed: 0.005,
         ...this.inertiaOptions,
         velocity,
         modifyTarget: (target) => {
