@@ -573,7 +573,7 @@ interface StructBodyExpression {
  * type before the brace distinguishes a computed property from a stored
  * property whose type is an object literal (`var x: { a: number }`).
  */
-function findComputedProperties(source: string): { readonly name: string; readonly type: string; readonly start: number; readonly open: number; readonly close: number }[] {
+function findComputedProperties(source: string, baseOffset = 0): { readonly name: string; readonly type: string; readonly start: number; readonly open: number; readonly close: number }[] {
   const found: { name: string; type: string; start: number; open: number; close: number }[] = []
   let braces = 0
   for (let cursor = 0; cursor < source.length; cursor += 1) {
@@ -594,6 +594,10 @@ function findComputedProperties(source: string): { readonly name: string; readon
         cursor = close
         continue
       }
+      // Swift requires the type; without it the braces would be read as a
+      // stored property and the name would silently become an initializer argument.
+      const untyped = /^var\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\{/.exec(source.slice(cursor))
+      if (untyped && untyped[1] !== "body") throw syntaxError(`Computed property '${untyped[1]}' needs a type: var ${untyped[1]}: Type { ... }`, baseOffset + cursor)
     }
     if (character === "{") braces += 1
     else if (character === "}") braces -= 1
@@ -875,7 +879,7 @@ function parseStructDeclaration(source: string, header: RegExpExecArray, brace: 
   const bodyExpression = findTopLevelBodyExpression(bodySource)
   if (!bodyExpression) throw syntaxError(`struct ${header[1]} must declare var body`, 0)
   const methods = findStructMethods(maskInitializerBodies(maskNestedStructs(bodySource)), brace + 1)
-  const computed = findComputedProperties(maskRanges(maskInitializerBodies(maskNestedStructs(bodySource)), methods))
+  const computed = findComputedProperties(maskRanges(maskInitializerBodies(maskNestedStructs(bodySource)), methods), brace + 1)
   const memberSource = maskRanges(maskInitializerBodies(maskNestedStructs(bodySource)), [...methods, ...computed, { start: bodyExpression.declarationStart, close: bodyExpression.close }])
   const environment = [...memberSource.matchAll(/(^|[;\n])[ \t]*@Environment\s*\(([^()\n]*)\)\s*(?:(?:private|fileprivate|internal|public)\s+)?var\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*[^=\n;]+)?/g)]
     .map(match => ({ name: match[3], key: match[2].trim(), start: (match.index ?? 0) + match[1].length, close: (match.index ?? 0) + match[0].length - 1 }))

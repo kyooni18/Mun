@@ -483,3 +483,9 @@ test("SwiftUI spellings the web cannot realise are rejected at compile time with
     ['Label("t", systemImage: "star")', /Label\(_:systemImage:\) is not supported.*SF Symbols/],
   ]) assert.throws(() => compileMunFile(view(body), "V.mun"), message)
 })
+
+test("a computed property without a type is rejected instead of becoming an initializer argument", () => {
+  const source = `struct V: View {\n  let a\n  var total { a ?? 0 }\n  var body: some View { Text("\\(total)") }\n}\nexport default V(a: 1)\n`
+  assert.throws(() => compileMunFile(source, "V.mun"), /Computed property 'total' needs a type/)
+  assert.doesNotThrow(() => compileMunFile(source.replace("var total {", "var total: Int {"), "V.mun"))
+})
