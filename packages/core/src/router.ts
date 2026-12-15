@@ -1,5 +1,6 @@
 import { defineView, initializer } from "./graph/initializers.js"
 import { State } from "./state.js"
+import { afterNextCommit } from "./commit-hooks.js"
 import { Element, Text } from "./views.js"
 import type { ViewValue } from "./graph/types.js"
 
@@ -106,16 +107,75 @@ function currentURL(win: Window): string {
   return win.location.pathname + win.location.search + win.location.hash
 }
 
+// Scroll restoration. Each history entry gets a key in history.state; the
+// window's scroll is saved under the entry being left and restored when it
+// is shown again. New entries start at their #hash target or the top.
+const scrollStorageKey = "mun:router:scroll"
+let entryKey = ""
+let nextEntry = 0
+let positions: Record<string, [number, number]> | undefined
+
+function scrollPositions(win: Window): Record<string, [number, number]> {
+  if (positions) return positions
+  try { positions = JSON.parse(win.sessionStorage.getItem(scrollStorageKey) ?? "{}") } catch { positions = {} }
+  return positions ??= {}
+}
+
+function newEntryKey(): string {
+  nextEntry += 1
+  return `${Date.now().toString(36)}.${nextEntry}`
+}
+
+function keyOf(state: unknown): string | undefined {
+  const key = state && typeof state === "object" ? (state as { munKey?: unknown }).munKey : undefined
+  return typeof key === "string" ? key : undefined
+}
+
+function saveScroll(win: Window): void {
+  if (!entryKey) return
+  const saved = scrollPositions(win)
+  saved[entryKey] = [win.scrollX, win.scrollY]
+  try { win.sessionStorage.setItem(scrollStorageKey, JSON.stringify(saved)) } catch {}
+}
+
+/** Scroll once the committed route is in the document (or soon, if nothing renders). */
+function scrollAfterCommit(win: Window, target: () => void): void {
+  let done = false
+  const run = () => { if (!done) { done = true; target() } }
+  afterNextCommit(run)
+  win.setTimeout(run, 100)
+}
+
+function scrollToEntry(win: Window, url: string, key: string): void {
+  scrollAfterCommit(win, () => {
+    const saved = scrollPositions(win)[key]
+    if (saved) { win.scrollTo(saved[0], saved[1]); return }
+    const hash = url.includes("#") ? decodeURIComponent(url.slice(url.indexOf("#") + 1)) : ""
+    const anchor = hash ? win.document.getElementById(hash) : null
+    if (anchor) anchor.scrollIntoView()
+    else win.scrollTo(0, 0)
+  })
+}
+
 function ensureListening(): void {
   const win = browserWindow()
   if (!win || listening) return
   listening = true
+  try { win.history.scrollRestoration = "manual" } catch {}
+  entryKey = keyOf(win.history.state) ?? newEntryKey()
+  if (!keyOf(win.history.state)) win.history.replaceState({ ...(win.history.state ?? {}), munKey: entryKey }, "", currentURL(win))
   location.value = currentURL(win)
   // Back/forward has already changed the URL; the rendered route still waits
   // for a loader, as with navigate().
-  win.addEventListener("popstate", () => {
+  win.addEventListener("popstate", event => {
     const url = currentURL(win)
-    commitNavigation(url, () => { location.value = url })
+    saveScroll(win)
+    const key = keyOf(event.state) ?? newEntryKey()
+    entryKey = key
+    commitNavigation(url, () => {
+      scrollToEntry(win, url, key)
+      location.value = url
+    })
   })
 }
 
@@ -179,8 +239,14 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
   if (win) ensureListening()
   commitNavigation(to, () => {
     if (win) {
-      if (options.replace) win.history.replaceState(null, "", to)
-      else win.history.pushState(null, "", to)
+      if (options.replace) {
+        win.history.replaceState({ munKey: entryKey }, "", to)
+      } else {
+        saveScroll(win)
+        entryKey = newEntryKey()
+        win.history.pushState({ munKey: entryKey }, "", to)
+        scrollToEntry(win, to, entryKey)
+      }
       location.value = currentURL(win)
     } else {
       location.value = to

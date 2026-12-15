@@ -150,3 +150,38 @@ test("a route loader holds the current route and URL until it settles; a newer n
     window.close()
   }
 })
+
+test("navigation starts new entries at the top and back/forward restores each entry's scroll", async () => {
+  const dom = new JSDOM("<div id=app></div>", { url: "http://localhost/" })
+  const { window } = dom
+  const previous = globalThis.window
+  globalThis.window = window
+  let y = 0
+  const scrolls = []
+  Object.defineProperty(window, "scrollY", { get: () => y, configurable: true })
+  Object.defineProperty(window, "scrollX", { get: () => 0, configurable: true })
+  window.scrollTo = (_x, top) => { y = top; scrolls.push(top) }
+  // A fresh router module: the shared one already listens to an earlier window.
+  const { NavigationRouter, Route, navigate } = await import("../packages/core/dist/router.js?scroll")
+  const app = NavigationRouter([Route("/", () => Text("List")), Route("/detail", () => Text("Detail"))])
+  const root = window.document.querySelector("#app")
+  navigate("/", { replace: true })
+  const dispose = mount(app, root)
+  try {
+    y = 640
+    navigate("/detail")
+    await flush()
+    assert.match(root.textContent, /Detail/)
+    assert.equal(y, 0, "a new entry starts at the top")
+    assert.equal(window.history.scrollRestoration, "manual")
+    window.history.back()
+    await new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }))
+    await flush()
+    assert.match(root.textContent, /List/)
+    assert.equal(y, 640, "going back restores the list's scroll")
+  } finally {
+    dispose()
+    globalThis.window = previous
+    window.close()
+  }
+})

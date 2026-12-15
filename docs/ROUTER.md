@@ -66,6 +66,21 @@ Route("/tasks/:id<int>", params => TaskDetail(id: params.id), { load: (params, s
 - A loader is found among the routes of routers that have rendered at least
   once.
 
+## Scroll restoration
+
+The router takes over `history.scrollRestoration` and keeps the window's
+scroll position for each history entry, in `sessionStorage`, so it survives
+a reload:
+
+- A pushed entry starts at its `#hash` target, or at the top.
+- Back/forward returns to the saved position of the entry being shown.
+- `navigate(to, { replace: true })` keeps the current position.
+
+Scroll is restored after the new route is in the document and before
+`.matchedGeometryEffect` measures. A title going back to its list row
+therefore lands on the row where you left it, not where the row would be at
+the top of the page. Only window scroll is kept; inner scroll views are not.
+
 ## SSR and hydration
 
 `renderToHTML(App, { url: req.url })` fixes the router location for that
@@ -76,5 +91,5 @@ and history back.
 
 ## Limits
 
-No nested routes/layout outlets, no loader timeout or cancel-on-unmount, no scroll restoration and no base-path option yet. The existing
+No nested routes/layout outlets, no loader timeout or cancel-on-unmount, no inner scroll-view restoration and no base-path option yet. The existing
 `NavigationStack(path:destinations:)` in-memory stack is unchanged.

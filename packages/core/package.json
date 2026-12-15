@@ -29,6 +29,10 @@
       "types": "./dist/api-manifest.d.ts",
       "import": "./dist/api-manifest.js"
     },
+    "./internal/commit": {
+      "types": "./dist/commit-hooks.d.ts",
+      "import": "./dist/commit-hooks.js"
+    },
     "./internal/motion-abi": {
       "types": "./dist/motion-abi.d.ts",
       "import": "./dist/motion-abi.js"
