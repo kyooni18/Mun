@@ -62,6 +62,17 @@ test("tasks example: a scrolled list opens a task with no placeholder, the title
     assert.equal(await page.evaluate(() => scrollY), listScroll, "going back must restore the list's scroll")
     assert.ok(Math.abs(back[0].top - heading.top) < 8, `the row must start where the heading was: ${JSON.stringify({ heading, first: back[0] })}`)
     assert.ok(Math.abs(back.at(-1).top - row.y) < 2, `the row must settle where it was: ${JSON.stringify({ row, last: back.at(-1) })}`)
+
+    // Form: an empty submit focuses the invalid field and explains why; a valid one saves.
+    await page.getByRole("button", { name: "Add task" }).click()
+    const input = page.getByPlaceholder("New task")
+    await page.getByText("Enter a title.").waitFor()
+    assert.equal(await input.evaluate(el => [document.activeElement === el, el.getAttribute("aria-invalid"), el.validationMessage].join("|")), "true|true|Enter a title.")
+    await input.fill("Water plants")
+    assert.equal(await page.getByText("Enter a title.").count(), 0, "typing a valid title clears the error")
+    await page.getByRole("button", { name: "Add task" }).click()
+    await page.getByRole("link", { name: "Water plants" }).waitFor()
+    assert.equal(await input.inputValue(), "")
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()

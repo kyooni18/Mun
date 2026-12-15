@@ -1,4 +1,5 @@
 import { Element, Namespace } from "@mun-ui/core"
+import { Form, Field } from "@mun-ui/core/form"
 import { NavigationRouter, Route, RouteLink, navigate, pendingLocation } from "@mun-ui/core/router"
 import { fetchJSON, invalidate, mutate, peekQuery, query, queryRevision } from "@mun-ui/core/query"
 import { decodeTask, decodeTasks } from "./decode.js"
@@ -50,37 +51,38 @@ struct TaskList: View {
 struct NewTaskForm: View {
   @State var title = ""
   @State var status = ""
-  @State var saving = false
 
-  func submit() async {
-    let trimmed = title.trim()
-    if (trimmed.length === 0) { status = "Enter a title."; return }
-    if (trimmed.length > 80) { status = "Keep titles under 80 characters."; return }
-    saving = true
-    status = "Saving…"
+  // Form runs every Field rule first and only calls save when all pass. A
+  // returned object is shown as field errors, like the rules' own messages.
+  func save() async {
+    status = ""
     try {
       await mutate(signal => fetchJSON("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: trimmed }),
+        body: JSON.stringify({ title: title.trim() }),
         signal
       }, decodeTask), { invalidates: [["tasks"]] })
       title = ""
       status = "Added."
     } catch (failure) {
-      status = "Save failed. Try again."
+      if (failure?.status === 422) { return { title: "The server rejected this title." } }
+      throw new Error("Save failed. Try again.")
     }
-    saving = false
   }
 
   var body: some View {
-    Element("form", { onSubmit: event => { event.preventDefault(); submit() } }) {
-      TextField("New task", text: $title)
-      Element("button", { type: "submit", "aria-disabled": saving }) { Text("Add task") }
+    Form(save) {
+      Field("title", () => titleProblem(title)) {
+        TextField("New task", text: $title)
+      }
+      Element("button", { type: "submit" }) { Text("Add task") }
       Element("p", { role: "status", "aria-live": "polite" }) { Text("\(status)") }
     }
   }
 }
+
+const titleProblem = (value) => value.trim().length === 0 ? "Enter a title." : value.trim().length > 80 ? "Keep titles under 80 characters." : null
 
 struct TaskDetail: View {
   var id: Int

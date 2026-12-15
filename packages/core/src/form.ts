@@ -1,0 +1,159 @@
+import { defineView, initializer } from "./graph/initializers.js"
+import { resolveBuilderInput, viewElement } from "./graph.js"
+import type { ViewValue } from "./graph/types.js"
+import { environmentValue } from "./observation.js"
+import { State, type StateRef } from "./state.js"
+import { Text } from "./views.js"
+
+/**
+ * Forms with validation and one place for every error, whether a field rule
+ * or the server found it.
+ *
+ * ```swift
+ * Form(save) {
+ *   Field("title", { title.trim().length === 0 ? "Enter a title." : null }) {
+ *     TextField("New task", text: $title)
+ *   }
+ *   Element("button", { type: "submit" }) { Text("Add task") }
+ * }
+ * ```
+ *
+ * On submit every Field rule runs. If any returns a message, the action does
+ * not run: each message is shown under its field and linked to the control
+ * (aria-invalid, aria-describedby, setCustomValidity), and the first invalid
+ * control is focused. Fields are then checked again on every input until the
+ * next successful submit.
+ *
+ * The action may be async. While it runs the form is aria-busy and further
+ * submits are ignored. It may return field errors, e.g. `{ title: "Taken." }`
+ * from a 422 response, shown exactly like rule errors. A thrown error is shown
+ * in an alert under the form.
+ */
+export type FieldErrors = Readonly<Record<string, string>>
+export type FormAction = () => unknown
+
+interface FormContext {
+  readonly errors: StateRef<FieldErrors>
+  readonly rules: Map<string, () => unknown>
+}
+
+const contextKey = "mun.form"
+const fieldSelector = "[data-mun-field]"
+const controlSelector = "input, textarea, select, [contenteditable]"
+
+function messageOf(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined
+}
+
+function errorId(name: string): string {
+  return `mun-field-error-${name}`
+}
+
+/** Link each control to its message the way assistive tech and :invalid expect. */
+function syncControls(form: Element, errors: FieldErrors): Element | undefined {
+  let first: Element | undefined
+  for (const field of Array.from(form.querySelectorAll(fieldSelector))) {
+    const name = field.getAttribute("data-mun-field")!
+    const control = field.querySelector(controlSelector)
+    if (!control) continue
+    const message = errors[name]
+    ;(control as HTMLInputElement).setCustomValidity?.(message ?? "")
+    if (message) {
+      control.setAttribute("aria-invalid", "true")
+      control.setAttribute("aria-describedby", errorId(name))
+      first ??= control
+    } else {
+      control.removeAttribute("aria-invalid")
+      if (control.getAttribute("aria-describedby") === errorId(name)) control.removeAttribute("aria-describedby")
+    }
+  }
+  return first
+}
+
+/** Run the rules of the fields present in `form`, in document order. */
+function validate(form: Element, context: FormContext): FieldErrors {
+  const errors: Record<string, string> = {}
+  for (const field of Array.from(form.querySelectorAll(fieldSelector))) {
+    const name = field.getAttribute("data-mun-field")!
+    const message = messageOf(context.rules.get(name)?.())
+    if (message) errors[name] = message
+  }
+  return errors
+}
+
+function fieldErrorsOf(value: unknown): FieldErrors | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+  const errors: Record<string, string> = {}
+  for (const [name, message] of Object.entries(value)) {
+    const text = messageOf(message)
+    if (text) errors[name] = text
+  }
+  return Object.keys(errors).length > 0 ? errors : undefined
+}
+
+interface FormState { readonly errors: StateRef<FieldErrors>; readonly busy: StateRef<boolean>; readonly failure: StateRef<string>; readonly session: { attempted: boolean; context?: FormContext } }
+interface FormProps extends Partial<FormState> { readonly action: FormAction; readonly content: ViewValue[] }
+
+export const Form = defineView<FormProps>("Form", {
+  intrinsic: false,
+  initializers: [initializer(
+    "Form(_ action: () -> Void, @ViewBuilder content)",
+    args => args.length === 2 && typeof args[0] === "function" && typeof args[1] === "function",
+    args => ({ action: args[0] as FormAction, content: resolveBuilderInput(args[1]) }),
+  )],
+  state: () => ({ errors: State<FieldErrors>({}), busy: State(false), failure: State(""), session: { attempted: false } }),
+  body: props => {
+    const { action, content, errors, busy, failure, session } = props as FormProps & FormState
+    const context = session.context ??= { errors, rules: new Map() }
+    const show = (form: Element, next: FieldErrors, focus: boolean) => {
+      errors.value = next
+      const first = syncControls(form, next)
+      if (focus) (first as HTMLElement | undefined)?.focus?.()
+      return first !== undefined
+    }
+    const submit = async (event: Event) => {
+      event.preventDefault()
+      const form = event.currentTarget as Element
+      if (busy.value) return
+      session.attempted = true
+      failure.value = ""
+      if (show(form, validate(form, context), true)) return
+      busy.value = true
+      try {
+        const returned = fieldErrorsOf(await action())
+        if (returned) show(form, returned, true)
+        else session.attempted = false
+      } catch (error) {
+        failure.value = messageOf((error as { message?: unknown } | null)?.message) ?? "Submission failed."
+      } finally {
+        busy.value = false
+      }
+    }
+    const input = (event: Event) => {
+      if (session.attempted) show(event.currentTarget as Element, validate(event.currentTarget as Element, context), false)
+    }
+    const children: ViewValue[] = [...content]
+    if (failure.value) children.push(viewElement("p", { role: "alert", "data-mun-form-error": "" }, [Text(failure.value)]))
+    return viewElement("form", { noValidate: true, "aria-busy": busy.value ? "true" : undefined, onSubmit: submit, onInput: input }, children as never)
+      .environment(contextKey, context)
+  },
+})
+
+interface FieldProps { readonly name: string; readonly rule: () => unknown; readonly content: ViewValue[] }
+
+export const Field = defineView<FieldProps>("Field", {
+  intrinsic: false,
+  initializers: [initializer(
+    "Field(_ name: String, _ rule: () -> String?, @ViewBuilder content)",
+    args => args.length === 3 && typeof args[0] === "string" && typeof args[1] === "function" && typeof args[2] === "function",
+    args => ({ name: args[0] as string, rule: args[1] as () => unknown, content: resolveBuilderInput(args[2]) }),
+  )],
+  body: ({ name, rule, content }) => {
+    const context = environmentValue<FormContext>(contextKey)
+    context.rules.set(name, rule)
+    const message = context.errors.value[name]
+    const children: ViewValue[] = [...content]
+    if (message) children.push(viewElement("p", { id: errorId(name), "data-mun-field-error": "" }, [Text(message)]))
+    return viewElement("div", { "data-mun-field": name }, children as never)
+  },
+})

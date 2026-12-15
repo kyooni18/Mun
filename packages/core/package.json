@@ -21,6 +21,10 @@
       "types": "./dist/query.d.ts",
       "import": "./dist/query.js"
     },
+    "./form": {
+      "types": "./dist/form.d.ts",
+      "import": "./dist/form.js"
+    },
     "./router": {
       "types": "./dist/router.d.ts",
       "import": "./dist/router.js"
