@@ -323,3 +323,36 @@ async function importEsbuild() {
     return import(pathToFileURL(fromVite.resolve("esbuild")).href)
   }
 }
+
+test("rolling clock hands off individual places and reveals the live text on pagehide", async () => {
+  const source = `
+    import { Animation, ContentTransition } from "${fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url))}"
+    import { playWebTextContentTransition } from "${fileURLToPath(new URL("../packages/web/dist/content-transition.js", import.meta.url))}"
+    const clock = document.querySelector("#root")
+    clock.style.cssText = "font: 50px/1.05 ui-serif; font-variant-numeric: tabular-nums; width: fit-content"
+    clock.textContent = "12:58"
+    window.roll = to => {
+      const from = clock.textContent, box = clock.getBoundingClientRect()
+      clock.textContent = to
+      return playWebTextContentTransition(clock, from, to, ContentTransition.numericText(), Animation.linear(1), box)
+    }
+  `
+  const { page, errors, close } = await openPage(source, "#root")
+  try {
+    const result = await page.evaluate(() => {
+      window.roll("12:59")
+      window.roll("1:00")
+      const layer = document.querySelector("[data-mun-text-transition-layer]")
+      const colon = layer.querySelector('[data-mun-text-place="steady"]')
+      const incoming = layer.querySelector('[data-mun-text-place="in"]')
+      const upward = new DOMMatrix(getComputedStyle(incoming).transform).m42 > 0
+      const visible = getComputedStyle(colon).opacity
+      const shaped = incoming.textContent
+      window.dispatchEvent(new PageTransitionEvent("pagehide"))
+      return { visible, upward, shaped, layers: document.querySelectorAll("[data-mun-text-transition-layer]").length,
+        color: document.querySelector("#root").style.color }
+    })
+    assert.deepEqual(result, { visible: "1", upward: true, shaped: "1:00", layers: 0, color: "" })
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
