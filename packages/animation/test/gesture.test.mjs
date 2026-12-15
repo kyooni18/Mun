@@ -225,3 +225,22 @@ test('RotateController slow release stays put when below flickVelocity', () => {
   for (let i = 0; i < 240; i += 1) runtime.step(1000 / 120)
   assert.equal(value.get(), before)
 })
+
+test('rotary release follows the same physical arc in radians, degrees and turns', () => {
+  const arcs = [];
+  for (const [unit, turn] of [['rad', 2 * Math.PI], ['deg', 360], ['turn', 1]]) {
+    const runtime = engine();
+    const value = motionValue(0);
+    const dial = createRotateController({ value, engine: runtime, unit });
+    dial.start({ x: 100, y: 0 }, 0);
+    dial.move({ x: 0, y: 100 }, 50);
+    assert.equal(value.get(), turn / 4);
+    dial.end(55);
+    let frames = 0;
+    while (frames < 500 && runtime.kinetics.length) { runtime.step(16); frames++; }
+    assert(frames > 1 && frames < 500);
+    arcs.push([frames, Math.round(value.get() / turn * 1e6)]);
+  }
+  assert.deepEqual(arcs[0], arcs[1]);
+  assert.deepEqual(arcs[1], arcs[2]);
+});

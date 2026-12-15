@@ -424,14 +424,15 @@ export class RotateController {
     value,
     center = { x: 0, y: 0 },
     engine = defaultEngine,
-    period = TAU,
+    unit = 'rad',
+    period,
     deadZone = 12,
     momentum = true,
     inertia = {},
     flickVelocity = 0,
     snap = null,
     detents = null,
-    detentRadius = 0.06,
+    detentRadius,
     detentStrength = 0.6,
     settle = {},
     velocity = {},
@@ -444,15 +445,18 @@ export class RotateController {
     this.value = value;
     this.centerSource = center;
     this.engine = engine;
-    this.period = Math.abs(finite(period, TAU)) || TAU;
+    this.unit = unit;
+    this.unitsPerRadian = unit === 'turn' ? 1 / TAU : unit === 'deg' ? 360 / TAU : 1;
+    const turn = TAU * this.unitsPerRadian;
+    this.period = Math.abs(finite(period, turn)) || turn;
     this.deadZone = Math.max(0, finite(deadZone, 12));
     this.momentum = momentum;
     this.inertiaOptions = inertia;
-    // Releases slower than this (rad/s) do not coast: the value stays where it was let go.
+    // Releases slower than this (units/s) do not coast: the value stays where it was let go.
     this.flickVelocity = Math.max(0, finite(flickVelocity));
     this.snap = snap;
     this.detents = Array.isArray(detents) ? detents.filter(Number.isFinite) : null;
-    this.detentRadius = Math.max(0, finite(detentRadius, 0.06));
+    this.detentRadius = Math.max(0, finite(detentRadius, 0.06 * this.unitsPerRadian));
     this.detentStrength = Math.max(0, Math.min(1, finite(detentStrength, 0.6)));
     this.settleOptions = settle;
     this.onStart = onStart;
@@ -521,7 +525,7 @@ export class RotateController {
     if (angle !== null) {
       if (this.hasAngle) {
         const before = this.raw;
-        this.raw += wrapDelta(angle - this.pointerAngle);
+        this.raw += wrapDelta(angle - this.pointerAngle) * this.unitsPerRadian;
         this.#emitCrossings(before, this.raw);
       }
       this.pointerAngle = angle;
@@ -544,11 +548,7 @@ export class RotateController {
     if (this.momentum && Math.abs(velocity) >= this.flickVelocity) {
       const userModify = this.inertiaOptions.modifyTarget;
       control = this.engine.animateVelocity(this.value, inertiaSpec({
-        // Rest thresholds default to pixel scale (0.5 px, 5 px/s). An angle
-        // in radians would count as "at rest" a sizeable fraction of a turn
-        // early and jump the rest of the way: the glide must fade out instead.
-        restDelta: 0.0005,
-        restSpeed: 0.005,
+        unit: this.unit,
         ...this.inertiaOptions,
         velocity,
         modifyTarget: (target) => {
@@ -560,6 +560,7 @@ export class RotateController {
       const target = periodicSnap(current, this.snap, this.period);
       if (target !== current) {
         control = this.engine.animate(this.value, target, spring({
+          unit: this.unit,
           response: this.settleOptions.response ?? 0.3,
           dampingRatio: this.settleOptions.dampingRatio ?? 0.85,
           initialVelocity: velocity,

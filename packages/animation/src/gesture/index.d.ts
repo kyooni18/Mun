@@ -68,6 +68,8 @@ export function createDragController(options?: DragControllerOptions): DragContr
 
 export type RotateState = { active: boolean; point: Point; value: number; velocity: number };
 export type RotateControllerOptions = {
+  /** Value, snaps, period and release thresholds share this unit. Default rad. */
+  unit?: 'rad' | 'deg' | 'turn';
   value: MotionValue;
   center?: Point | (() => Point);
   engine?: MotionEngine;
