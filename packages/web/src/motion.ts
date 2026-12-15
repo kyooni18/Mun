@@ -1095,8 +1095,12 @@ export function animateDomLayout(
 ): boolean {
   if (![before.left, before.top, before.width, before.height, after.left, after.top, after.width, after.height].every(Number.isFinite)) return false
   if (!(after.width > 0) || !(after.height > 0) || !(before.width > 0) || !(before.height > 0)) return false
-  const dx = before.left + before.width / 2 - (after.left + after.width / 2)
-  const dy = before.top + before.height / 2 - (after.top + after.height / 2)
+  // A size change alone does not imply movement. A fixed leading edge
+  // or fixed center anchors that axis; only actual repositioning translates.
+  const displacement = (start: number, end: number, oldSize: number, newSize: number) =>
+    Math.abs(start - end) < 0.01 ? 0 : start - end + (oldSize - newSize) / 2
+  const dx = displacement(before.left, after.left, before.width, after.width)
+  const dy = displacement(before.top, after.top, before.height, after.height)
   // Scaling a box that holds text squeezes its glyphs, which text never does
   // in SwiftUI: a resized Text lays out again and only moves. Such boxes
   // keep the translate half of FLIP and take their new size at once.
