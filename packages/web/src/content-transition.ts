@@ -595,10 +595,12 @@ function copyTextStyle(source: Element, target: HTMLElement): void {
   try {
     const style = source.ownerDocument.defaultView?.getComputedStyle(source)
     if (!style) return
-    for (const name of ["font", "font-family", "font-size", "font-weight", "font-style", "letter-spacing", "line-height", "color", "text-align", "text-transform", "direction", "white-space",
-      // How the glyphs look, not just where they sit: a rolling digit without
-      // the host's shadow or numeral style flickers flat for the roll.
-      "text-shadow", "font-variant-numeric", "font-feature-settings", "font-variation-settings", "-webkit-text-stroke"]) {
+    target.lang = source.closest("[lang]")?.getAttribute("lang") ?? source.ownerDocument.documentElement.lang
+    // Copy computed longhands, including new font axes and engine-specific paint.
+    for (let i = 0; i < style.length; i++) {
+      const name = style.item(i)
+      if (!/^(?:font(?:-|$)|text-|color$|line-height$|letter-spacing$|word-|white-space|direction$|unicode-bidi$|writing-mode$|tab-size$|hyphens$|-webkit-(?:text-|font-))/.test(name)) continue
+      if (name === "-webkit-text-fill-color" && style.getPropertyValue(name) === style.color) continue
       const value = style.getPropertyValue(name)
       if (value) target.style.setProperty(name, value)
     }
@@ -687,6 +689,7 @@ function makeTextOverlay(element: Element, rect: ContentRect): HTMLDivElement | 
 const concealedProperties = [
   ["color", "transparent"],
   ["text-shadow", "none"],
+  ["-webkit-text-stroke-color", "transparent"],
   ["-webkit-text-fill-color", "transparent"],
 ] as const
 
