@@ -533,6 +533,14 @@ export interface Modifiers {
   accessibilityIdentifier(value: string): ModifiableViewNode
   accessibilityHeading(value?: string): ModifiableViewNode
   accessibilitySortPriority(value: number): ModifiableViewNode
+  /**
+   * Web only: the View's host becomes a landmark or semantic element
+   * (`.main` → <main>, `.navigation` → <nav>, `.list` → <ul> with <li> rows,
+   * `.paragraph` → <p>...); `.note` and `.group` are roles.
+   */
+  accessibilityContainer(kind: string): ModifiableViewNode
+  /** Web only: `.polite` → role=status, `.assertive` → role=alert, `.off` → none. */
+  accessibilityLiveRegion(politeness?: string): ModifiableViewNode
   /** `.isSelected`, `.isToggle`, `.isModal`, `.isHeader`, `.isLink`, `.isButton`, `.isSearchField`, or an array of them. */
   accessibilityAddTraits(traits: string | readonly string[]): ModifiableViewNode
   accessibilityRemoveTraits(traits: string | readonly string[]): ModifiableViewNode

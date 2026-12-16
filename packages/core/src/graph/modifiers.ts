@@ -10,6 +10,7 @@ import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corners.js"
 import { Font, Color, LinearGradient, shapeStyleCss, type ShapeStyle } from "../style.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { foldTraits, traitList, traitProps } from "./accessibility-traits.js"
+import { memberName } from "./semantic-tags.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
 import { viewElement, viewFragment } from "./nodes.js"
@@ -467,6 +468,8 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   accessibilityIdentifier(this: ViewNode, value: string) { return applyModifier(this, "accessibilityIdentifier", [value]) },
   accessibilityHeading(this: ViewNode, value = "h2") { return applyModifier(this, "accessibilityHeading", [value]) },
   accessibilitySortPriority(this: ViewNode, value: number) { return applyModifier(this, "accessibilitySortPriority", [value]) },
+  accessibilityContainer(this: ViewNode, kind: unknown) { return applyModifier(this, "accessibilityContainer", [memberName(kind) ?? kind]) },
+  accessibilityLiveRegion(this: ViewNode, politeness: unknown = "polite") { return applyModifier(this, "accessibilityLiveRegion", [memberName(politeness) ?? politeness]) },
   accessibilityAddTraits(this: ViewNode, traits: unknown) { return traitModifier(this, "accessibilityAddTraits", traits) },
   accessibilityRemoveTraits(this: ViewNode, traits: unknown) { return traitModifier(this, "accessibilityRemoveTraits", traits) },
   // Web-only ARIA state with no SwiftUI equivalent.

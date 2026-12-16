@@ -475,6 +475,16 @@ export const webAccessibilityTraits = Object.freeze({
   remove: Object.freeze(["isSelected", "isToggle", "isModal"] as const),
 })
 
+/** Implicit members each web accessibility modifier accepts; any other is a compile error. */
+export const webAccessibilityMembers = Object.freeze({
+  accessibilityAddTraits: webAccessibilityTraits.add,
+  accessibilityRemoveTraits: webAccessibilityTraits.remove,
+  // graph/semantic-tags.ts maps these to tags (or, for .note/.group, roles).
+  accessibilityContainer: Object.freeze(["main", "navigation", "header", "footer", "section", "article", "aside", "search", "list", "orderedList", "paragraph", "note", "group"] as const),
+  accessibilityLiveRegion: Object.freeze(["polite", "assertive", "off"] as const),
+  accessibilityHeading: Object.freeze(["h1", "h2", "h3", "h4", "h5", "h6", "unspecified"] as const),
+})
+
 function compatModifier(
   name: string,
   signatures: readonly string[],
@@ -771,7 +781,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("accessibilityValue", ["accessibilityValue(_:)"], "approximation"),
   compatModifier("accessibilityHidden", ["accessibilityHidden(_:)"], "approximation"),
   compatModifier("accessibilityIdentifier", ["accessibilityIdentifier(_:)"], "approximation"),
-  compatModifier("accessibilityHeading", ["accessibilityHeading(_:)"], "approximation"),
+  compatModifier("accessibilityHeading", ["accessibilityHeading(_:)"], "approximation", { note: "the View's own stack or Text becomes a real <h1>…<h6> (.unspecified → h2); browser heading styles are reset, so pixels stay the same. A Button or Link keeps its tag (console warning). A level that changes at runtime replaces that one node." }),
   compatModifier("accessibilitySortPriority", ["accessibilitySortPriority(_:)"], "approximation"),
   compatModifier("accessibilityAddTraits", ["accessibilityAddTraits(_:)"], "approximation", { note: "resolved against the control: .isToggle + .isSelected on a Button → aria-pressed; .isSelected on a Link → aria-current=\"page\", on a tab/option/row role → aria-selected, otherwise aria-current=\"true\"; .isModal → aria-modal; .isHeader → .accessibilityHeading(.h2); .isLink on a Button / .isButton on a Link → role; .isSearchField on a TextField → type=search. Other traits are a compile error." }),
   compatModifier("accessibilityRemoveTraits", ["accessibilityRemoveTraits(_:)"], "approximation", { note: "undoes .isSelected, .isToggle or .isModal set earlier in the chain. Other traits are a compile error." }),
@@ -821,6 +831,8 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   munCompatModifier("modifier", "modifier(_:)"),
   munCompatModifier("continuousCorners", "continuousCorners(_:)"),
   // iOS-only in SwiftUI (absent from the macOS SDK snapshot), so registered as Mün extensions.
+  munCompatModifier("accessibilityContainer", "accessibilityContainer(_:)", "Mün web only: the View's own stack or Text becomes the semantic element (.main, .navigation → nav, .header, .footer, .section, .article, .aside, .search, .list → ul with li rows, .orderedList → ol, .paragraph → p, Text only); .note and .group are roles. A Button, Link or other control keeps its tag. Other names are a compile error. SwiftUI has no landmarks (its .accessibilityElement(children: .contain) has no tag), so the name follows the accessibility... family."),
+  munCompatModifier("accessibilityLiveRegion", "accessibilityLiveRegion(_:)", "Mün web only: .polite → role=status, .assertive → role=alert, .off → none. SwiftUI posts announcements imperatively instead (AccessibilityNotification.Announcement)."),
   munCompatModifier("accessibilityExpanded", "accessibilityExpanded(_:)", "Mün web only: aria-expanded=\"true\"/\"false\" on the control that shows or hides content. SwiftUI has no such modifier (VoiceOver reads disclosure state from DisclosureGroup)."),
   munCompatModifier("accessibilityHasPopup", "accessibilityHasPopup(_:)", "Mün web only: aria-haspopup (.menu, .listbox, .tree, .grid, .dialog, or true; false removes it)."),
   munCompatModifier("accessibilityControls", "accessibilityControls(_:)", "Mün web only: aria-controls naming the view whose .accessibilityIdentifier(_:) is the same string (that identifier is also the element id)."),

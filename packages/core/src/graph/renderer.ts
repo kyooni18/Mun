@@ -3,6 +3,7 @@ import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { isForeignComponent, isViewNode, keyedCollectionEntries } from "./nodes.js"
 import { isShapeStyleValue, shapeStyleView } from "./modifiers.js"
 import { zeroGeometry } from "./environment.js"
+import { listItems, retagHost, semanticHostTag, warnNoHost } from "./semantic-tags.js"
 import type { CompiledTemplateValue, GeometryProxy, LazyViewRange, MunRenderer, ViewGraphValue, ViewHostNode } from "./types.js"
 
 export type { MunRenderer }
@@ -146,7 +147,17 @@ function renderViewNodeStack<Output>(value: ViewGraphValue, renderer: MunRendere
       for (const item of value.modifiers) {
         if (item.name === "keyed" || item.name === "id") contentIdentity = keyedViewIdentity(contentIdentity, item.arguments[0] as string | number)
       }
-      let rendered = renderViewNodeStack(value.content, renderer, contentIdentity === identity ? identity : [...contentIdentity])
+      // A landmark, heading or list changes the tag of the View's own host
+      // before it renders, so every renderer (SSR, DOM, hydration) agrees.
+      let content: ViewGraphValue = value.content
+      const semantic = semanticHostTag(value.modifiers)
+      if (semantic) {
+        const list = semantic.tag === "ul" || semantic.tag === "ol"
+        const retagged = retagHost(content, semantic.tag, list ? listItems : undefined)
+        if (retagged === undefined) warnNoHost(semantic.by, semantic.tag)
+        else content = retagged
+      }
+      let rendered = renderViewNodeStack(content, renderer, contentIdentity === identity ? identity : [...contentIdentity])
       for (const [modifierIndex, item] of value.modifiers.entries()) {
         const renderArgument = (argumentIndex: number): Output => renderViewNodeStack(
           item.arguments[argumentIndex] as ViewGraphValue,
