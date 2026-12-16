@@ -63,6 +63,10 @@ not a promise. Await work in a `.task` or action rather than during composition.
 `Button("Save", role: .submit) { }` and `Button(role: .destructive, action: ...) { label }`
 take SwiftUI's `.destructive` / `.cancel` and the web-only `.submit` / `.reset`.
 A Button without a role never submits a form; see [forms](FORMS.md#buttons-in-a-form).
+`SecureField("Password", text: $password)` is a password input, and text fields take
+`.textContentType`, `.keyboardType`, `.autocorrectionDisabled`,
+`.textInputAutocapitalization`, `.submitLabel` and the web-only `.fieldName`; see
+[text input semantics](FORMS.md#text-input-semantics).
 
 ## Composition and data flow
 

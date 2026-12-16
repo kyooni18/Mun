@@ -79,11 +79,107 @@ development the first such click logs a console warning naming the role.
 Native: button roles are web-only. The native compiler reports
 `Button(_:role:action:) is implemented only by the compatibility Web graph`.
 
+## Text input semantics
+
+`TextField`, `SecureField` and `TextEditor` take SwiftUI's text-input modifiers.
+On the web each one sets HTML attributes on the same `<input>` or `<textarea>`,
+in server HTML and in the browser alike. A modifier whose value depends on state
+updates the attribute in place: the node, focus, caret and any IME composition
+are kept.
+
+```swift
+Field("email", () => email.includes("@") ? null : "Enter an email address.") {
+  TextField("Email", text: $email)
+    .textContentType(.emailAddress)        // type="email" autocomplete="email"
+    .textInputAutocapitalization(.never)   // autocapitalize="none"
+    .autocorrectionDisabled()              // autocorrect="off" spellcheck="false"
+    .submitLabel(.go)                      // enterkeyhint="go"
+}
+SecureField("New password", text: $password)  // type="password"
+  .textContentType(.newPassword)              // autocomplete="new-password"
+  .fieldName("password")                      // name="password"
+TextField("Sign-in code", text: $code)
+  .textContentType(.oneTimeCode)              // autocomplete="one-time-code" inputmode="numeric"
+```
+
+`.textContentType` says what the value *is*, so it decides `autocomplete` and,
+only where that is unambiguous, the input `type`. `.keyboardType` says which
+keyboard to show, so it decides `inputmode` and nothing else: a
+`.keyboardType(.emailAddress)` field stays `type="text"` and is not validated
+by the browser as an email.
+
+| `.textContentType(…)` | `autocomplete` | also sets |
+| --- | --- | --- |
+| `.emailAddress` | `email` | `type="email"` |
+| `.URL` | `url` | `type="url"` |
+| `.telephoneNumber` | `tel` | `type="tel"` |
+| `.oneTimeCode` | `one-time-code` | `inputmode="numeric"` |
+| `.creditCardNumber`, `.creditCardSecurityCode` | `cc-number`, `cc-csc` | `inputmode="numeric"` |
+| `.creditCardName`, `.creditCardExpiration` | `cc-name`, `cc-exp` | |
+| `.username` / `.password` / `.newPassword` | `username` / `current-password` / `new-password` | |
+| `.name`, `.namePrefix`, `.givenName`, `.middleName`, `.familyName`, `.nameSuffix`, `.nickname` | `name`, `honorific-prefix`, `given-name`, `additional-name`, `family-name`, `honorific-suffix`, `nickname` | |
+| `.jobTitle`, `.organizationName` | `organization-title`, `organization` | |
+| `.fullStreetAddress` / `.location`, `.streetAddressLine1`, `.streetAddressLine2` | `street-address`, `address-line1`, `address-line2` | |
+| `.addressCity` / `.addressCityAndState`, `.addressState`, `.sublocality` | `address-level2`, `address-level1`, `address-level3` | |
+| `.countryName`, `.postalCode`, `.birthdate` | `country-name`, `postal-code`, `bday` | |
+
+The type only changes on a text-like `<input>` (`text`, `email`, `url`, `tel`,
+`search`). A `SecureField` stays `type="password"` and a `TextEditor` (a
+`<textarea>`) never gets a type; both still get `autocomplete`.
+
+| `.keyboardType(…)` (iOS name) | `inputmode` |
+| --- | --- |
+| `.default` | removed |
+| `.numberPad`, `.asciiCapableNumberPad` | `numeric` |
+| `.decimalPad` | `decimal` |
+| `.phonePad` | `tel` |
+| `.emailAddress` | `email` |
+| `.URL` | `url` |
+| `.webSearch` | `search` |
+| `.asciiCapable`, `.numbersAndPunctuation`, `.namePhonePad`, `.twitter` | `text` |
+
+| Modifier | Attributes |
+| --- | --- |
+| `.autocorrectionDisabled()` / `(true)` | `autocorrect="off" spellcheck="false"` |
+| `.autocorrectionDisabled(false)` | `autocorrect="on" spellcheck="true"` |
+| `.textInputAutocapitalization(.never / .words / .sentences / .characters)` | `autocapitalize="none" / "words" / "sentences" / "characters"` |
+| `.submitLabel(.done / .go / .send / .search / .next)` | `enterkeyhint` with the same word |
+| `.submitLabel(.join / .route)`, `(.return)`, `(.continue)` | `enterkeyhint="go"`, `"enter"`, `"next"` |
+| `.fieldName("…")` (Mün, web only) | `name="…"` |
+
+An unknown value logs one console warning and sets nothing.
+
+**Names.** All but one are SwiftUI's own. `.keyboardType` and
+`.textInputAutocapitalization` are iOS-only in SwiftUI (the macOS SDK snapshot
+Mün checks against does not have them), so they are registered as Mün
+extensions under their iOS names. `.fieldName` is invented, because SwiftUI has
+no form field names. It is not `.name` because a `Field` already calls the same
+thing its "field name", and `.name` reads like a label. A search field (HTML
+`type="search"`) is planned as `.accessibilityAddTraits(.isSearchField)`, which is
+SwiftUI's own way to say it; until then a search box is a plain TextField with
+`.submitLabel(.search)` and `.keyboardType(.webSearch)`.
+
+**IME.** Typing with a Korean, Japanese or Chinese input method updates the
+binding at every composition step without breaking the composition. Enter that
+commits a composition does not submit the form: Chromium already sends it as a
+"Process" key (keyCode 229), and `Form` also cancels a plain Enter keydown that
+arrives with `isComposing` set, which some IME and browser pairs send.
+
+**Native.** `.textContentType`, `.autocorrectionDisabled` and `.submitLabel` are
+rejected with "implemented only by the compatibility Web graph"; `.keyboardType`,
+`.textInputAutocapitalization` and `.fieldName` with "a compatibility-only Mün
+modifier". `SecureField` itself compiles on both targets.
+
 ## Limits
 
 - Web only. Native has no form semantics, so SwiftUI's `Form` layout container is still unsupported there. This `Form` is a Mün extension imported from its own subpath.
 - Reset restores the values seen when the form was first focused or mounted, not
   values set later by code. A control added after that point resets to its own
   `defaultValue`.
+- Text input modifiers are tested on TextField, SecureField and TextEditor through
+  SSR, hydration and Chromium. Mobile keyboards (what `inputmode`,
+  `enterkeyhint` and `autocapitalize` actually show) and password-manager
+  autofill are not tested; they are up to the browser.
+- `SecureField(_:text:prompt:)` is not on the web yet; use `SecureField(_:text:)`.
 - A field links to the first `input`, `textarea`, `select` or `[contenteditable]` inside it.
 - Field names must be unique within a form. They also form the message element ids (`mun-field-error-<name>`), so two forms on one page should not use the same field name.

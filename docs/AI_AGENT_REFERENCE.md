@@ -30,6 +30,14 @@ is `Button("Save", role: .submit) { }` (also `.reset`, `.destructive`,
 These are web-only and the native compiler rejects them with an explicit
 diagnostic. See [forms](FORMS.md#buttons-in-a-form).
 
+Text fields carry their HTML meaning through modifiers, not attributes:
+`.textContentType(.emailAddress)` (autocomplete and, where unambiguous, the
+type), `.keyboardType(.numberPad)` (inputmode only),
+`.autocorrectionDisabled()`, `.textInputAutocapitalization(.never)`,
+`.submitLabel(.go)` (enterkeyhint) and `.fieldName("email")` (name). A password is
+`SecureField("Password", text: $password)`. See
+[text input semantics](FORMS.md#text-input-semantics).
+
 ## Validation
 
 ```bash
