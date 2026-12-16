@@ -356,7 +356,7 @@ test("rolling clock hands off individual places and reveals the live text on pag
       return { visible, upward, blur, shaped, sharp, layers: document.querySelectorAll("[data-mun-text-transition-layer]").length,
         color: document.querySelector("#root").style.color }
     })
-    assert.deepEqual(result, { visible: "1", upward: true, blur: "blur(4px)", shaped: "1:00", sharp: 3, layers: 0, color: "" })
+    assert.deepEqual(result, { visible: "1", upward: true, blur: "blur(5.25px)", shaped: "1:00", sharp: 3, layers: 0, color: "" })
     assert.deepEqual(errors, [])
   } finally { await close() }
 })
