@@ -528,7 +528,13 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "accessibilityHint": return { "aria-description": String(value) }
     case "accessibilityValue": return { "aria-valuetext": String(value) }
     case "accessibilityHidden": return { "aria-hidden": Boolean(value) }
-    case "accessibilityIdentifier": return { "data-accessibility-id": String(value) }
+    // SwiftUI: "uniquely identifies the element"; also the id .accessibilityControls refers to.
+    case "accessibilityIdentifier": return { "data-accessibility-id": String(value), id: String(value) }
+    case "accessibilityAddTraits": case "accessibilityRemoveTraits": return { ...(modifier.props ?? {}) } as Record<string, unknown>
+    case "accessibilityExpanded": return { "aria-expanded": value ? "true" : "false" }
+    case "accessibilityHasPopup": return { "aria-haspopup": value === false || value == null ? null : value === true ? "true" : String(value) }
+    case "accessibilityControls": return { "aria-controls": value == null ? null : String(value) }
+    case "help": return { title: value == null ? null : String(value) }
     case "accessibilityHeading": return { role: "heading", "aria-level": /^h([1-6])$/.test(String(value)) ? Number(String(value).slice(1)) : 2 }
     case "accessibilitySortPriority": return { "data-accessibility-sort-priority": String(finite(value, 0)) }
     case "accessibilityElement": return { role: value === "contain" ? "group" : undefined, "data-accessibility-children": String(value ?? "ignore") }

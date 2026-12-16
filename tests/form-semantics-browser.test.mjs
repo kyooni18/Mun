@@ -156,3 +156,31 @@ test("text input semantics in Chromium: re-renders keep node, focus and caret; I
   await name.press("Enter")
   await expect(status).toHaveText("Saved AlZice한글日本か (1)")
 }))
+
+test("state semantics in Chromium: the accessibility tree reports pressed, expanded, current page and search; keyboard toggles in place", { timeout: 90_000 }, () => withPage(async page => {
+  // Chromium's own accessibility tree (CDP), not just DOM attributes.
+  const cdp = await page.context().newCDPSession(page)
+  const ax = async name => {
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree")
+    const node = nodes.find(entry => !entry.ignored && entry.name?.value === name && entry.role?.value !== "StaticText")
+    assert.ok(node, `no accessibility node named ${name}`)
+    return { role: node.role?.value, ...Object.fromEntries((node.properties ?? []).map(property => [property.name, property.value?.value])) }
+  }
+  assert.equal((await ax("Account")).role, "link")
+  assert.equal(await page.getByRole("link", { name: "Account" }).getAttribute("aria-current"), "page")
+  assert.equal((await ax("Search settings")).role, "searchbox")
+  assert.equal((await ax("Compact layout")).pressed, "false")
+  assert.equal((await ax("Show advanced")).expanded, false)
+
+  const compact = page.getByRole("button", { name: "Compact layout", pressed: false })
+  await compact.focus()
+  await page.keyboard.press("Space")
+  await expect(page.getByRole("button", { name: "Compact layout", pressed: true })).toBeFocused()
+  assert.equal((await ax("Compact layout")).pressed, "true")
+  assert.equal(await page.getByRole("button", { name: "Compact layout" }).getAttribute("title"), "Show fewer details per row")
+
+  await page.getByRole("button", { name: "Show advanced" }).press("Enter")
+  await expect(page.getByRole("button", { name: "Hide advanced", expanded: true })).toBeFocused()
+  assert.equal((await ax("Hide advanced")).expanded, true)
+  await expect(page.locator("#advanced")).toHaveText("Sessions: 2")
+}))

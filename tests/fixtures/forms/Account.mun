@@ -13,6 +13,9 @@ struct Account: View {
   @State var saves = 0
   @State var actions = 0
   @State var status = "Not saved"
+  @State var query = ""
+  @State var compact = false
+  @State var advanced = false
 
   func save() {
     saves += 1
@@ -21,6 +24,22 @@ struct Account: View {
 
   var body: some View {
     VStack(spacing: 12) {
+      HStack(spacing: 8) {
+        Link("Account", destination: "#account").accessibilityAddTraits(.isSelected)
+        Link("Privacy", destination: "#privacy")
+      }
+      TextField("Search settings", text: $query)
+        .accessibilityAddTraits(.isSearchField)
+      Button("Compact layout") { compact.toggle() }
+        .accessibilityAddTraits(compact ? [.isToggle, .isSelected] : .isToggle)
+        .help("Show fewer details per row")
+      Button(advanced ? "Hide advanced" : "Show advanced") { advanced.toggle() }
+        .accessibilityExpanded(advanced)
+        .accessibilityControls("advanced")
+      VStack {
+        if advanced { Text("Sessions: 2") }
+      }
+      .accessibilityIdentifier("advanced")
       Form(save) {
         Field("name", () => name.trim().length === 0 ? "Enter a display name." : null) {
           TextField("Display name", text: $name)

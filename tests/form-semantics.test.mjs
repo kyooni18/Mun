@@ -97,3 +97,29 @@ test("text input semantics: SSR attributes, hydration adoption, live attribute c
     assert.match(text(root), /Email: alice,/)
   } finally { dispose() }
 })
+
+test("state semantics: traits, expanded, controls and help in SSR, and live after hydration on the same nodes", async () => {
+  const { html, root, before, dispose } = await hydrated()
+  try {
+    assert.match(html, /<a href="#account" aria-current="page"[^>]*>/, ".isSelected on a Link is the current page")
+    assert.match(html, /<a href="#privacy"(?![^>]*aria-current)[^>]*>/)
+    assert.ok(tag(html, "Search settings").includes('type="search"'), ".isSearchField is a search input")
+    assert.match(html, /<button type="button" aria-pressed="false" title="Show fewer details per row"[^>]*>/)
+    assert.match(html, /<button type="button" aria-expanded="false" aria-controls="advanced"[^>]*>/)
+    assert.match(html, /<div[^>]* id="advanced"/, "aria-controls names a real id")
+    assert.deepEqual([...root.querySelectorAll("button, input")], before, "hydration adopts every server control")
+
+    const compact = button(root, "Compact layout")
+    compact.click(); await flush()
+    assert.equal(compact.getAttribute("aria-pressed"), "true", ".isToggle + .isSelected is pressed")
+    compact.click(); await flush()
+    assert.equal(compact.getAttribute("aria-pressed"), "false")
+
+    const disclosure = button(root, "Show advanced")
+    disclosure.click(); await flush()
+    assert.equal(disclosure.getAttribute("aria-expanded"), "true")
+    assert.equal(disclosure.textContent.trim(), "Hide advanced")
+    assert.match(root.querySelector("#advanced").textContent, /Sessions: 2/)
+    assert.equal(button(root, "Hide advanced"), disclosure, "state changes keep the same button node")
+  } finally { dispose() }
+})
