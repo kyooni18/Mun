@@ -17,12 +17,27 @@ function stringEnd(source, start) {
   }
   return i
 }
+// Longest first: an operator that is missing here gets split by the spacing
+// rules, which changes or breaks the program (`===` would become `== =`).
+const operators = [
+  '>>>=', '...', '..<', '===', '!==', '**=', '&&=', '||=', '??=', '<<=', '>>=',
+  '->', '=>', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '**',
+]
+const expressionKeywords = new Set(['return', 'in', 'of', 'case', 'typeof', 'await', 'throw', 'void', 'delete', 'new', 'else', 'yield'])
+function endsOperand(token) {
+  if (!token) return false
+  if (token.kind === 'word') return !expressionKeywords.has(token.text)
+  return token.kind === 'literal' || [')', ']', '}', '++', '--'].includes(token.text)
+}
+function regexLength(source, start) {
+  return /^\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[A-Za-z]*/u.exec(source.slice(start))?.[0].length ?? 0
+}
 function tokenize(source) {
   const tokens = []
-  let newline = false, breaks = 0
+  let newline = false, breaks = 0, operand
   for (let i = 0; i < source.length;) {
     if (/\s/u.test(source[i])) { if (source[i] === '\n') { newline = true; breaks++ } i++; continue }
-    const start = i
+    const start = i, space = start > 0 && /\s/u.test(source[start - 1])
     let kind = 'punctuation'
     if (source.startsWith('//', i)) {
       kind = 'lineComment'; const end = source.indexOf('\n', i); i = end < 0 ? source.length : end
@@ -37,16 +52,20 @@ function tokenize(source) {
       kind = 'literal'; i = stringEnd(source, i)
     } else if (/[0-9]/u.test(source[i])) {
       kind = 'literal'
-      const number = /^(?:[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/u.exec(source.slice(i))[0]
+      const number = /^(?:0[xXoObB][0-9A-Fa-f_]+|[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9]+)?)n?/u.exec(source.slice(i))[0]
       i += number.length
-    } else if (/[A-Za-z_]/u.test(source[i])) {
+    } else if (/[\p{L}_]/u.test(source[i])) {
       kind = 'word'; i++
-      while (/[A-Za-z_0-9]/u.test(source[i] ?? '')) i++
+      while (/[\p{L}\p{M}\p{N}_$]/u.test(source[i] ?? '')) i++
+    } else if (source[i] === '/' && !endsOperand(operand) && regexLength(source, i)) {
+      kind = 'literal'; i += regexLength(source, i)
     } else {
-      const operator = /^(?:\.\.\.|\.\.<|->|\+=|-=|\*=|\/=|==|!=|<=|>=|&&|\|\||\?\?)/u.exec(source.slice(i))?.[0]
+      const operator = operators.find(text => source.startsWith(text, i) && !(text === '?.' && /[0-9]/u.test(source[i + 2] ?? '')))
       i += operator?.length ?? 1
     }
-    tokens.push({ text: source.slice(start, i), kind, newline, blank: breaks > 1 }); newline = false; breaks = 0
+    const token = { text: source.slice(start, i), kind, newline, space, blank: breaks > 1 }
+    tokens.push(token); if (kind !== 'comment' && kind !== 'lineComment') operand = token
+    newline = false; breaks = 0
   }
   return tokens
 }
@@ -56,12 +75,18 @@ export function formatSource(source) {
   // can be preserved. This is deliberate, not a lossy best-effort transformation.
   if (source.includes('"""') || source.includes('`') || source.includes('#"')) return source
   const tokens = tokenize(source.replace(/\r\n/gu, '\n'))
-  const lines = [], stack = []
+  const lines = [], stack = [], ternaries = [] // ternaries: nesting depth of each open `? :`
   let line = '', previous
   const indent = () => stack.filter(item => item.multiline).length
   const flush = () => { if (line.trim()) lines.push(`${'  '.repeat(indent())}${line.trim()}`); line = '' }
   const write = (text, space = false) => { if (space && line && !line.endsWith(' ')) line += ' '; line += text }
-  const binary = new Set(['=', '+=', '-=', '*=', '/=', '==', '!=', '<=', '>=', '&&', '||', '??', '->', '+', '*', '/'])
+  const binary = new Set([
+    '=', '+=', '-=', '*=', '/=', '%=', '**=', '&&=', '||=', '??=', '&=', '|=', '^=', '<<=', '>>=', '>>>=',
+    '==', '!=', '===', '!==', '<=', '>=', '&&', '||', '??', '->', '=>', '+', '*', '/', '%', '**',
+  ])
+  // These mean different things by position (comparison or generic, ternary or
+  // optional, binary or prefix), so the author's spacing is kept.
+  const contextual = new Set(['<', '>', '?', '|', '&', '^', '!', '~', '-', '++', '--', '...', '..<'])
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index], next = tokens[index + 1], text = token.text
     if (token.newline && line && !['.', ',', ')', ']'].includes(text) && previous?.text !== '@') flush()
@@ -84,7 +109,9 @@ export function formatSource(source) {
     } else if (text === ',') {
       write(','); if (next?.newline) flush(); else write(' ')
     } else if (text === ':') {
-      write(':'); write(' ')
+      const ternary = ternaries.at(-1) === stack.length
+      if (ternary) ternaries.pop()
+      write(':', ternary); write(' ')
     } else if (text === ';') {
       write(';'); flush()
     } else if (text === '.') {
@@ -96,6 +123,11 @@ export function formatSource(source) {
       write(text, !!line); flush()
     } else if (token.kind === 'comment') {
       write(text, !!line); if (next?.newline) flush()
+    } else if (text === '?.') {
+      write(text)
+    } else if (contextual.has(text)) {
+      if (text === '?' && token.space) ternaries.push(stack.length)
+      write(text, token.space); if (next?.space && !next.newline) write(' ')
     } else if (binary.has(text)) {
       write(text, true); write(' ')
     } else {

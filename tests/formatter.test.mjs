@@ -18,6 +18,11 @@ const fixtures = [
   ['nested comments', '/* outer /* inner } */ end */\nText("Hi")', '/* outer /* inner } */ end */\nText("Hi")\n'],
   ['switch', 'switch choice{\ncase 1:Text("One")\ndefault:Text("Other")\n}', 'switch choice {\n  case 1: Text("One")\n  default: Text("Other")\n}\n'],
   ['multiline arguments', 'VStack(\nspacing:12\n){\nText("Hi")\n}', 'VStack(\n  spacing: 12\n) {\n  Text("Hi")\n}\n'],
+  ['strict equality', 'Text(a===b ? "x" : "y")\nText(a !== null)', 'Text(a === b ? "x" : "y")\nText(a !== null)\n'],
+  ['multi-character operators', 'f(x=>x**2)\na??=1\nb||=2\nc&&=3\nd%=4\ne>>=1\ncount++', 'f(x => x ** 2)\na ??= 1\nb ||= 2\nc &&= 3\nd %= 4\ne >>= 1\ncount++\n'],
+  ['position-dependent operators', 'let r: number | null = a - -b\nvar s: Int? = a?.b\nvar t: Array<Int> = []\nText(a < b ? -x : !y)', 'let r: number | null = a - -b\nvar s: Int? = a?.b\nvar t: Array<Int> = []\nText(a < b ? -x : !y)\n'],
+  ['ranges and spread', 'ForEach(0..<3)\nForEach(0...3)\nf([a, ...b])', 'ForEach(0..<3)\nForEach(0...3)\nf([a, ...b])\n'],
+  ['regex, numeric and identifier tokens', 'Text(s.replace(/a  "[/]/gu, "-"))\nf(a / b / c, 0xff, 1_000, 10n, a$b)', 'Text(s.replace(/a  "[/]/gu, "-"))\nf(a / b / c, 0xff, 1_000, 10n, a$b)\n'],
 ]
 for (const [name, source, expected] of fixtures) test(`formatter: ${name}`, () => {
   assert.equal(formatSource(source), expected)
