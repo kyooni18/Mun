@@ -22,6 +22,14 @@ standard browser execution over native-first expansion.
 The historical web-first Vune commits `798c5a6`, `ac8447e`, and `965276f` provide
 architectural context. See [architecture](./ARCHITECTURE.md) for current direction.
 
+## Web semantics without Element
+
+Reach for a control or modifier before `Element(...)`. A form's submit button
+is `Button("Save", role: .submit) { }` (also `.reset`, `.destructive`,
+`.cancel`); a Button without a role is `type="button"` and never submits.
+These are web-only and the native compiler rejects them with an explicit
+diagnostic. See [forms](FORMS.md#buttons-in-a-form).
+
 ## Validation
 
 ```bash

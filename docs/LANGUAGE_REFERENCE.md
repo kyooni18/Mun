@@ -60,6 +60,10 @@ boundary. Existing closure lowering infers async action/lifecycle closures when
 they contain `await`; methods require the explicit effect. A body returns Views,
 not a promise. Await work in a `.task` or action rather than during composition.
 
+`Button("Save", role: .submit) { }` and `Button(role: .destructive, action: ...) { label }`
+take SwiftUI's `.destructive` / `.cancel` and the web-only `.submit` / `.reset`.
+A Button without a role never submits a form; see [forms](FORMS.md#buttons-in-a-form).
+
 ## Composition and data flow
 
 Builders compose children in source order. Existing `if` branches and collection

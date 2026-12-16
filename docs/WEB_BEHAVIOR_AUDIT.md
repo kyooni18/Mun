@@ -32,7 +32,7 @@ it is not a claim that unlisted behavior works.
 | Animation | Interrupt mid-flight, unmount mid-animation | Retargets, no errors | PASS |
 | Compiler | `Toggle(isOn:) { label }`, `Button(action:) { label }`, `Link(_:destination:)`, `List(data, id:) { }` | Compiled, then threw `MunInitializerError` when the View was created | Fixed |
 | Compiler | `.sheet(isPresented:) { }`, `.alert(_:isPresented:) { actions }` | `is not a function` | Fixed (modal dialog in a `display: contents` host; an alert's actions dismiss it) |
-| Compiler | `Button(role:)`, `Image(systemName:)`, `Label(_:systemImage:)` | Threw at View creation | Rejected at compile time (no button roles; SF Symbols are not available on web) |
+| Compiler | `Button(role:)`, `Image(systemName:)`, `Label(_:systemImage:)` | Threw at View creation | Button roles are now supported on web ([forms](FORMS.md#buttons-in-a-form)); SF Symbols are still rejected at compile time |
 | Compiler | `LinearGradient(colors: [.red, .blue], ...)` as a builder child | `[.red, .blue]` was a syntax error; the gradient itself already painted | Fixed |
 | Compiler | `.rotationEffect(.degrees(x))`, `.radians(x)`, `.padding([.top, .leading], n)`, `Slider(value:in: 0...100, step:)`, `ForEach(0..<n)` / `1...n` | Syntax errors | Fixed (ranges lower to a sequence carrying `min`/`max`) |
 | Compiler | Nested quotes in string interpolation (`"\(x ? "a" : "b")"`), a `body` that is a bare `if` | "Unclosed ( block" / "Expression expected" | Fixed (bare `if` builds into a `Group`) |
