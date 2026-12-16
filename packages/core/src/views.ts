@@ -17,7 +17,7 @@ import {
   viewElement,
   viewFragment,
 } from "./graph.js"
-import { compiledCollectionPlanOf, keyedCollectionChildKey, keyedCollectionView } from "./graph/nodes.js"
+import { compiledCollectionContent, compiledCollectionPlanOf, keyedCollectionChildKey, keyedCollectionView } from "./graph/nodes.js"
 import { viewElementOwned } from "./graph/element-internal.js"
 import type { MunCustomElementAttributes, MunHtmlAttributes, MunHtmlTagName } from "./html.js"
 import { layoutLength } from "./layout.js"
@@ -707,7 +707,26 @@ const ForEachType = defineBuiltinView<ForEachProps<unknown>>(
 )
 
 /** A keyed collection View that also accepts a State-backed collection directly. */
-export const ForEach = ForEachType as unknown as ForEachCall & typeof ForEachType
+export const ForEach = Object.assign(ForEachType as unknown as ForEachCall & typeof ForEachType, {
+  /** A positional, text-only list for JavaScript callers without a compiler. */
+  text(
+    items: readonly (string | number)[] | StateRef<readonly (string | number)[]>,
+    tag: "span" | "div" | "p" | "li" = "span",
+  ): ModifiableViewNode {
+    if (!["span", "div", "p", "li"].includes(tag)) throw new TypeError("Unsupported ForEach.text tag")
+    const key = (_item: unknown, index: number) => index
+    const text = (item: unknown) => {
+      if (typeof item !== "string" && typeof item !== "number") throw new TypeError("ForEach.text requires strings or numbers")
+      return item
+    }
+    const content = compiledCollectionContent((item: unknown) => Element(tag, null, text(item)), {
+      kind: "flat-text-host", indexIndependent: false, keyIsIndex: true, evaluateKey: key,
+      hostType: tag, staticProps: null, evaluateText: text,
+      evaluate: item => ({ type: tag, props: null, text: text(item) }),
+    })
+    return ForEachType(items, key, content)
+  },
+})
 
 export const Section = defineBuiltinView<{ title?: string; content: ViewValue[] }>(
   "Section",

@@ -43,6 +43,7 @@ type Listener = StateListener
 type OwnershipChange = "none" | "add" | "reconcile"
 
 interface StateRecord<T> {
+  readonly shallow: boolean
   current: T
   listeners: Set<Listener>
   version: number
@@ -1257,9 +1258,14 @@ function wrap<T>(value: T, record: StateRecord<unknown>): T {
   return proxy as T
 }
 
-export function State<T>(initial: T): StateRef<T> {
+/** Shallow State preserves the supplied reference and observes replacements
+ * only. Use immutable updates when opting out of nested mutation tracking. */
+export function State<T>(initial: T, options: { readonly shallow: boolean }): StateRef<T>
+export function State<T>(initial: T): StateRef<T>
+export function State<T>(initial: T, options?: { readonly shallow: boolean }): StateRef<T> {
   const state = {} as StateRef<T>
   const record: StateRecord<T> = {
+    shallow: options?.shallow === true,
     current: initial,
     listeners: new Set(),
     version: 0,
@@ -1272,12 +1278,19 @@ export function State<T>(initial: T): StateRef<T> {
     pendingMutations: [],
     observedMutationClock: reactiveMutationClock,
   }
-  record.current = wrap(initial, record as StateRecord<unknown>)
+  if (!record.shallow) record.current = wrap(initial, record as StateRecord<unknown>)
   records.set(state as object, record)
   Object.defineProperty(state, "value", {
     enumerable: true,
     get() { activeCollector?.(state as StateRef<unknown>); return record.current },
     set(next: T) {
+      if (record.shallow) {
+        const previous = record.current
+        if (Object.is(previous, next)) return
+        record.current = next
+        notify(record as StateRecord<unknown>, { kind: "replace", previous, value: next })
+        return
+      }
       record.preparedRootArray = undefined
       const previous = unwrap(record.current)
       const rawNext = unwrap(next)
@@ -1316,7 +1329,7 @@ export function subscribeState(state: StateRef<unknown>, listener: Listener): ()
   const record = records.get(state as object)
   if (!record) return () => undefined
   const first = record.listeners.size === 0
-  if (first && record.observedMutationClock !== reactiveMutationClock) {
+  if (first && !record.shallow && record.observedMutationClock !== reactiveMutationClock) {
     // useSyncExternalStore reads its snapshot before subscribing. If any
     // reactive object changed in that gap, advance this State's snapshot
     // conservatively so the renderer performs its mandatory post-subscribe
@@ -1326,7 +1339,7 @@ export function subscribeState(state: StateRef<unknown>, listener: Listener): ()
     record.preparedRootArray = undefined
   }
   record.listeners.add(listener)
-  if (first) reconcile(record)
+  if (first && !record.shallow) reconcile(record)
   let active = true
   return () => {
     if (!active) return
@@ -1351,7 +1364,7 @@ export function collectStateReads<T>(compute: () => T, collector: (state: StateR
 export function stateVersion(state: StateRef<unknown>): number {
   const record = records.get(state as object)
   if (!record) return 0
-  if (record.listeners.size === 0 && record.observedMutationClock !== reactiveMutationClock) {
+  if (!record.shallow && record.listeners.size === 0 && record.observedMutationClock !== reactiveMutationClock) {
     // Detached States cannot cheaply know which shared nested object changed.
     // A conservative bump is preferable to a missed external-store snapshot;
     // once subscribed, owner tracking makes notifications precise again.

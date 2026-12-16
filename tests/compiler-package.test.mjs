@@ -1502,3 +1502,14 @@ struct Wide: View {
   assert.match(output, /evaluatePatch:/)
   for (const word of [0, 1, 2]) assert.ok(output.includes("[" + word + "]) { if (("))
 })
+
+test("only the verbatim index key enables positional text replacement", () => {
+  for (const key of ["index", "index + 1", "item.id", "item.id + index"]) {
+    const source = `import { State, Element, ForEach, defineView, initializer } from "@mun-ui/core"
+const items = State([{ id: 1, value: "A" }], { shallow: true })
+export const App = defineView("App", { initializers: [initializer("App()", args => args.length === 0)], body: () => Element("section", null, ForEach(items, (item, index) => ${key}, item => Element("span", null, item.value))) })`
+    const output = transformMunSource(source, "PositionKey.mun.ts")
+    assert.match(output, /compiledCollectionContent/)
+    assert.equal(output.includes("keyIsIndex: true"), key === "index", key)
+  }
+})

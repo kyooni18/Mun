@@ -143,6 +143,7 @@ export interface DomCollectionInstance {
   /** Build the keyed row lookup only when generic reconciliation needs it. */
   rowsDirty?: boolean
   order: DomCollectionRow[]
+  indexedGuard?: { readonly parent: Node; readonly observer: MutationObserver }
   rowsByItem: Map<object, DomCollectionRow | Set<DomCollectionRow>>
   /** Rebuild the item-identity index only when a later nested mutation needs it. */
   rowsByItemDirty?: boolean

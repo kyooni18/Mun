@@ -275,6 +275,7 @@ export function directCollectionHostRow(node: KeyedCollectionViewNode, entry: Ke
 export function disposeDomCollection(runtime: DomViewRuntime, key: string): void {
   const instance = runtime.collections.get(key)
   if (!instance) return
+  instance.indexedGuard?.observer.disconnect()
   instance.unsubscribe?.()
   runtime.collections.delete(key)
   const keys = runtime.collectionKeysByOwner.get(instance.ownerKey)
@@ -545,6 +546,76 @@ export function patchLocalCompiledCollectionMutations(
 }
 
 /**
+ * For a compiler-proven positional key, a same-size replacement cannot
+ * reorder the hosts. Keep the strict ForEach snapshot contract for shallow
+ * State, and reuse the ownership snapshot when deep State already made one.
+ */
+function patchIndexedTextReplacement(
+  instance: DomCollectionInstance, node: KeyedCollectionViewNode, parent: Node,
+  mutations: readonly StateMutation[],
+): boolean | undefined {
+  const plan = node.compiled
+  if (!plan?.keyIsIndex || !plan.evaluateText || plan.staticProps !== null || !plan.hostType
+    || !node.readItems || !mutations.length || !mutations.every(m => m.kind === "replace" && m.property === undefined)) return undefined
+
+  const snapshot = mutations[mutations.length - 1].snapshot ?? node.readItems()
+  const rows = instance.order
+  if (snapshot.length !== rows.length) return undefined
+  const guard = instance.indexedGuard
+  const trusted = guard?.parent === parent && guard.observer.takeRecords().length === 0
+  if (!trusted && guard) {
+    guard.observer.disconnect()
+    instance.indexedGuard = undefined
+  }
+  const changed: number[] = []
+  const texts: string[] = []
+  for (let i = 0; i < rows.length; i++) {
+    if (!Object.hasOwn(snapshot, i)) return undefined
+    const item = snapshot[i]
+    const row = rows[i]
+    if (row.index !== i || row.type !== plan.hostType || row.props !== null) return false
+    if (!trusted && (row.element.parentNode !== parent || row.element.firstChild !== row.textNode
+      || row.textNode.nextSibling || (i > 0 && rows[i - 1].element.nextSibling !== row.element))) return false
+    // Primitive equality is sufficient for a pure row-local expression.
+    // Objects can change through another owner even with the same identity.
+    if ((typeof item === "string" || typeof item === "number") && Object.is(row.item, item)
+      && (trusted || row.textNode.nodeValue === row.textValue)) continue
+    const text = compiledTextSlotValue(plan.evaluateText(item, i))
+    if (!text.ok) return false
+    changed.push(i)
+    texts.push(text.value)
+  }
+  // A row evaluator may have triggered a DOM edit. Reconcile instead of
+  // trusting detached nodes. Avoid observing our own text writes.
+  if (trusted) {
+    const dirty = guard.observer.takeRecords().length > 0
+    guard.observer.disconnect()
+    instance.indexedGuard = undefined
+    if (dirty) return false
+  }
+  for (let j = 0; j < changed.length; j++) {
+    const i = changed[j]
+    const row = rows[i]
+    const text = texts[j]
+    if ((trusted ? row.textValue : row.textNode.nodeValue) !== text) row.textNode.nodeValue = text
+    row.textValue = text
+    row.item = snapshot[i]
+  }
+  const Observer = parent.ownerDocument?.defaultView?.MutationObserver
+  if (Observer && rows.length > 1) {
+    const observer = guard?.observer ?? new Observer(() => {
+      observer.disconnect()
+      instance.indexedGuard = undefined
+    })
+    observer.observe(parent, { childList: true, subtree: true, characterData: true })
+    instance.indexedGuard = { parent, observer }
+  }
+  instance.rowsByItemDirty = true
+  instance.sourceIdentity = collectionSourceIdentity(node)
+  return true
+}
+
+/**
  * Immutable replacement fast path for compiler-owned collections whose key
  * sequence and host shape are unchanged. Validate every row before touching
  * the DOM, then update the persistent rows in place without rebuilding keyed
@@ -768,6 +839,8 @@ export function subscribeDomCollection(instance: DomCollectionInstance, context:
         if (parent) patched = withRenderTransaction(renderTransaction, () => {
           const local = patchLocalCompiledCollectionMutations(instance, instance.node, parent, pending, context)
           if (local !== undefined) return local
+          const indexed = patchIndexedTextReplacement(instance, instance.node, parent, pending)
+          if (indexed !== undefined) return indexed
           const stableReplacement = patchStableCompiledCollectionReplacement(instance, instance.node, parent, pending, context)
           if (stableReplacement !== undefined) return stableReplacement
           const structural = patchStructuralCompiledCollectionMutation(instance, instance.node, parent, pending, context)

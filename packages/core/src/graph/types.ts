@@ -250,6 +250,8 @@ export interface CompiledCollectionPlan {
   readonly indexIndependent: boolean
   /** Compiler-proven pure stable-key evaluator. Required for collection-owned State invalidation. */
   readonly evaluateKey?: (item: unknown, index: number) => string | number
+  /** True only for a selector that returns its index parameter verbatim. */
+  readonly keyIsIndex?: boolean
   /** Static ordinary host tag emitted by the compiler for allocation-light adapters. */
   readonly hostType?: string
   /** Static host props when no row-local evaluation is necessary. */

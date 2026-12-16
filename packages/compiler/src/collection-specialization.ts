@@ -377,7 +377,7 @@ function collectionRowPlan(
   }
 }
 
-function collectionKeyPlan(closure: ts.Expression): { readonly source: string; readonly indexIndependent: boolean } | undefined {
+function collectionKeyPlan(closure: ts.Expression): { readonly source: string; readonly indexIndependent: boolean; readonly keyIsIndex: boolean } | undefined {
   const value = unwrapExpression(closure)
   if (!ts.isArrowFunction(value) && !ts.isFunctionExpression(value)) return undefined
   if (!plainCollectionClosure(value) || value.parameters.length < 1 || value.parameters.length > 2) return undefined
@@ -390,7 +390,11 @@ function collectionKeyPlan(closure: ts.Expression): { readonly source: string; r
   const indexName = index && ts.isIdentifier(index.name) ? index.name.text : undefined
   const analysis = analyzeScalarRowExpression(result, item.name.text, indexName)
   if (!analysis.pure) return undefined
-  return { source: closure.getText(), indexIndependent: !analysis.indexDependent }
+  return {
+    source: closure.getText(),
+    indexIndependent: !analysis.indexDependent,
+    keyIsIndex: ts.isIdentifier(result) && result.text === indexName,
+  }
 }
 
 function compiledForEachCall(
@@ -449,11 +453,11 @@ function directForEachCall(
 function compiledContentSource(
   compiled: CompiledForEachCall,
   rowPlan: CollectionRowPlan,
-  keyPlan: { readonly source: string; readonly indexIndependent: boolean } | undefined,
+  keyPlan: { readonly source: string; readonly indexIndependent: boolean; readonly keyIsIndex: boolean } | undefined,
   sourceFile: ts.SourceFile,
 ): string {
   const parameters = rowPlan.indexName ? `${rowPlan.itemName}, ${rowPlan.indexName}` : rowPlan.itemName
-  const compiledKey = keyPlan ? `, evaluateKey: ${keyPlan.source}` : ""
+  const compiledKey = keyPlan ? `, evaluateKey: ${keyPlan.source}${keyPlan.keyIsIndex ? ", keyIsIndex: true" : ""}` : ""
   const directHost = `, hostType: ${rowPlan.typeSource}${rowPlan.propsSource === "null"
     ? ", staticProps: null"
     : `, evaluateProps: (${parameters}) => (${rowPlan.propsSource})`}, evaluateText: (${parameters}) => ${rowPlan.textSource}`

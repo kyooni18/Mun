@@ -208,6 +208,7 @@ export function compiledCollectionContent<Content extends (...arguments_: any[])
   compiledCollectionPlans.set(content, Object.freeze({
     kind: "flat-text-host",
     indexIndependent: plan.indexIndependent === true,
+    ...(plan.keyIsIndex === true ? { keyIsIndex: true } : {}),
     ...(typeof plan.evaluateKey === "function" ? { evaluateKey: plan.evaluateKey } : {}),
     ...(typeof plan.hostType === "string" ? { hostType: plan.hostType } : {}),
     ...(Object.prototype.hasOwnProperty.call(plan, "staticProps") ? { staticProps: plan.staticProps ?? null } : {}),
