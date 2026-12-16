@@ -925,8 +925,6 @@ function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
     span.textContent = spec.value
     return span
   }
-  // Clip the shaped row *inside* the filtered element. The blur kernel
-  // can extend beyond both edges of the visible place.
   const inner = overlay.ownerDocument.createElement("span")
   // Show only this place's own ink. Negative letter-spacing lets a neighbour's
   // glyph overhang into this window; unpainted neighbours keep the shaping but
@@ -942,8 +940,9 @@ function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
   if (context.before) inner.appendChild(ghost(context.before))
   inner.appendChild(own)
   if (context.after) inner.appendChild(ghost(context.after))
-  const right = context.rowWidth - context.lead - context.width
-  inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;width:${context.rowWidth}px;white-space:pre;clip-path:inset(-200% ${right}px -200% ${context.lead}px)`
+  // No clip-path: the transparent neighbours already hide everything but this
+  // place, and a clip edge inside the blurred element showed as a hairline.
+  inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;width:${context.rowWidth}px;white-space:pre`
   span.appendChild(inner)
   span.style.width = `${context.width}px`
   span.style.height = "100%"
