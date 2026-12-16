@@ -309,7 +309,7 @@ Smaller patterns:
 | | `MkPostForm.mun` | `MkNote.mun` | `MkTimeline.mun` |
 |---|---|---|---|
 | Element calls | 122 | 35 | 33 |
-| Semantics / Styling / Layout / Other | 36 / 20 / 62 / 4 | 17 / 0 / 9 / 9 | 7 / 1 / 16 / 9 |
+| Semantics / Styling / Layout / Other | 36 / 20 / 62 / 4 | 20 / 0 / 9 / 6 | 7 / 1 / 16 / 9 |
 | Stacks | 0 | 22 (VStack 9, HStack 13) | 1 |
 | Raw controls | button 11, input 7, label 2, select 1, textarea 1 | a 9, button 4 | button 5, a 1 |
 | Helper uses | 39 (`icon` 24, `field` 5, `infoBanner` 4, …) | 0 | 0 |
