@@ -98,14 +98,24 @@ function fieldErrorsOf(value: unknown): FieldErrors | undefined {
  * held when it first appeared (`defaultValue` at that moment, which is also
  * the server-rendered value after hydration).
  */
-type InitialValue = { readonly kind: "checked"; readonly value: boolean } | { readonly kind: "value"; readonly value: string }
+type InitialValue =
+  | { readonly kind: "checked"; readonly value: boolean }
+  | { readonly kind: "value"; readonly value: string }
+  | { readonly kind: "switch"; readonly value: boolean }
+  | { readonly kind: "text"; readonly value: string }
 type ResettableControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 
+// Native inputs, Switch (`<button role="switch">`) and ContentEditable.
+// Stepper has no element holding its value, so it is not reset (FORMS.md).
+const resettableSelector = 'input, textarea, select, button[role="switch"][aria-checked], [contenteditable]:not([contenteditable="false"])'
+
 function resettableControls(form: Element): ResettableControl[] {
-  return Array.from(form.querySelectorAll("input, textarea, select")) as ResettableControl[]
+  return Array.from(form.querySelectorAll(resettableSelector)) as ResettableControl[]
 }
 
 function initialValueOf(control: ResettableControl): InitialValue | undefined {
+  if (control.localName === "button") return { kind: "switch", value: control.getAttribute("aria-checked") === "true" }
+  if (!["input", "textarea", "select"].includes(control.localName)) return { kind: "text", value: control.textContent ?? "" }
   if (control.localName === "select") {
     const options = Array.from((control as HTMLSelectElement).options)
     const selected = options.find(option => option.defaultSelected) ?? options[0]
@@ -130,10 +140,21 @@ function restore(form: Element, initial: WeakMap<Element, InitialValue>): void {
   for (const control of resettableControls(form)) {
     const value = initial.get(control)
     if (!value) continue
-    if (value.kind === "checked") {
+    if (value.kind === "switch") {
+      // A Switch's only way to change is its own click handler.
+      if ((control.getAttribute("aria-checked") === "true") !== value.value) control.click()
+      continue
+    }
+    if (value.kind === "text") {
+      if (control.textContent === value.value) continue
+      control.textContent = value.value
+    } else if (value.kind === "checked") {
       const input = control as HTMLInputElement
       if (input.checked === value.value) continue
       input.checked = value.value
+      // As in the browser, only the radio that becomes checked reports a
+      // change; the one it replaces would otherwise select itself again.
+      if (input.type === "radio" && !value.value) continue
     } else {
       if (control.value === value.value) continue
       control.value = value.value

@@ -16,7 +16,7 @@ async function startServer() {
   const server = createServer(async (req, res) => {
     if (req.url === "/" || req.url?.startsWith("/?")) {
       try {
-        const { default: App } = await vite.ssrLoadModule("/Account.mun")
+        const { default: App } = await vite.ssrLoadModule(req.url.includes("view=Reset") ? "/Reset.mun" : "/Account.mun")
         const { renderToHTML } = await vite.ssrLoadModule("@mun-ui/web")
         const template = await readFile(new URL("index.html", `file://${root}`), "utf8")
         const html = await vite.transformIndexHtml("/", template.replace("<!--mun-html-->", renderToHTML(App)))
@@ -33,7 +33,7 @@ async function startServer() {
   return { url: `http://127.0.0.1:${server.address().port}/`, close: async () => { server.close(); await vite.close() } }
 }
 
-async function withPage(run) {
+async function withPage(run, path = "") {
   const server = await startServer()
   const browser = await chromium.launch({ headless: true, ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
   try {
@@ -41,7 +41,7 @@ async function withPage(run) {
     const errors = []
     page.on("pageerror", error => errors.push(error.message))
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()) })
-    await page.goto(server.url)
+    await page.goto(server.url + path)
     await page.waitForFunction(() => window.munHydrated === true)
     await run(page)
     assert.deepEqual(errors, [])
@@ -90,6 +90,33 @@ test("forms fixture in Chromium: button roles, Enter submits once, reset restore
     await page.addStyleTag({ content: "button { color: rgb(1, 2, 3) }" })
     assert.equal(await destructive.evaluate(node => getComputedStyle(node).color), "rgb(1, 2, 3)", "author CSS overrides the destructive tint")
 }))
+
+test("reset in Chromium restores native inputs, Switch, radio pickers and ContentEditable through their bindings", { timeout: 90_000 }, () => withPage(async page => {
+  const state = page.getByText(/^state: /)
+  const initial = "state: Ada false true 2 0.5 m a free hello"
+  await expect(state).toHaveText(initial)
+  await page.getByRole("textbox", { name: "Name" }).fill("Bob")
+  await page.getByRole("checkbox", { name: "Notify" }).check()
+  await page.getByRole("switch", { name: "Wi-Fi" }).click()
+  await page.getByRole("button", { name: "Increase Count" }).click()
+  await page.getByRole("slider").fill("0.8")
+  await page.getByRole("combobox", { name: "Size" }).selectOption("l")
+  await page.getByText("Berry", { exact: true }).click()
+  await page.getByRole("radio", { name: "Pro" }).check()
+  const note = page.locator("[contenteditable]")
+  await note.click()
+  await page.keyboard.press("End")
+  await page.keyboard.type("!")
+  await expect(state).toHaveText("state: Bob true false 3 0.8 l b pro hello!")
+
+  await page.getByRole("button", { name: "Reset" }).click()
+  // Known limit (FORMS.md): a Stepper has no element holding its value and keeps 3.
+  await expect(state).toHaveText(initial.replace(" 2 ", " 3 "))
+  await expect(page.getByRole("switch", { name: "Wi-Fi" })).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByRole("radio", { name: "Apple" })).toBeChecked()
+  await expect(page.getByRole("radio", { name: "Free" })).toBeChecked()
+  await expect(note).toHaveText("hello")
+}, "?view=Reset"))
 
 test("text input semantics in Chromium: re-renders keep node, focus and caret; IME composition is not broken or submitted", { timeout: 90_000 }, () => withPage(async page => {
   const status = page.getByText(/^(Not saved|Saved .*)$/)

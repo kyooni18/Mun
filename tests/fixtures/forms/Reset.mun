@@ -1,0 +1,45 @@
+import { Form } from "@mun-ui/core/form"
+import { Switch, RadioGroup } from "@mun-ui/core"
+import { ContentEditable } from "@mun-ui/core/web-primitives"
+
+// Every kind of control a Form can hold, for Button(role: .reset).
+// Served at /?view=Reset by tests/form-semantics-browser.test.mjs.
+struct ResetAll: View {
+  @State var name = "Ada"
+  @State var notify = false
+  @State var wifi = true
+  @State var count = 2
+  @State var volume = 0.5
+  @State var size = "m"
+  @State var flavor = "a"
+  @State var plan = "free"
+  @State var note = "hello"
+
+  var body: some View {
+    VStack(spacing: 8) {
+      Form({ }) {
+        TextField("Name", text: $name)
+        Toggle("Notify", isOn: $notify)
+        Switch("Wi-Fi", $wifi)
+        Stepper("Count", value: $count, in: 0...10)
+        Slider(value: $volume, in: 0...1, step: 0.1)
+        Picker("Size", selection: $size) {
+          Text("Small").tag("s")
+          Text("Medium").tag("m")
+          Text("Large").tag("l")
+        }
+        Picker("Flavor", selection: $flavor) {
+          Text("Apple").tag("a")
+          Text("Berry").tag("b")
+        }
+        .pickerStyle(.segmented)
+        RadioGroup($plan, [{ label: "Free", value: "free" }, { label: "Pro", value: "pro" }])
+        ContentEditable($note)
+        Button("Reset", role: .reset) { }
+      }
+      Text("state: \(name) \(notify) \(wifi) \(count) \(volume) \(size) \(flavor) \(plan) \(note)")
+    }
+  }
+}
+
+export default ResetAll()

@@ -20,6 +20,7 @@ ports: 468 `Element(...)` calls against 44 stacks, 35 raw `<button>`s, and no
 | 6 | **The vendored copy ships stale `dist`.** misutgaru's `packages/modules/Mun` had current `src` but `dist` without `form.js`, so `@mun-ui/core/form` failed to resolve. | Email | Rebuilt the vendored packages by hand | low once fixed; confusing when hit |
 | 7 | **Wrong `ForEach(id:)` argument found only at runtime.** `id: x => x` (a closure, not a key path) passes the compiler. | Email | `id: \.self` | low |
 | 8 | **The settings search index reads only `.vue` templates.** Inner `SearchMarker`s with their own keywords and scroll targets cannot live in `.mun`. | Email | Keywords merged onto the outer marker; jump-to-section is lost | low, misutgaru-side |
+| 9 | **Form reset skips `Stepper`.** It has no element holding its value, so `Button(role: .reset)` leaves it unchanged. | Stage 1 review | Set the Stepper's `@State` in the reset Button's action | low |
 
 ## Not gaps
 
