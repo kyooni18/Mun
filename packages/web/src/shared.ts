@@ -535,7 +535,10 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "accessibilityHasPopup": return { "aria-haspopup": value === false || value == null ? null : value === true ? "true" : String(value) }
     case "accessibilityControls": return { "aria-controls": value == null ? null : String(value) }
     case "help": return { title: value == null ? null : String(value) }
-    case "accessibilityHeading": return { role: "heading", "aria-level": /^h([1-6])$/.test(String(value)) ? Number(String(value).slice(1)) : 2 }
+    // The heading and landmark tags are set by core (graph/semantic-tags.ts) on the host itself.
+    case "accessibilityHeading": return {}
+    case "accessibilityContainer": return value === "note" || value === "group" ? { role: value } : {}
+    case "accessibilityLiveRegion": return { role: value === "assertive" ? "alert" : value === "polite" ? "status" : null }
     case "accessibilitySortPriority": return { "data-accessibility-sort-priority": String(finite(value, 0)) }
     case "accessibilityElement": return { role: value === "contain" ? "group" : undefined, "data-accessibility-children": String(value ?? "ignore") }
     case "accessibilityAction": return typeof modifier.arguments[1] === "function" ? { "data-accessibility-action": String(value), onClick: modifier.arguments[1] } : {}

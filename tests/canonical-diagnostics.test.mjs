@@ -135,10 +135,14 @@ test("canonical .mun accepts SwiftUI contentTransition values", () => {
 
 // Traits the web cannot express are rejected rather than dropped; the web-only
 // state modifiers are explicit on native.
-test("accessibility traits: unmapped names are compile errors on the web, explicit on native", () => {
+test("accessibility traits, containers, headings: unmapped names are compile errors on the web, explicit on native", () => {
   const web = body => compileMunFile(`${view(body).replace("@main\n", "")}export default Probe()\n`, "Probe.mun")
   assert.doesNotThrow(() => web('Button("B") { }.accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)'))
   assert.throws(() => web('Text("x").accessibilityAddTraits(on ? .isHeader : .isImage)'), /\.accessibilityAddTraits\(\.isImage\) has no web mapping\. The web supports \.isSelected/)
   assert.throws(() => web('Text("x").accessibilityRemoveTraits(.isHeader)'), /RemoveTraits\(\.isHeader\) has no web mapping/)
   assert.throws(() => compileMunUiProgram(view('Text("B").accessibilityExpanded(on)')), /accessibilityExpanded.*compatibility-only Mün modifier/)
+  assert.throws(() => web('VStack { Text("x") }.accessibilityContainer(.banner)'), /accessibilityContainer\(\.banner\) has no web mapping\. The web supports \.main, \.navigation/)
+  assert.throws(() => web('Text("x").accessibilityHeading(on ? .h1 : .h7)'), /accessibilityHeading\(\.h7\) has no web mapping/)
+  assert.throws(() => compileMunUiProgram(view('VStack { Text("x") }.accessibilityContainer(.main)')), /accessibilityContainer.*compatibility-only Mün modifier/)
+  assert.throws(() => compileMunUiProgram(view('Text("x").accessibilityHeading(.h1)')), /accessibilityHeading.*native Semantic UI IR does not support it/)
 })

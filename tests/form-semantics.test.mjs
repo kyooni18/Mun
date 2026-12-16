@@ -106,7 +106,7 @@ test("state semantics: traits, expanded, controls and help in SSR, and live afte
     assert.ok(tag(html, "Search settings").includes('type="search"'), ".isSearchField is a search input")
     assert.match(html, /<button type="button" aria-pressed="false" title="Show fewer details per row"[^>]*>/)
     assert.match(html, /<button type="button" aria-expanded="false" aria-controls="advanced"[^>]*>/)
-    assert.match(html, /<div[^>]* id="advanced"/, "aria-controls names a real id")
+    assert.match(html, /<section[^>]* id="advanced"/, "aria-controls names a real id")
     assert.deepEqual([...root.querySelectorAll("button, input")], before, "hydration adopts every server control")
 
     const compact = button(root, "Compact layout")
@@ -121,5 +121,36 @@ test("state semantics: traits, expanded, controls and help in SSR, and live afte
     assert.equal(disclosure.textContent.trim(), "Hide advanced")
     assert.match(root.querySelector("#advanced").textContent, /Sessions: 2/)
     assert.equal(button(root, "Hide advanced"), disclosure, "state changes keep the same button node")
+  } finally { dispose() }
+})
+
+test("landmarks, headings and lists: real tags in SSR, adopted by hydration; a tag change replaces only that node", async () => {
+  const { html, root, before, dispose } = await hydrated()
+  try {
+    assert.deepEqual([...root.querySelectorAll("button, input")], before, "hydration adopts the controls inside the landmarks")
+    const tags = [...html.matchAll(/<(main|header|nav|section|h[1-6]|ul|li)\b[^>]*>/g)].map(match => match[1])
+    assert.deepEqual(tags, ["header", "h1", "nav", "main", "section"], "the closed section has no list yet")
+    assert.match(html, /<main data-mun="VStack"[^>]* data-mun-tag="div"/, "a stack keeps its layout attributes and records its original tag")
+    assert.match(html, /<h1 [^>]*data-mun-tag="span"[^>]*>Account settings<\/h1>/)
+    assert.doesNotMatch(html, /role="(heading|navigation|main|banner|region)"/, "landmarks are tags, not roles")
+    assert.match(html, /<span [^>]*role="status"[^>]*>Not saved<\/span>/, ".accessibilityLiveRegion(.polite)")
+    const main = root.querySelector("main"), h1 = root.querySelector("h1")
+    assert.ok(main && h1 && root.querySelector("header > nav"), "hydration keeps the server landmarks")
+
+    button(root, "Show advanced").click(); await flush()
+    const section = root.querySelector("section#advanced")
+    assert.equal(section.querySelector("h2")?.textContent, "Sessions: 2")
+    const list = section.querySelector("ul")
+    assert.equal(list.getAttribute("role"), "list", "Safari keeps list semantics under list-style:none")
+    assert.deepEqual([...list.children].map(item => `${item.localName}:${item.textContent}`), ["li:This Mac", "li:iPhone"], "ForEach rows are the items, with no wrapper box")
+
+    const items = [...list.children]
+    button(root, "Compact layout").click(); await flush()
+    const h3 = section.querySelector("h3")
+    assert.equal(h3?.textContent, "Sessions: 2", "a state-dependent heading level changes the tag")
+    assert.equal(section.querySelector("h2"), null, "the old heading node is replaced, not kept")
+    assert.deepEqual([...section.querySelector("ul").children], items, "siblings keep their nodes")
+    assert.equal(root.querySelector("main"), main, "ancestors keep their nodes")
+    assert.equal(root.querySelector("h1"), h1)
   } finally { dispose() }
 })

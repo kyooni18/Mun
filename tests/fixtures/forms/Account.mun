@@ -16,6 +16,7 @@ struct Account: View {
   @State var query = ""
   @State var compact = false
   @State var advanced = false
+  @State var sessions = ["This Mac", "iPhone"]
 
   func save() {
     saves += 1
@@ -24,52 +25,71 @@ struct Account: View {
 
   var body: some View {
     VStack(spacing: 12) {
-      HStack(spacing: 8) {
-        Link("Account", destination: "#account").accessibilityAddTraits(.isSelected)
-        Link("Privacy", destination: "#privacy")
-      }
-      TextField("Search settings", text: $query)
-        .accessibilityAddTraits(.isSearchField)
-      Button("Compact layout") { compact.toggle() }
-        .accessibilityAddTraits(compact ? [.isToggle, .isSelected] : .isToggle)
-        .help("Show fewer details per row")
-      Button(advanced ? "Hide advanced" : "Show advanced") { advanced.toggle() }
-        .accessibilityExpanded(advanced)
-        .accessibilityControls("advanced")
-      VStack {
-        if advanced { Text("Sessions: 2") }
-      }
-      .accessibilityIdentifier("advanced")
-      Form(save) {
-        Field("name", () => name.trim().length === 0 ? "Enter a display name." : null) {
-          TextField("Display name", text: $name)
-        }
-        Field("email", () => email.includes("@") ? null : "Enter an email address.") {
-          TextField("Email", text: $email)
-            .textContentType(.emailAddress)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(email.includes("@") ? "go" : "next")
-        }
-        SecureField("New password", text: $password)
-          .textContentType(.newPassword)
-          .fieldName("password")
-        TextField("Sign-in code", text: $code)
-          .textContentType(.oneTimeCode)
-        TextEditor(text: $bio)
-          .textInputAutocapitalization(.sentences)
-          .keyboardType(.default)
-        Toggle("Email me about replies", isOn: $notify)
+      VStack(spacing: 8) {
+        Text("Account settings").accessibilityHeading(.h1)
         HStack(spacing: 8) {
-          Button("Undo changes", role: .reset) { }
-          Button("Cancel", role: .cancel) { }
-          Button("Save", role: .submit) { actions += 1 }
+          Link("Account", destination: "#account").accessibilityAddTraits(.isSelected)
+          Link("Privacy", destination: "#privacy")
         }
+        .accessibilityContainer(.navigation)
       }
-      Button("Delete account", role: .destructive) { status = "Deleting" }
-      Text(status)
-      Text("Name: \(name), notify: \(notify), actions: \(actions)")
-      Text("Email: \(email), code: \(code)")
+      .padding(.bottom, 8)
+      .accessibilityContainer(.header)
+      VStack(spacing: 12) {
+        TextField("Search settings", text: $query)
+          .accessibilityAddTraits(.isSearchField)
+        Button("Compact layout") { compact.toggle() }
+          .accessibilityAddTraits(compact ? [.isToggle, .isSelected] : .isToggle)
+          .help("Show fewer details per row")
+        Button(advanced ? "Hide advanced" : "Show advanced") { advanced.toggle() }
+          .accessibilityExpanded(advanced)
+          .accessibilityControls("advanced")
+        VStack(spacing: 4) {
+          if advanced {
+            // A compact layout demotes the heading: a runtime tag change.
+            Text("Sessions: \(sessions.length)").accessibilityHeading(compact ? .h3 : .h2)
+            VStack(spacing: 2) {
+              ForEach(sessions, id: \.self) { session in
+                HStack { Text(session) }
+              }
+            }
+            .accessibilityContainer(.list)
+          }
+        }
+        .accessibilityIdentifier("advanced")
+        .accessibilityContainer(.section)
+        Form(save) {
+          Field("name", () => name.trim().length === 0 ? "Enter a display name." : null) {
+            TextField("Display name", text: $name)
+          }
+          Field("email", () => email.includes("@") ? null : "Enter an email address.") {
+            TextField("Email", text: $email)
+              .textContentType(.emailAddress)
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+              .submitLabel(email.includes("@") ? "go" : "next")
+          }
+          SecureField("New password", text: $password)
+            .textContentType(.newPassword)
+            .fieldName("password")
+          TextField("Sign-in code", text: $code)
+            .textContentType(.oneTimeCode)
+          TextEditor(text: $bio)
+            .textInputAutocapitalization(.sentences)
+            .keyboardType(.default)
+          Toggle("Email me about replies", isOn: $notify)
+          HStack(spacing: 8) {
+            Button("Undo changes", role: .reset) { }
+            Button("Cancel", role: .cancel) { }
+            Button("Save", role: .submit) { actions += 1 }
+          }
+        }
+        Button("Delete account", role: .destructive) { status = "Deleting" }
+        Text(status).accessibilityLiveRegion(.polite)
+        Text("Name: \(name), notify: \(notify), actions: \(actions)")
+        Text("Email: \(email), code: \(code)")
+      }
+      .accessibilityContainer(.main)
     }
     .padding(16)
   }

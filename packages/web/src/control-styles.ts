@@ -150,13 +150,20 @@ export const controlStylesCSS = [
   scope('progressViewStyle', `${progress}:not([value])`, `background-image:conic-gradient(${accent} 25%, transparent 0);animation:var(--mun-progress-animation)`),
   '@keyframes mun-control-progress-spin{to{transform:rotate(1turn)}}',
   `@media(prefers-reduced-motion:reduce){${scope('progressViewStyle', `${progress}:not([value])`, 'animation:none')}}`,
+  // A semantic host tag (.accessibilityHeading, .accessibilityContainer) keeps the
+  // look of the stack or Text it replaced: browser defaults are reset at zero
+  // specificity, so modifiers and author CSS still win.
+  ':where([data-mun-tag]){margin:0;padding:0;font:inherit;color:inherit;border:0;quotes:none}',
+  ':where([data-mun-tag="span"]){display:inline}',
+  ':where([data-mun-tag="div"]){display:block}',
+  ':where(ul[data-mun-tag],ol[data-mun-tag],li[data-mun-tag],ul[data-mun="List"][role="list"]){list-style:none}',
 ].join('\n')
 
 const installed = new WeakSet<Document>()
 // Runs for every element until a control style first appears, so keep the
 // marker names precomputed instead of rebuilding them per call.
 // Markers set by Views themselves (a Button role, a semantic host tag) also need the sheet.
-const styleAttributes = [...Object.keys(supportedStyles).map(attribute), "data-mun-role"]
+const styleAttributes = [...Object.keys(supportedStyles).map(attribute), "data-mun-role", "data-mun-tag"]
 function hasStyleAttribute(element: Element): boolean {
   if (!element.hasAttributes()) return false
   for (const name of styleAttributes) if (element.hasAttribute(name)) return true

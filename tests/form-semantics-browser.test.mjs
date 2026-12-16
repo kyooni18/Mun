@@ -182,5 +182,43 @@ test("state semantics in Chromium: the accessibility tree reports pressed, expan
   await page.getByRole("button", { name: "Show advanced" }).press("Enter")
   await expect(page.getByRole("button", { name: "Hide advanced", expanded: true })).toBeFocused()
   assert.equal((await ax("Hide advanced")).expanded, true)
-  await expect(page.locator("#advanced")).toHaveText("Sessions: 2")
+  await expect(page.locator("#advanced")).toContainText("Sessions: 2")
+}))
+
+test("landmarks, headings and lists in Chromium: the accessibility tree, and browser defaults do not move pixels", { timeout: 90_000 }, () => withPage(async page => {
+  const cdp = await page.context().newCDPSession(page)
+  const tree = async () => {
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree")
+    const byId = new Map(nodes.map(node => [node.nodeId, node]))
+    const level = node => node.properties?.find(property => property.name === "level")?.value?.value
+    // Roles in document order (a depth-first walk), with heading levels and names.
+    const ordered = []
+    const walk = node => { ordered.push(node); for (const id of node.childIds ?? []) if (byId.has(id)) walk(byId.get(id)) }
+    walk(nodes.find(node => !node.parentId))
+    return ordered.filter(node => !node.ignored && ["main", "banner", "navigation", "heading", "list", "listitem", "status"].includes(node.role?.value))
+      .map(node => `${node.role.value}${level(node) ? level(node) : ""}${node.name?.value ? `:${node.name.value}` : ""}${node.role.value === "listitem" ? `<${byId.get(node.parentId)?.role?.value}` : ""}`)
+  }
+  assert.deepEqual(await tree(), ["banner", "heading1:Account settings", "navigation", "main", "status"])
+
+  await page.getByRole("button", { name: "Show advanced" }).click()
+  await expect(page.getByRole("list")).toBeVisible()
+  assert.deepEqual(await tree(), ["banner", "heading1:Account settings", "navigation", "main", "heading2:Sessions: 2", "list", "listitem1<list", "listitem1<list", "status"])
+  await page.getByRole("button", { name: "Compact layout" }).click()
+  await expect(page.getByRole("heading", { level: 3, name: "Sessions: 2" })).toBeVisible()
+
+  // The reset sheet keeps the stack/Text look: no heading font or margins, no list bullets or padding.
+  const look = await page.evaluate(() => {
+    const style = selector => { const s = getComputedStyle(document.querySelector(selector)); return { font: s.font, margin: s.margin, padding: s.padding, listStyle: s.listStyleType } }
+    return { h1: style("h1"), h3: style("h3"), text: style("[role=status]"), ul: style("ul[role=list]"), li: style("li"), main: style("main"), header: style("header"), mainDisplay: getComputedStyle(document.querySelector("main")).display, h1Display: getComputedStyle(document.querySelector("h1")).display }
+  })
+  assert.equal(look.h1.font, look.text.font, "an h1 keeps the Text font")
+  assert.equal(look.h3.font, look.text.font)
+  assert.equal(look.h1.margin, "0px")
+  assert.equal(look.ul.padding, "0px")
+  assert.equal(look.ul.margin, "0px")
+  assert.equal(look.ul.listStyle, "none")
+  assert.equal(look.li.listStyle, "none")
+  assert.equal(look.header.padding, "0px 0px 8px", ".padding(.bottom, 8) still wins over the reset")
+  assert.equal(look.mainDisplay, "flex")
+  assert.equal(look.h1Display, "block", "a flex item, blockified exactly as the span was")
 }))
