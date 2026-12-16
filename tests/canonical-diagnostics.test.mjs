@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { compileMunUiProgram, compileMunDevProgram, diagnoseMunSource } from "../packages/compiler/dist/index.js"
+import { compileMunFile, compileMunUiProgram, compileMunDevProgram, diagnoseMunSource } from "../packages/compiler/dist/index.js"
 
 const view = (body, members = "") => `@main
 struct Probe: View {
@@ -131,4 +131,14 @@ test("canonical .mun accepts SwiftUI contentTransition values", () => {
   assert.doesNotThrow(() => compileMunUiProgram(view(numeric)))
   assert.doesNotThrow(() => compileMunUiProgram(view('Text("x").contentTransition(.numericText(countsDown: true))')))
   assert.throws(() => compileMunUiProgram(view('Text("x").contentTransition(.push(from: .sideways))')), /sideways|push/)
+})
+
+// Traits the web cannot express are rejected rather than dropped; the web-only
+// state modifiers are explicit on native.
+test("accessibility traits: unmapped names are compile errors on the web, explicit on native", () => {
+  const web = body => compileMunFile(`${view(body).replace("@main\n", "")}export default Probe()\n`, "Probe.mun")
+  assert.doesNotThrow(() => web('Button("B") { }.accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)'))
+  assert.throws(() => web('Text("x").accessibilityAddTraits(on ? .isHeader : .isImage)'), /\.accessibilityAddTraits\(\.isImage\) has no web mapping\. The web supports \.isSelected/)
+  assert.throws(() => web('Text("x").accessibilityRemoveTraits(.isHeader)'), /RemoveTraits\(\.isHeader\) has no web mapping/)
+  assert.throws(() => compileMunUiProgram(view('Text("B").accessibilityExpanded(on)')), /accessibilityExpanded.*compatibility-only Mün modifier/)
 })

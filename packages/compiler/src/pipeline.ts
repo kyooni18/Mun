@@ -36,7 +36,7 @@ import { createMunSourceMap, mapGeneratedPosition } from "./source-map.js"
 import { bindingNames, unwrapTsExpression, directBlockBindings, importedMunValueBindings, hasCompleteStaticStateDependencies, lowerTopLevelState } from "./pipeline-analysis.js"
 import { type MunStruct, structInitializerPlans, compilerSemanticArgument, lowerStaticCanonicalCalls, semanticInitializerSymbol, lowerStructs, lowerStaticStructCalls } from "./pipeline-structs.js"
 import type { TopLevelStateDeclaration, MunApiBindings } from "./pipeline-structs.js"
-import { nestedNamedMunCallHint, validateKnownCalls, validateKnownTypeScriptCalls, closureRoleForKnownCall, closureEffects } from "./pipeline-validation.js"
+import { nestedNamedMunCallHint, validateAccessibilityTraits, validateKnownCalls, validateKnownTypeScriptCalls, closureRoleForKnownCall, closureEffects } from "./pipeline-validation.js"
 import { validationSourceFile, canonicalInitializerSymbols } from "./pipeline-validation.js"
 export { validationSourceFile, canonicalInitializerSymbols, MunInitializerSyntaxError } from "./pipeline-validation.js"
 import type { InitializerSymbolRegistry } from "./pipeline-validation.js"
@@ -588,7 +588,10 @@ function lowerNamedModifierCalls(source: string): string {
       // A positional implicit member is not valid TypeScript: resolve it
       // before the TypeScript parser sees .font(.title) or .foregroundStyle(.blue).
       // Angle members (`.degrees(45)`) and array literals of members (`[.top, .leading]`) too.
-      const implicitMember = argumentsList.some(argument => /^\s*\.[A-Za-z_$][A-Za-z0-9_$]*\s*$/.test(argument) || /^\s*\.(?:degrees|radians)\s*\(/.test(argument) || /^\s*\[\s*\./.test(argument))
+      const implicitMember = argumentsList.some(argument => /^\s*\.[A-Za-z_$][A-Za-z0-9_$]*\s*$/.test(argument) || /^\s*\.(?:degrees|radians)\s*\(/.test(argument) || /^\s*\[\s*\./.test(argument)
+        // A conditional of members: `.accessibilityAddTraits(on ? .isSelected : [])`.
+        // `? .member` is never optional chaining (that is `?.`), so it marks one.
+        || /\?\s+(?:\[\s*)?\.[A-Za-z_$]/.test(argument))
         // `.font(.system(size: 13, weight: .bold))` / `.font(Font.system(size:))`
         // carry Swift labels inside the member call.
         || (identifier.name === "font" && /^\s*(?:Font)?\.system\s*\([^)]*\bsize\s*:/.test(argumentsSource))
@@ -789,6 +792,7 @@ export function transformMunSource(authoredSource: string, fileName = "mun-sourc
     const originalDeclarations = parseMunStructs(source)
     validateWebBindings(originalDeclarations, initializerRegistryFor(originalDeclarations))
   }
+  if (/\.mun$/i.test(fileName)) validateAccessibilityTraits(source)
   const withVueImports = lowerVueComponentImports(lowerSwiftKeyPaths(lowerObservableClasses(source)))
   const withForeignImports = lowerReactComponentImports(withVueImports)
   const withAnimationArguments = lowerNamedAnimationFactoryCalls(withForeignImports)
