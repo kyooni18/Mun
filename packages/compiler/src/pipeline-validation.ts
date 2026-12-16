@@ -2,7 +2,7 @@
 import * as ts from "typescript"
 import { parseMunBuilder, type MunBuilderNode, type MunBuilderProgram, type MunCallExpression } from "./ast.js"
 import { matching, skipString, skipTrivia, splitTopLevel } from "./scanner.js"
-import { webAccessibilityTraits } from "@mun-ui/core/swiftui-manifest"
+import { webAccessibilityMembers } from "@mun-ui/core/swiftui-manifest"
 import { resolveSemanticCall, type SemanticArgument, type SemanticCallResolution, type SemanticInitializerSymbol, type SemanticViewTypeSymbol } from "@mun-ui/core/compat"
 import { canonicalViewSymbols } from "./semantic.js"
 import { munBuiltinSymbols } from "./builtins.js"
@@ -150,7 +150,7 @@ export function rejectWebUnavailable(call: MunCallExpression): void {
  * them. Name the rest at compile time instead of silently dropping them.
  */
 export function validateAccessibilityTraits(source: string): void {
-  if (!source.includes("Traits")) return
+  if (!/\.accessibility(?:AddTraits|RemoveTraits|Container|LiveRegion|Heading)\b/.test(source)) return
   // Blank string contents so a "." inside text is never read as a member.
   let blanked = ""
   for (let cursor = 0; cursor < source.length;) {
@@ -164,10 +164,11 @@ export function validateAccessibilityTraits(source: string): void {
     blanked += character
     cursor += 1
   }
-  for (const call of blanked.matchAll(/\.accessibility(Add|Remove)Traits\s*\(/g)) {
+  for (const call of blanked.matchAll(/\.(accessibility(?:AddTraits|RemoveTraits|Container|LiveRegion|Heading))\s*\(/g)) {
     const open = call.index + call[0].length - 1
     const close = matching(blanked, open, "(", ")")
-    const allowed: readonly string[] = call[1] === "Add" ? webAccessibilityTraits.add : webAccessibilityTraits.remove
+    const modifier = call[1] as keyof typeof webAccessibilityMembers
+    const allowed: readonly string[] = webAccessibilityMembers[modifier]
     for (const member of blanked.slice(open + 1, close).matchAll(/\.([A-Za-z_$][\w$]*)/g)) {
       const dot = open + 1 + member.index
       const before = blanked.slice(0, dot).trimEnd().at(-1) ?? ""
@@ -175,7 +176,8 @@ export function validateAccessibilityTraits(source: string): void {
       if (/[\w$)\]]/.test(before) || blanked[dot - 1] === "?") continue
       const name = member[1]!
       if (allowed.includes(name)) continue
-      throw new MunInitializerSyntaxError(`.accessibility${call[1]}Traits(.${name}) has no web mapping. The web supports ${allowed.map(trait => `.${trait}`).join(", ")}; see docs/ACCESSIBILITY.md#traits.`, dot)
+      const anchor = modifier.endsWith("Traits") ? "traits" : modifier === "accessibilityHeading" ? "headings" : modifier === "accessibilityContainer" ? "landmarks-and-semantic-tags" : "live-regions"
+      throw new MunInitializerSyntaxError(`.${modifier}(.${name}) has no web mapping. The web supports ${allowed.map(trait => `.${trait}`).join(", ")}; see docs/ACCESSIBILITY.md#${anchor}.`, dot)
     }
   }
 }
