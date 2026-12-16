@@ -1,6 +1,6 @@
 # Changelog
 
-## Next alpha
+## 0.2.5
 
 - `.mun` built-ins resolve from one compiler registry shared with the language server.
   Lexical scoping lets declarations and imports shadow built-ins, only referenced

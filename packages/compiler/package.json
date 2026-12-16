@@ -1,6 +1,6 @@
 {
   "name": "@mun-ui/compiler",
-  "version": "0.2.3",
+  "version": "0.2.5",
   "description": "Compiler for canonical .mun source and M\u00fcn Semantic UI IR.",
   "type": "module",
   "files": [
