@@ -641,7 +641,7 @@ export interface DomRenderContext {
   readonly geometryKeys: WeakMap<Element, string>
   /** View boundary stack (outermost first) that rendered each GeometryReader. */
   readonly geometryOwners: Map<string, readonly string[]>
-  readonly hydrationProps: WeakMap<Element, Record<string, unknown> | null | undefined>
+  hydrationProps: WeakMap<Element, Record<string, unknown> | null | undefined>
   readonly domProps: WeakMap<Element, Record<string, unknown>>
   readonly eventListeners: WeakMap<Element, Map<string, EventListener>>
   eventTargetCount: number

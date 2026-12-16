@@ -32,7 +32,7 @@ export function safeGraphArrayValues(value: unknown): readonly unknown[] | undef
     if (!length || !("value" in length) || !Number.isSafeInteger(length.value) || length.value < 0) return []
     const snapshot = new Array<unknown>(length.value)
     for (let index = 0; index < length.value; index += 1) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+      const descriptor = Object.getOwnPropertyDescriptor(value, index)
       snapshot[index] = descriptor && "value" in descriptor ? descriptor.value : undefined
     }
     return snapshot
@@ -1113,48 +1113,181 @@ export function replaceFlatHostOrder(parent: Node, desired: readonly Node[]): vo
   appendNodeBatch(parent, desired)
 }
 
-/**
- * Stable, prop-free Element rows, optionally keyed. Validate the entire graph
- * and live order before committing any writes. Only retain changed text nodes.
- */
+function hasRowProps(props: Record<string, unknown> | null | undefined): boolean {
+  return props != null && Object.getOwnPropertyNames(props).length > 0
+}
+
+interface OrderedTextRows {
+  readonly root: Element
+  readonly types: string[]
+  readonly keys?: (string | number)[]
+  readonly texts: Text[]
+  readonly values: string[]
+  readonly observer?: MutationObserver
+}
+
+const orderedTextRows = new WeakMap<DomViewBoundary, OrderedTextRows>()
+
+export function discardOrderedTextRows(boundary: DomViewBoundary): void {
+  const cache = orderedTextRows.get(boundary)
+  if (!cache) return
+  cache.observer?.disconnect()
+  orderedTextRows.delete(boundary)
+}
+
+// Bind the live rows once. Keep only primitives and Text references, never a
+// graph or render callback. Without MutationObserver, validate on every pass.
+function bindOrderedTextRows(
+  root: Element, count: number, context: DomRenderContext, boundary: DomViewBoundary,
+): OrderedTextRows | undefined {
+  const texts = new Array<Text>(count)
+  const values = new Array<string>(count)
+  const types = new Array<string>(count)
+  let keys: (string | number)[] | undefined
+  let seen: Set<string | number> | undefined
+  let live = root.firstChild
+  for (let i = 0; i < count; i++) {
+    if (live?.nodeType !== 1) return undefined
+    const element = live as Element
+    if (element.namespaceURI !== HTML_NS || !ordinaryDirectHostTag(element.localName)
+      || hasRowProps(context.domProps.get(element))) return undefined
+    const text = element.firstChild
+    if (text?.nodeType !== 3 || text.nextSibling) return undefined
+    const key = context.domKeys.get(element)
+    if (key !== undefined) {
+      if (i === 0) {
+        keys = []
+        seen = new Set()
+      }
+      if (!keys || !seen || seen.has(key)) return undefined
+      keys.push(key)
+      seen.add(key)
+    } else if (keys) return undefined
+    types[i] = element.localName
+    texts[i] = text as Text
+    values[i] = text.nodeValue ?? ""
+    live = element.nextSibling
+  }
+  if (live) return undefined
+  const Observer = root.ownerDocument.defaultView?.MutationObserver
+  const observer = Observer && count > 1 ? new Observer(() => discardOrderedTextRows(boundary)) : undefined
+  return { root, types, keys, texts, values, observer }
+}
+
+interface TextRowMove {
+  readonly index: number
+  readonly key: string | number
+  readonly next: string
+  from: number
+  node: Text
+  previous: string
+}
+
+/** Only the out-of-order positions need a key index. Consuming each
+ * position exactly once proves that no key was added, lost or duplicated. */
+function resolveTextRowMoves(bound: OrderedTextRows, moves: TextRowMove[]): boolean {
+  const positions = new Map<string | number, number>()
+  for (const move of moves) positions.set(bound.keys![move.index], move.index)
+  for (const move of moves) {
+    const from = positions.get(move.key)
+    if (from === undefined || bound.types[from] !== bound.types[move.index]) return false
+    positions.delete(move.key)
+    move.from = from
+    move.node = bound.texts[from]
+    move.previous = bound.values[from]
+  }
+  return true
+}
+
+function commitTextRowMoves(bound: OrderedTextRows, moves: TextRowMove[]): void {
+  const { root, texts, values, keys } = bound
+  for (const move of moves) {
+    texts[move.index] = move.node
+    values[move.index] = move.previous
+    keys![move.index] = move.key
+  }
+  if (moves.length === 2) {
+    // A transposition needs one or two moves and no list-wide LIS.
+    const first = moves[1].node.parentElement!
+    const last = moves[0].node.parentElement!
+    const after = last.nextSibling
+    const adjacent = first.nextSibling === last
+    root.insertBefore(last, first)
+    if (!adjacent) root.insertBefore(first, after)
+    return
+  }
+  const indices = texts.map((_, index) => index)
+  for (const move of moves) indices[move.index] = move.from
+  reorderKnownKeyedChildren(root, texts.map(text => text.parentElement!), indices)
+}
+
+/** Validate the whole next shape and key order before any write. */
 export function patchOrderedTextRows(boundary: DomViewBoundary, graph: ViewGraphValue, context: DomRenderContext): boolean {
-  if (context.hydrating || !isOwnedElement(graph) || graph.props !== null || !ordinaryDirectHostTag(graph.type)) return false
+  if (context.hydrating || !isOwnedElement(graph) || !ordinaryDirectHostTag(graph.type) || hasRowProps(graph.props)) return false
   const root = boundary.currentNodes[0] as Element
   if (root.nodeType !== 1 || root.namespaceURI !== HTML_NS || root.localName !== graph.type
-    || context.domProps.has(root) || context.domKeys.has(root)) return false
+    || hasRowProps(context.domProps.get(root)) || context.domKeys.get(root) !== undefined) return false
 
   const children = graph.children
   const rows = children.length === 1 && !isOwnedElement(children[0]) ? safeGraphArrayValues(children[0]) : children
-  if (!rows?.length) return false
-  let live = root.firstChild
-  let keys: Set<string | number> | undefined
-  const changed: Node[] = []
-  const values: string[] = []
-  for (let index = 0; index < rows.length; index++) {
-    const row = rows[index]
-    if (!isOwnedElement(row) || row.children.length !== 1 || !ordinaryDirectHostTag(row.type)
-      || live?.nodeType !== 1 || (live as Element).namespaceURI !== HTML_NS
-      || (live as Element).localName !== row.type || context.domProps.has(live as Element)) return false
-    if (row.props !== null) {
-      const key = row.props.key
-      if ((typeof key !== "number" && typeof key !== "string") || !Object.hasOwn(row.props, "key")
-        || Object.getOwnPropertyNames(row.props).length !== 1 || context.domKeys.get(live) !== key) return false
-      if (index === 0) keys = new Set()
-      if (!keys || keys.has(key)) return false
-      keys.add(key)
-    } else if (keys || context.domKeys.get(live) !== undefined) return false
-    const text = live.firstChild
-    const value = row.children[0]
-    if (text?.nodeType !== 3 || text.nextSibling || (typeof value !== "string" && typeof value !== "number")) return false
-    const next = String(value)
-    if (text.nodeValue !== next) {
-      changed.push(text)
-      values.push(next)
-    }
-    live = live.nextSibling
+  if (!rows?.length || !isOwnedElement(rows[0])) return false
+
+  // The observer callback might still be queued behind this State update.
+  // Drain pending mutations synchronously before trusting any cached node.
+  let cache = orderedTextRows.get(boundary)
+  if (cache && (cache.root !== root || cache.texts.length !== rows.length || cache.observer?.takeRecords().length)) {
+    discardOrderedTextRows(boundary)
+    cache = undefined
   }
-  if (live) return false
-  for (let i = 0; i < changed.length; i++) changed[i].nodeValue = values[i]
+  const bound = cache ?? bindOrderedTextRows(root, rows.length, context, boundary)
+  if (!bound) return false
+  const { types, keys, texts, values, observer } = bound
+  const changed: number[] = []
+  const next: string[] = []
+  let moves: TextRowMove[] | undefined
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (!isOwnedElement(row) || row.type !== types[i] || row.children.length !== 1) return false
+    const value = row.children[0]
+    if (typeof value !== "string" && typeof value !== "number") return false
+    const text = String(value)
+    if (keys) {
+      if (!row.props || !Object.hasOwn(row.props, "key") || Object.getOwnPropertyNames(row.props).length !== 1) return false
+      const key = row.props.key
+      if (key !== keys[i]) {
+        if (typeof key !== "string" && typeof key !== "number") return false
+        ;(moves ??= []).push({ index: i, key, next: text, from: i, node: texts[i], previous: values[i] })
+        continue
+      }
+    } else if (hasRowProps(row.props)) return false
+    if (values[i] !== text) {
+      changed.push(i)
+      next.push(text)
+    }
+  }
+  if (moves) {
+    if (!resolveTextRowMoves(bound, moves)) return false
+    for (const move of moves) {
+      if (move.previous !== move.next) {
+        changed.push(move.index)
+        next.push(move.next)
+      }
+    }
+  } else if (cache && !changed.length) return true
+
+  // Avoid allocating MutationRecords for our own writes. If a write throws,
+  // the partially committed cache must not be reused.
+  discardOrderedTextRows(boundary)
+  if (moves) commitTextRowMoves(bound, moves)
+  for (let i = 0; i < changed.length; i++) {
+    const index = changed[i]
+    texts[index].nodeValue = next[i]
+    values[index] = next[i]
+  }
+  if (observer) {
+    observer.observe(root, { subtree: true, childList: true, characterData: true })
+    orderedTextRows.set(boundary, bound)
+  }
   return true
 }
 

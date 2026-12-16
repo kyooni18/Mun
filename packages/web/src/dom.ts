@@ -62,7 +62,7 @@ import { contentMotionProperty, recordMotionProperty, takePendingMotionPropertie
 import { flushMatchedGeometry, snapshotMatchedGeometry } from "./matched-geometry.js"
 import { runCommitHooks } from "@mun-ui/core/internal/commit"
 import { onHotUpdate } from "@mun-ui/core/internal/hot"
-import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, patchOrderedTextRows, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
+import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, discardOrderedTextRows, patchOrderedTextRows, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
 import { safeBoundingRect, invalidateLazyScrollParents, lazyScrollParent, lazyMeasurementIndex, lazyRangeForElement, boundedLazyRange, sameLazyRange, lazySpacer } from "./dom-lazy.js"
 import { nodeKey, inheritBoundaryRootKeys, releaseDomSubtree, reconcileDomChildren, reconcileDomNode, reconcileDomRange } from "./dom-reconcile.js"
 import { appendNodeBatch, removeNodeBatch } from "./dom-reconcile.js"
@@ -1471,6 +1471,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       if (boundary) {
         boundary.subscriptions.forEach(unsubscribe => unsubscribe())
         boundary.subscriptions.clear()
+        discardOrderedTextRows(boundary)
       }
       boundary = {
         key,
@@ -1555,8 +1556,9 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
           if (force && previousOuterModifiers.length === 0 && boundary.children.size === 0
             && boundary.currentNodes.length === 1 && !context.activeTransaction?.animation) {
             const graph = node.render(resolvedProps)
-            if (patchOrderedTextRows(boundary, graph, context)
-              || patchKeyedCollectionBoundary(boundary, graph, context, runtime)
+            const patched = patchOrderedTextRows(boundary, graph, context)
+            if (!patched) discardOrderedTextRows(boundary)
+            if (patched || patchKeyedCollectionBoundary(boundary, graph, context, runtime)
               || patchFlatKeyedHostBoundary(boundary, graph, context)
               || patchFlatHostBoundary(boundary, graph, context)) {
               boundary.pendingMutations.length = 0
@@ -1574,6 +1576,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
               runtime.suppressCollectionDirect = false
             }
           }
+          discardOrderedTextRows(boundary)
           return render(resolvedProps)
         },
         dependency => {
@@ -2053,6 +2056,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       }
       boundary.subscriptions.forEach(unsubscribe => unsubscribe())
       boundary.subscriptions.clear()
+      discardOrderedTextRows(boundary)
       boundary.pendingMutations.length = 0
       discardDomCollections(viewRuntime, key)
       boundary.scheduled = false
@@ -2992,8 +2996,14 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           outputChildren.forEach((child, index) => bindHydratedSubtree(child, existingChildren[index], context))
         }
       }
-      if (!hydrated) {
+      if (attemptedHydration) {
+        // Activation has consumed the SSR snapshots. Local State updates can
+        // run indefinitely without another root pass, so exit hydration now
+        // and release the initial props (including obsolete handler closures).
         context.hydrating = false
+        context.hydrationProps = new WeakMap()
+      }
+      if (!hydrated) {
         // Ordinary client rendering can reconcile the first candidate tree
         // directly. A failed hydration attempt is the exception: its
         // candidate intentionally skipped event activation, and the partial
@@ -3081,6 +3091,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       for (const boundary of viewRuntime.boundaries.values()) {
         boundary.subscriptions.forEach(unsubscribe => cleanup(unsubscribe))
         boundary.subscriptions.clear()
+        discardOrderedTextRows(boundary)
       }
       viewRuntime.boundaries.clear()
       for (const key of [...viewRuntime.collections.keys()]) cleanup(() => disposeDomCollection(viewRuntime, key))
