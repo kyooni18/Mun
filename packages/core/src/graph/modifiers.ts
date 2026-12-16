@@ -9,6 +9,7 @@ import type { MunStyleProperties } from "../html.js"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corners.js"
 import { Font, Color, LinearGradient, shapeStyleCss, type ShapeStyle } from "../style.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
+import { foldTraits, traitList, traitProps } from "./accessibility-traits.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
 import { viewElement, viewFragment } from "./nodes.js"
@@ -268,6 +269,22 @@ function applyModifier(content: ViewNode, name: string, arguments_: readonly unk
   return modifiedContent(content, { name, arguments: arguments_ })
 }
 
+/**
+ * Traits resolve against the control they modify and against every earlier
+ * trait in the chain (`.isToggle` then `.isSelected` is aria-pressed="true").
+ * `.isHeader` is the same as `.accessibilityHeading(.h2)`.
+ */
+function traitModifier(content: ViewNode, name: "accessibilityAddTraits" | "accessibilityRemoveTraits", traits: unknown): ModifiableViewNode {
+  const node = { name, arguments: [traits] }
+  const chain = content.kind === "modified" ? content.modifiers : []
+  const base = content.kind === "modified" ? content.content : content
+  const nodes: ViewModifierNode[] = [{ ...node, props: traitProps(base, foldTraits([...chain, node])) }]
+  if (name === "accessibilityAddTraits" && traitList(traits).includes("isHeader") && !chain.some(modifier => modifier.name === "accessibilityHeading")) {
+    nodes.push({ name: "accessibilityHeading", arguments: ["h2"] })
+  }
+  return modifiedContent(content, nodes)
+}
+
 const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.prototype), {
   // SwiftUI's parameterless padding uses a platform default rather than zero.
   // Mun uses a deterministic 16 CSS-pixel web default while preserving an
@@ -450,6 +467,13 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   accessibilityIdentifier(this: ViewNode, value: string) { return applyModifier(this, "accessibilityIdentifier", [value]) },
   accessibilityHeading(this: ViewNode, value = "h2") { return applyModifier(this, "accessibilityHeading", [value]) },
   accessibilitySortPriority(this: ViewNode, value: number) { return applyModifier(this, "accessibilitySortPriority", [value]) },
+  accessibilityAddTraits(this: ViewNode, traits: unknown) { return traitModifier(this, "accessibilityAddTraits", traits) },
+  accessibilityRemoveTraits(this: ViewNode, traits: unknown) { return traitModifier(this, "accessibilityRemoveTraits", traits) },
+  // Web-only ARIA state with no SwiftUI equivalent.
+  accessibilityExpanded(this: ViewNode, expanded: boolean) { return applyModifier(this, "accessibilityExpanded", [expanded]) },
+  accessibilityHasPopup(this: ViewNode, kind: unknown = true) { return applyModifier(this, "accessibilityHasPopup", [kind]) },
+  accessibilityControls(this: ViewNode, identifier: string) { return applyModifier(this, "accessibilityControls", [identifier]) },
+  help(this: ViewNode, text: string) { return applyModifier(this, "help", [text]) },
   // Text input semantics (web): see @mun-ui/web text-input.ts for the attribute tables.
   textContentType(this: ViewNode, value: string | null) { return applyModifier(this, "textContentType", [value]) },
   // Mün lowers every bare `.default` to Animation.default; here it means UIKeyboardType.default.

@@ -533,6 +533,17 @@ export interface Modifiers {
   accessibilityIdentifier(value: string): ModifiableViewNode
   accessibilityHeading(value?: string): ModifiableViewNode
   accessibilitySortPriority(value: number): ModifiableViewNode
+  /** `.isSelected`, `.isToggle`, `.isModal`, `.isHeader`, `.isLink`, `.isButton`, `.isSearchField`, or an array of them. */
+  accessibilityAddTraits(traits: string | readonly string[]): ModifiableViewNode
+  accessibilityRemoveTraits(traits: string | readonly string[]): ModifiableViewNode
+  /** Web only: aria-expanded on a disclosure control. */
+  accessibilityExpanded(expanded: boolean): ModifiableViewNode
+  /** Web only: aria-haspopup (`.menu`, `.listbox`, `.tree`, `.grid`, `.dialog`, or true). */
+  accessibilityHasPopup(kind?: string | boolean): ModifiableViewNode
+  /** Web only: aria-controls, naming a view's `.accessibilityIdentifier`. */
+  accessibilityControls(identifier: string): ModifiableViewNode
+  /** A tooltip: the HTML title attribute. */
+  help(text: string): ModifiableViewNode
   /** What the text is (`.emailAddress`, `.oneTimeCode`…): sets autocomplete and, when unambiguous, the input type. */
   textContentType(value: string | null): ModifiableViewNode
   /** Which on-screen keyboard to show: sets inputmode only. */

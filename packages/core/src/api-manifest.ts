@@ -469,6 +469,12 @@ const values = Object.freeze([
 const alignmentDefault = labeled("alignment", "string", false)
 
 /** A modifier implemented only by the legacy graph: its SDK signatures plus compat behavior. */
+/** Traits the web maps (see graph/accessibility-traits.ts); any other trait name is a compile error. */
+export const webAccessibilityTraits = Object.freeze({
+  add: Object.freeze(["isSelected", "isToggle", "isModal", "isHeader", "isLink", "isButton", "isSearchField"] as const),
+  remove: Object.freeze(["isSelected", "isToggle", "isModal"] as const),
+})
+
 function compatModifier(
   name: string,
   signatures: readonly string[],
@@ -767,6 +773,9 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("accessibilityIdentifier", ["accessibilityIdentifier(_:)"], "approximation"),
   compatModifier("accessibilityHeading", ["accessibilityHeading(_:)"], "approximation"),
   compatModifier("accessibilitySortPriority", ["accessibilitySortPriority(_:)"], "approximation"),
+  compatModifier("accessibilityAddTraits", ["accessibilityAddTraits(_:)"], "approximation", { note: "resolved against the control: .isToggle + .isSelected on a Button → aria-pressed; .isSelected on a Link → aria-current=\"page\", on a tab/option/row role → aria-selected, otherwise aria-current=\"true\"; .isModal → aria-modal; .isHeader → .accessibilityHeading(.h2); .isLink on a Button / .isButton on a Link → role; .isSearchField on a TextField → type=search. Other traits are a compile error." }),
+  compatModifier("accessibilityRemoveTraits", ["accessibilityRemoveTraits(_:)"], "approximation", { note: "undoes .isSelected, .isToggle or .isModal set earlier in the chain. Other traits are a compile error." }),
+  compatModifier("help", ["help(_:)"], "approximation", { note: "the HTML title attribute: a hover tooltip and, when there is no other label, the accessible description. Touch screens never show it." }),
   compatModifier("textContentType", ["textContentType(_:)"], "approximation", { note: "sets autocomplete, and the input type where unambiguous (.emailAddress → email, .URL → url, .telephoneNumber → tel); .oneTimeCode also sets inputmode=numeric. SecureField and TextEditor keep their type. nil removes autocomplete." }),
   compatModifier("autocorrectionDisabled", ["autocorrectionDisabled(_:)"], "approximation", { note: "autocorrect=\"off\" and spellcheck=\"false\"; false turns both on." }),
   compatModifier("submitLabel", ["submitLabel(_:)"], "approximation", { note: "enterkeyhint (.done, .go, .send, .search, .next; .join/.route → go, .return → enter, .continue → next)." }),
@@ -812,6 +821,9 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   munCompatModifier("modifier", "modifier(_:)"),
   munCompatModifier("continuousCorners", "continuousCorners(_:)"),
   // iOS-only in SwiftUI (absent from the macOS SDK snapshot), so registered as Mün extensions.
+  munCompatModifier("accessibilityExpanded", "accessibilityExpanded(_:)", "Mün web only: aria-expanded=\"true\"/\"false\" on the control that shows or hides content. SwiftUI has no such modifier (VoiceOver reads disclosure state from DisclosureGroup)."),
+  munCompatModifier("accessibilityHasPopup", "accessibilityHasPopup(_:)", "Mün web only: aria-haspopup (.menu, .listbox, .tree, .grid, .dialog, or true; false removes it)."),
+  munCompatModifier("accessibilityControls", "accessibilityControls(_:)", "Mün web only: aria-controls naming the view whose .accessibilityIdentifier(_:) is the same string (that identifier is also the element id)."),
   munCompatModifier("keyboardType", "keyboardType(_:)", "Mün web: SwiftUI's iOS UIKeyboardType names → inputmode only (.numberPad → numeric, .decimalPad → decimal, .phonePad → tel, .emailAddress → email, .URL → url, .webSearch → search). It never changes the input type; use .textContentType for that. Not in the macOS SDK; native rejects it."),
   munCompatModifier("textInputAutocapitalization", "textInputAutocapitalization(_:)", "Mün web: SwiftUI's iOS TextInputAutocapitalization → autocapitalize (.never → none, .words, .sentences, .characters). Not in the macOS SDK; native rejects it."),
   munCompatModifier("fieldName", "fieldName(_:)", "Mün web only: the control's HTML form name, for native form posts and password managers. Named fieldName (not name) because a View already has a name, and Form/Field use \"field name\" for the same thing."),
@@ -887,7 +899,6 @@ const unsupported = Object.freeze({
     { name: "searchable", reason: "no search field semantics" },
     { name: "refreshable", reason: "no asynchronous work model" },
     { name: "contextMenu", reason: "no menu presentation semantics" },
-    { name: "help", reason: "no tooltip semantics" },
     { name: "keyboardShortcut", reason: "no command routing for shortcuts" },
   ],
   /** SDK overloads of implemented APIs that Mün deliberately leaves out. */
