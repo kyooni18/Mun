@@ -1,4 +1,4 @@
-import { Element } from "@mun-ui/core"
+import { Form } from "@mun-ui/core/form"
 
 struct NameField: View {
   @Binding var name: String
@@ -62,12 +62,19 @@ struct Profile: View {
       Text("Mun profile")
       Text("Unrelated count: \(count)")
       Button("Update unrelated count") { count += 1 }
-      Element("form", { onSubmit: event => { event.preventDefault(); begin() } }) {
-        NameField(name: $name)
-        Element("button", { type: "submit" }) { Text("Save profile") }
-        Button("Cancel") { cancel() }
-        Element("p", { role: "status", "aria-live": "polite" }) { Text(status) }
-        Element("p", { "data-pending": pending }) { Text(pending ? "Request in progress" : "No request") }
+      Form(begin) {
+        VStack(alignment: .leading, spacing: 8) {
+          NameField(name: $name)
+          HStack(spacing: 8) {
+            Button("Save profile", role: .submit) { }
+            Button("Cancel") { cancel() }
+          }
+          Text(status)
+            .accessibilityContainer(.paragraph)
+            .accessibilityLiveRegion(.polite)
+          Text(pending ? "Request in progress" : "No request")
+            .accessibilityContainer(.paragraph)
+        }
       }
     }
     .padding(24)
