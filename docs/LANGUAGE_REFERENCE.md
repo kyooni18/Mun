@@ -71,8 +71,13 @@ State and meaning come from `.accessibilityAddTraits` / `.accessibilityRemoveTra
 (`.isToggle` + `.isSelected` on a Button is `aria-pressed`, `.isSelected` on a Link is
 `aria-current`, `.isSearchField` on a TextField is a search box; an unmapped trait is
 a compile error), the web-only `.accessibilityExpanded`, `.accessibilityHasPopup` and
-`.accessibilityControls`, and `.help` (a title tooltip); see
-[accessibility](ACCESSIBILITY.md).
+`.accessibilityControls`, and `.help` (a title tooltip). Landmarks and headings
+change the tag of the View's own stack or Text: `.accessibilityContainer(.main)`
+(also `.navigation`, `.header`, `.footer`, `.section`, `.article`, `.aside`,
+`.search`, `.paragraph`, and the roles `.note` and `.group`), `.accessibilityHeading(.h1)`
+is an `<h1>`, `.accessibilityContainer(.list)` makes a `<ul>` whose rows (including
+`ForEach` rows) are `<li>`, and `.accessibilityLiveRegion(.polite)` is `role="status"`.
+Browser styles for these tags are reset. See [accessibility](ACCESSIBILITY.md).
 
 ## Composition and data flow
 

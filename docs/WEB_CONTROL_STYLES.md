@@ -24,7 +24,10 @@ ToggleStyle protocol boundary. Browser editing, selection, focus and binding rem
 owned by the existing renderer and native HTML controls.
 
 The web renderer installs one `style[data-mun-control-styles]` stylesheet when a
-control-style modifier is mounted. A server-rendered document can include the same
+control-style modifier, or a View retagged by `.accessibilityHeading` or
+`.accessibilityContainer` (marked `data-mun-tag`), is mounted. The sheet also holds
+the zero-specificity reset that keeps a retagged `<h1>`, `<ul>` or `<li>` looking
+like the stack or Text it was ([accessibility](ACCESSIBILITY.md#headings)). A server-rendered document can include the same
 CSS before hydration to avoid an unstyled first paint:
 
 ```ts

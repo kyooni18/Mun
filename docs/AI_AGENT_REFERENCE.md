@@ -45,7 +45,13 @@ nav Link is `.accessibilityAddTraits(.isSelected)`, a search box is
 `.accessibilityExpanded(open)` with `.accessibilityControls("id")` pointing at a
 view's `.accessibilityIdentifier("id")`, and a tooltip is `.help("...")`. Only
 .isSelected, .isToggle, .isModal, .isHeader, .isLink, .isButton and
-.isSearchField compile on the web. See [accessibility](ACCESSIBILITY.md).
+.isSearchField compile on the web. For landmarks, headings and lists, use
+`.accessibilityContainer(.main/.navigation/.header/.footer/.section/.article/.aside/.search/.list/.orderedList/.paragraph)`,
+`.accessibilityHeading(.h1...)` and `.accessibilityLiveRegion(.polite)` on a stack
+or Text. These render the real tag with no extra box and no visual change. Do
+not use `Element("nav")`. A list row must have a stack or Text at its root (wrap
+a Button row in an HStack). Put a page header beside `.main`, not inside it. See
+[accessibility](ACCESSIBILITY.md).
 
 ## Validation
 
