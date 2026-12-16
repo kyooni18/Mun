@@ -1,10 +1,13 @@
 import { keyedViewIdentity, viewTypeIdentity, type ViewIdentity } from "../identity.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { isForeignComponent, isViewNode, keyedCollectionEntries } from "./nodes.js"
-import { isShapeStyleValue, shapeStyleView } from "./modifiers.js"
+import { isShapeStyleValue, shapeStyleView, withTraitModifiers } from "./modifiers.js"
+import { isTraitModifier } from "./accessibility-traits.js"
+import { hostModifierOrder } from "./host-modifiers.js"
 import { zeroGeometry } from "./environment.js"
+import { inheritEnvironmentScope } from "../observation.js"
 import { listItems, retagHost, semanticHostTag, warnNoHost } from "./semantic-tags.js"
-import type { CompiledTemplateValue, GeometryProxy, LazyViewRange, MunRenderer, ViewGraphValue, ViewHostNode } from "./types.js"
+import type { CompiledTemplateValue, GeometryProxy, LazyViewRange, MunRenderer, ViewGraphValue, ViewHostNode, ViewModifierNode } from "./types.js"
 
 export type { MunRenderer }
 
@@ -157,8 +160,18 @@ function renderViewNodeStack<Output>(value: ViewGraphValue, renderer: MunRendere
         if (retagged === undefined) warnNoHost(semantic.by, semantic.tag)
         else content = retagged
       }
+      // Traits on a user View resolve against the control its body renders.
+      const traits = isViewNode(content) && content.kind === "view" ? value.modifiers.filter(item => isTraitModifier(item.name)) : []
+      if (traits.length > 0) content = viewWithTraits(content as ViewHostNode, traits)
       let rendered = renderViewNodeStack(content, renderer, contentIdentity === identity ? identity : [...contentIdentity])
-      for (const [modifierIndex, item] of value.modifiers.entries()) {
+      // Control semantics written after a frame/background/overlay box still
+      // reach the control (graph/host-modifiers.ts).
+      const order = hostModifierOrder(value.modifiers)
+      const count = order?.length ?? value.modifiers.length
+      for (let position = 0; position < count; position += 1) {
+        const modifierIndex = order ? order[position]! : position
+        const item = value.modifiers[modifierIndex]!
+        if (traits.length > 0 && isTraitModifier(item.name)) continue
         const renderArgument = (argumentIndex: number): Output => renderViewNodeStack(
           item.arguments[argumentIndex] as ViewGraphValue,
           renderer,
@@ -218,4 +231,29 @@ function renderViewNodeStack<Output>(value: ViewGraphValue, renderer: MunRendere
       })
     }
   }
+}
+
+type Render = (props: Record<string, unknown>) => ViewGraphValue
+const traitRenders = new WeakMap<Render, Render>()
+/** The folded trait chain, carried as a prop so a renderer that skips a View with unchanged props re-renders it when its traits change. */
+const traitsProp = "\u0000munTraits"
+
+/**
+ * The user View with its trait modifiers moved into its body. The compiled
+ * direct-patch plan would bypass render, so it is dropped; the wrapper is
+ * memoised and keeps the environment scope of the render it wraps.
+ */
+function viewWithTraits(node: ViewHostNode, traits: readonly ViewModifierNode[]): ViewHostNode {
+  let render = traitRenders.get(node.render)
+  if (!render) {
+    const original = node.render
+    render = inheritEnvironmentScope(original, (props: Record<string, unknown>) => {
+      const { [traitsProp]: encoded, ...own } = props
+      const chain = JSON.parse(String(encoded ?? "[]")) as [string, unknown][]
+      return withTraitModifiers(original(own), chain.map(([name, value]) => ({ name, arguments: [value] })))
+    })
+    traitRenders.set(node.render, render)
+  }
+  const { compiledBody: _compiledBody, ...rest } = node
+  return { ...rest, props: { ...node.props, [traitsProp]: JSON.stringify(traits.map(trait => [trait.name, trait.arguments[0]])) }, render }
 }

@@ -48,7 +48,7 @@ import { disposeBuiltinControls } from "./controls.js"
 import { disposeAccessibilityElement } from "./accessibility.js"
 import { animateDomLayout, cancelDomAnimations, type DomLayoutBox } from "./motion.js"
 import { recordMunBoundaryDisposed, recordMunBoundaryRender, recordMunRuntimeEvent, munDevtoolsEnabled } from "./devtools.js"
-import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, modifierElementProps, normalizedRawTextValue, layerStyles, propsOf, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
+import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, modifierElementProps, normalizedRawTextValue, layerStyles, propsOf, wrapperHost, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
 import { disposeFocusScope } from "./focus.js"
 import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
 import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
@@ -1371,9 +1371,10 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       return content
     }
     if (modifier.name === "frame") {
+      const host = wrapperHost(modifier)
       const wrapper = renderElement(
-        "div",
-        { style: frameStyle(modifier.arguments[0] && typeof modifier.arguments[0] === "object" ? modifier.arguments[0] : {}, modifier.arguments[1]) },
+        host.tag,
+        { ...host.props, style: frameStyle(modifier.arguments[0] && typeof modifier.arguments[0] === "object" ? modifier.arguments[0] : {}, modifier.arguments[1]) },
         [content],
       ) as Element
       recordMotionStyleProperties(wrapper, Object.keys(styleOf(modifier, false)), context)
@@ -1383,7 +1384,8 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
       const layer = renderArgument(0)
       const styles = layerStyles(modifier)
-      const wrapper = renderElement("div", { style: styles.wrapper }, []) as Element
+      const host = wrapperHost(modifier)
+      const wrapper = renderElement(host.tag, { ...host.props, style: styles.wrapper }, []) as Element
       const layerWrapper = renderElement("div", { style: styles.layer }, [styles.content ? renderElement("div", { style: { display: "contents", ...styles.content } }, [layer]) : layer])
       // A flex container blockifies its content. As a plain block, a nested
       // inline-grid layer wrapper sat on a text baseline and the line's

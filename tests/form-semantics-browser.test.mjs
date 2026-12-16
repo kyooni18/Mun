@@ -198,11 +198,11 @@ test("landmarks, headings and lists in Chromium: the accessibility tree, and bro
     return ordered.filter(node => !node.ignored && ["main", "banner", "navigation", "heading", "list", "listitem", "status"].includes(node.role?.value))
       .map(node => `${node.role.value}${level(node) ? level(node) : ""}${node.name?.value ? `:${node.name.value}` : ""}${node.role.value === "listitem" ? `<${byId.get(node.parentId)?.role?.value}` : ""}`)
   }
-  assert.deepEqual(await tree(), ["banner", "heading1:Account settings", "navigation", "main", "status"])
+  assert.deepEqual(await tree(), ["banner", "heading1:Account settings", "navigation:Settings sections", "main", "status"])
 
   await page.getByRole("button", { name: "Show advanced" }).click()
   await expect(page.getByRole("list")).toBeVisible()
-  assert.deepEqual(await tree(), ["banner", "heading1:Account settings", "navigation", "main", "heading2:Sessions: 2", "list", "listitem1<list", "listitem1<list", "status"])
+  assert.deepEqual(await tree(), ["banner", "heading1:Account settings", "navigation:Settings sections", "main", "heading2:Sessions: 2", "list", "listitem1<list", "listitem1<list", "status"])
   await page.getByRole("button", { name: "Compact layout" }).click()
   await expect(page.getByRole("heading", { level: 3, name: "Sessions: 2" })).toBeVisible()
 

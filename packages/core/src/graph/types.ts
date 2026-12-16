@@ -72,6 +72,12 @@ export interface ViewModifierNode {
   readonly arguments: readonly unknown[]
   /** Optional renderer-facing props supplied by a compatibility adapter. */
   readonly props?: object | null
+  /**
+   * Set by core on the outermost wrapping modifier (frame, View-valued
+   * background/overlay) of a list row: the renderer draws that box as this
+   * tag instead of a `<div>`, so the `<li>` is the list's direct child.
+   */
+  readonly wrapperTag?: string
 }
 
 export interface ElementViewNode {

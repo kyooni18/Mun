@@ -135,7 +135,8 @@ test("landmarks, headings and lists: real tags in SSR, adopted by hydration; a t
     assert.doesNotMatch(html, /role="(heading|navigation|main|banner|region)"/, "landmarks are tags, not roles")
     assert.match(html, /<span [^>]*role="status"[^>]*>Not saved<\/span>/, ".accessibilityLiveRegion(.polite)")
     const main = root.querySelector("main"), h1 = root.querySelector("h1")
-    assert.ok(main && h1 && root.querySelector("header > nav"), "hydration keeps the server landmarks")
+    assert.match(html, /<nav [^>]*aria-label="Settings sections"/, "a label written after .frame names the <nav>, not the frame box")
+    assert.ok(main && h1 && root.querySelector("header nav[aria-label]"), "hydration keeps the server landmarks")
 
     button(root, "Show advanced").click(); await flush()
     const section = root.querySelector("section#advanced")
@@ -143,6 +144,7 @@ test("landmarks, headings and lists: real tags in SSR, adopted by hydration; a t
     const list = section.querySelector("ul")
     assert.equal(list.getAttribute("role"), "list", "Safari keeps list semantics under list-style:none")
     assert.deepEqual([...list.children].map(item => `${item.localName}:${item.textContent}`), ["li:This Mac", "li:iPhone"], "ForEach rows are the items, with no wrapper box")
+    assert.ok([...list.children].every(item => item.getAttribute("data-mun-tag") === "div" && item.firstElementChild?.getAttribute("data-mun") === "HStack"), "a framed row's outermost box is the <li>")
 
     const items = [...list.children]
     button(root, "Compact layout").click(); await flush()

@@ -1,6 +1,8 @@
 import type { CompiledTemplateDescriptor, CompiledTemplateValue, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { isViewNode } from "./nodes.js"
+import { outermostWrapper } from "./host-modifiers.js"
+import { inheritEnvironmentScope } from "../observation.js"
 
 /**
  * Semantic host tags. A landmark or heading is the element itself
@@ -124,6 +126,15 @@ export function retagHost(value: ViewGraphValue, tag: string, mapChildren?: (chi
       return template ? { ...node, template } as ViewNode : undefined
     }
     case "modified": {
+      // A list item must be the list's direct child, so a row drawn inside a
+      // frame or background box makes that outermost box the <li>.
+      if (tag === "li" && !mapChildren) {
+        const outer = outermostWrapper(node.modifiers)
+        if (outer >= 0) {
+          const modifiers = node.modifiers.map((modifier, index) => index === outer ? { ...modifier, wrapperTag: tag } : modifier)
+          return { ...node, modifiers } as ViewNode
+        }
+      }
       const content = retagHost(node.content, tag, mapChildren)
       return content === undefined ? undefined : { ...node, content } as ViewNode
     }
@@ -148,12 +159,12 @@ function retaggedRender(render: Render, name: string, tag: string, mapChildren?:
   const key = mapChildren ? `${tag}+items` : tag
   let wrapped = byTag.get(key)
   if (!wrapped) {
-    wrapped = props => {
+    wrapped = inheritEnvironmentScope(render, (props: Record<string, unknown>) => {
       const body = render(props)
       const retagged = retagHost(body, tag, mapChildren)
       if (retagged === undefined) warnOnce(`${name}'s body has no stack or Text at its root, so it cannot become <${tag}>. Rendered unchanged.`)
       return retagged ?? body
-    }
+    })
     byTag.set(key, wrapped)
   }
   return wrapped

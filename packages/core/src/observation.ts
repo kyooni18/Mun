@@ -55,6 +55,13 @@ export function bindEnvironmentScope<F extends (...args: any[]) => any>(scope: E
   return bound
 }
 
+/** A wrapper around a bound render reports the same environment scope as the render it wraps. */
+export function inheritEnvironmentScope<F extends Function>(from: Function, wrapper: F): F {
+  const scope = scopesByFunction.get(from)
+  if (scope) scopesByFunction.set(wrapper, scope)
+  return wrapper
+}
+
 /**
  * Renderer bridge: whether two View render functions see the same environment.
  * A renderer that skips a child whose props did not change must still re-run

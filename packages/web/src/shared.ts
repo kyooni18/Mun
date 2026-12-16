@@ -158,6 +158,16 @@ export function escape(value: unknown): string {
     .replaceAll('"', "&quot;")
 }
 
+/**
+ * The tag of the box a frame or View-valued background/overlay draws: a
+ * `<div>`, or the tag core asked for on a list row's outermost box (`<li>`),
+ * marked with data-mun-tag so the reset sheet keeps its pixels.
+ */
+export function wrapperHost(modifier: ViewModifierNode): { readonly tag: string; readonly props: Record<string, string> } {
+  const tag = modifier.wrapperTag
+  return tag && tag !== "div" ? { tag, props: { "data-mun-tag": "div" } } : { tag: "div", props: {} }
+}
+
 /** Layers share the base View's size; decorative content must not size its grid. */
 export function layerStyles(modifier: ViewModifierNode): { wrapper: Record<string, string>; layer: Record<string, string>; content?: Record<string, string> } {
   const proposal = modifier.arguments[2] as { width?: boolean; height?: boolean } | undefined

@@ -13,9 +13,9 @@ import { foldTraits, traitList, traitProps } from "./accessibility-traits.js"
 import { memberName } from "./semantic-tags.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
-import { viewElement, viewFragment } from "./nodes.js"
+import { isViewNode, viewElement, viewFragment } from "./nodes.js"
 import { withAlert, withSheet } from "./presentation-dialogs.js"
-import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewModifierNode, ViewNode } from "./types.js"
+import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
 
@@ -279,11 +279,26 @@ function traitModifier(content: ViewNode, name: "accessibilityAddTraits" | "acce
   const node = { name, arguments: [traits] }
   const chain = content.kind === "modified" ? content.modifiers : []
   const base = content.kind === "modified" ? content.content : content
-  const nodes: ViewModifierNode[] = [{ ...node, props: traitProps(base, foldTraits([...chain, node])) }]
+  // A user View's traits resolve against its body when it renders (graph/renderer.ts).
+  const props = base.kind === "view" ? {} : traitProps(base, foldTraits([...chain, node]))
+  const nodes: ViewModifierNode[] = [{ ...node, props }]
   if (name === "accessibilityAddTraits" && traitList(traits).includes("isHeader") && !chain.some(modifier => modifier.name === "accessibilityHeading")) {
     nodes.push({ name: "accessibilityHeading", arguments: ["h2"] })
   }
   return modifiedContent(content, nodes)
+}
+
+/**
+ * Re-applies trait modifiers written on a user View to the body it rendered,
+ * so they resolve against the body's control (`Row().accessibilityAddTraits
+ * (.isToggle)` with a Button body is aria-pressed). A body with several roots
+ * is returned unchanged.
+ */
+export function withTraitModifiers(body: ViewGraphValue, traits: readonly ViewModifierNode[]): ViewGraphValue {
+  if (!isViewNode(body)) return body
+  let node = body as ViewNode
+  for (const trait of traits) node = traitModifier(node, trait.name as "accessibilityAddTraits", trait.arguments[0])
+  return node
 }
 
 const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.prototype), {

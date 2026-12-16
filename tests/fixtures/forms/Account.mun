@@ -31,7 +31,9 @@ struct Account: View {
           Link("Account", destination: "#account").accessibilityAddTraits(.isSelected)
           Link("Privacy", destination: "#privacy")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityContainer(.navigation)
+        .accessibilityLabel("Settings sections")
       }
       .padding(.bottom, 8)
       .accessibilityContainer(.header)
@@ -39,6 +41,7 @@ struct Account: View {
         TextField("Search settings", text: $query)
           .accessibilityAddTraits(.isSearchField)
         Button("Compact layout") { compact.toggle() }
+          .frame(minHeight: 24)
           .accessibilityAddTraits(compact ? [.isToggle, .isSelected] : .isToggle)
           .help("Show fewer details per row")
         Button(advanced ? "Hide advanced" : "Show advanced") { advanced.toggle() }
@@ -50,7 +53,7 @@ struct Account: View {
             Text("Sessions: \(sessions.length)").accessibilityHeading(compact ? .h3 : .h2)
             VStack(spacing: 2) {
               ForEach(sessions, id: \.self) { session in
-                HStack { Text(session) }
+                HStack { Text(session) }.frame(maxWidth: .infinity, alignment: .leading)
               }
             }
             .accessibilityContainer(.list)

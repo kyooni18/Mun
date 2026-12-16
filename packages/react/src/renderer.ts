@@ -1260,14 +1260,14 @@ const renderer: MunRenderer<ReactNode> = {
   },
   modifier(content, modifier, renderArgument) {
     if (modifier.name === "frame") {
-      return createElement("div", modifierProps(modifier), content)
+      return createElement(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), ...modifierProps(modifier) }, content)
     }
     if ((modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground") && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
       // The layer rectangle never intercepts input; an overlay's own content does (matches @mun-ui/web layerStyles).
       const layer = modifier.name === "overlay" ? createElement("div", { style: { display: "contents", pointerEvents: "auto" } }, renderArgument(0)) : renderArgument(0)
       const layerNode = createElement("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: "none" } }, layer)
       const contentNode = createElement("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, content)
-      return createElement("div", { style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? layerNode : contentNode, modifier.name !== "overlay" ? contentNode : layerNode)
+      return createElement(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? layerNode : contentNode, modifier.name !== "overlay" ? contentNode : layerNode)
     }
     return applyProps(content, modifierProps(modifier))
   },
@@ -1382,3 +1382,8 @@ export function createRenderer(): MunRenderer<ReactNode> {
 }
 
 export type ReactView = ModifiableViewNode
+
+/** A list row's outermost frame/background box is drawn as the tag core asks for (`<li>`). */
+function wrapperTagProps(modifier: { readonly wrapperTag?: string }): Record<string, string> {
+  return modifier.wrapperTag && modifier.wrapperTag !== "div" ? { "data-mun-tag": "div" } : {}
+}

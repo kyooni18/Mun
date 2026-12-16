@@ -1133,14 +1133,14 @@ const renderer: MunRenderer<VNodeChild> = {
   },
   modifier(content, modifier, renderArgument) {
     if (modifier.name === "frame") {
-      return h("div", modifierProps(modifier), [content])
+      return h(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), ...modifierProps(modifier) }, [content])
     }
     if ((modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground") && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
       // The layer rectangle never intercepts input; an overlay's own content does (matches @mun-ui/web layerStyles).
       const layerContent = modifier.name === "overlay" ? h("div", { style: { display: "contents", pointerEvents: "auto" } }, [renderArgument(0)]) : renderArgument(0)
       const layer = h("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: "none" } }, [layerContent])
       const body = h("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, [content])
-      return h("div", { style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? [layer, body] : [body, layer])
+      return h(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? [layer, body] : [body, layer])
     }
     const extra = modifierProps(modifier)
     if (content && typeof content === "object" && "type" in content) {
@@ -1406,3 +1406,8 @@ export function mount(value: ViewGraphValue, target: Element, options: VueMountO
 }
 
 export type VueView = VueComponentType<ComponentPublicInstance>
+
+/** A list row's outermost frame/background box is drawn as the tag core asks for (`<li>`). */
+function wrapperTagProps(modifier: { readonly wrapperTag?: string }): Record<string, string> {
+  return modifier.wrapperTag && modifier.wrapperTag !== "div" ? { "data-mun-tag": "div" } : {}
+}

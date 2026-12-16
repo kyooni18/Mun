@@ -25,7 +25,9 @@ const textLikeTypes = new Set(["text", "email", "url", "tel", "search"])
 const selectableRoles = new Set(["tab", "option", "row", "gridcell", "treeitem", "columnheader", "rowheader"])
 
 function hostOf(content: unknown): { host: Host; role?: string } {
-  const node = content as { kind?: string; type?: string; props?: Record<string, unknown> } | null
+  let node = content as { kind?: string; type?: string; props?: Record<string, unknown>; template?: { root?: unknown } } | null
+  // A compiled body is a template whose root is the control.
+  if (node?.kind === "template") node = (node.template?.root ?? null) as typeof node
   if (node?.kind !== "element") return { host: "other" }
   const role = typeof node.props?.role === "string" ? node.props.role : undefined
   if (node.type === "button") return { host: "button", role }

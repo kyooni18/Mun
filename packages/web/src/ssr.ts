@@ -4,7 +4,7 @@ import type { GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
 import { withRouterLocation } from "@mun-ui/core/router"
 import { withQueryClient, type QueryClient } from "@mun-ui/core/query"
 import { StateRecorder, type MunStatePayload } from "./state-payload.js"
-import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, modifierElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
+import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, modifierElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, wrapperHost, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
 
 
 
@@ -208,7 +208,8 @@ const htmlRenderer: MunRenderer<string> = {
   modifier(content, modifier, renderArgument) {
     if (modifier.name === "frame") {
       const style = styleText(styleOf(modifier))
-      return `<div${style ? ` style="${escapeAttribute(style)}"` : ""}>${content}</div>`
+      const host = wrapperHost(modifier)
+      return `<${host.tag}${wrapperAttributes(host.props)}${style ? ` style="${escapeAttribute(style)}"` : ""}>${content}</${host.tag}>`
     }
     if ((modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground")
       && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
@@ -218,7 +219,8 @@ const htmlRenderer: MunRenderer<string> = {
       const contentLayer = `<div style="grid-area:1 / 1;display:flex;min-width:0;min-height:0">${content}</div>`
       const layerContent = styles.content ? `<div style="${escapeAttribute(styleText({ display: "contents", ...styles.content }))}">${layer}</div>` : layer
       const modifierLayer = `<div style="${escapeAttribute(layerStyle)}">${layerContent}</div>`
-      return `<div style="${escapeAttribute(styleText(styles.wrapper))}">${modifier.name !== "overlay" ? `${modifierLayer}${contentLayer}` : `${contentLayer}${modifierLayer}`}</div>`
+      const host = wrapperHost(modifier)
+      return `<${host.tag}${wrapperAttributes(host.props)} style="${escapeAttribute(styleText(styles.wrapper))}">${modifier.name !== "overlay" ? `${modifierLayer}${contentLayer}` : `${contentLayer}${modifierLayer}`}</${host.tag}>`
     }
     const extraStyle = styleText(styleOf(modifier))
     const modifierProps = propsOf(modifier)
@@ -289,6 +291,11 @@ const htmlRenderer: MunRenderer<string> = {
   geometry(_node, render) {
     return `<div data-mun="GeometryReader">${render(zeroGeometry)}</div>`
   },
+}
+function wrapperAttributes(props: Record<string, string>): string {
+  let result = ""
+  for (const [key, value] of Object.entries(props)) result += ` ${key}="${escapeAttribute(value)}"`
+  return result
 }
 let activeRecorder: StateRecorder | undefined
 
