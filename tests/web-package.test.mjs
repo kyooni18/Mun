@@ -598,7 +598,9 @@ for (const disableLayout of [false, true]) test(`@mun-ui/web ${disableLayout ? "
   assert.ok(element)
   element.getBoundingClientRect = () => {
     const width = Math.max(10, (element.textContent ?? "").length * 10)
-    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 20, width, height: 20, toJSON() { return this } }
+    // Right edge fixed, so growing text really moves the box (a fixed leading edge would not).
+    const left = 200 - width
+    return { x: left, y: 0, left, top: 0, right: 200, bottom: 20, width, height: 20, toJSON() { return this } }
   }
 
   label.value = "A considerably longer label"

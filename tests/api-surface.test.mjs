@@ -83,6 +83,7 @@ test("Web and compiler surfaces expose semantic IR routes without redefining cor
     "controlStylesCSS",
     "mount",
     "readStatePayload",
+    "registerMotionProperty",
     "renderMunUiProgramToHTML",
     "renderToHTML",
     "renderToHTMLWithState",
