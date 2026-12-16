@@ -889,7 +889,7 @@ interface TextGlyphSpec {
   readonly toLook: TextLook
   span?: HTMLSpanElement
   lead?: number
-  readonly context?: { text: string; lead: number; width: number; rowWidth: number }
+  readonly context?: { text: string; before: string; after: string; lead: number; width: number; rowWidth: number }
 }
 
 /** What a transition shows right now, handed to the transition that replaces it. */
@@ -928,7 +928,20 @@ function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
   // Clip the shaped row *inside* the filtered element. The blur kernel
   // can extend beyond both edges of the visible place.
   const inner = overlay.ownerDocument.createElement("span")
-  inner.textContent = context.text
+  // Show only this place's own ink. Negative letter-spacing lets a neighbour's
+  // glyph overhang into this window; unpainted neighbours keep the shaping but
+  // no longer leave a sliver of their edge at the clip boundary.
+  const ghost = (text: string) => {
+    const part = overlay.ownerDocument.createElement("span")
+    part.style.color = "transparent"
+    part.textContent = text
+    return part
+  }
+  const own = overlay.ownerDocument.createElement("span")
+  own.textContent = context.text.slice(context.before.length, context.text.length - context.after.length)
+  if (context.before) inner.appendChild(ghost(context.before))
+  inner.appendChild(own)
+  if (context.after) inner.appendChild(ghost(context.after))
   const right = context.rowWidth - context.lead - context.width
   inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;width:${context.rowWidth}px;white-space:pre;clip-path:inset(-200% ${right}px -200% ${context.lead}px)`
   span.appendChild(inner)
@@ -1179,7 +1192,7 @@ function graphemeReplacementSpecs(
     })
   }
   if (!hasRangeGeometry(overlay.ownerDocument)) return specs
-  return shapedPlaces(specs, from, to, oldLayout, newLayout, oldBox, newBox)
+  return shapedPlaces(overlay, specs, from, to, oldLayout, newLayout, oldBox, newBox)
 }
 
 /**
@@ -1286,10 +1299,10 @@ function odometerSpecs(
     }
   }
   if (!hasRangeGeometry(overlay.ownerDocument)) return specs
-  return shapedPlaces(specs, from, to, oldLayout, newLayout, oldBox, newBox)
+  return shapedPlaces(overlay, specs, from, to, oldLayout, newLayout, oldBox, newBox)
 }
 
-function shapedPlaces(specs: TextGlyphSpec[], from: string, to: string,
+function shapedPlaces(overlay: HTMLElement, specs: TextGlyphSpec[], from: string, to: string,
   oldLayout: ContentRect[], newLayout: ContentRect[], oldBox: ContentRect, newBox: ContentRect): TextGlyphSpec[] {
   return specs.map(spec => {
     const exiting = spec.place === "out"
@@ -1297,7 +1310,10 @@ function shapedPlaces(specs: TextGlyphSpec[], from: string, to: string,
     const layout = exiting ? oldLayout : newLayout
     const rect = key === undefined ? undefined : layout[key]
     if (!rect || layout.length === 1) return spec
-    return { ...spec, context: { text: exiting ? from : to, lead: rect.left, width: rect.width,
+    const places = textPlaces(overlay, exiting ? from : to)
+    const before = key === undefined ? "" : places.slice(0, key).join("")
+    const after = key === undefined ? "" : places.slice(key + 1).join("")
+    return { ...spec, context: { text: exiting ? from : to, before, after, lead: rect.left, width: rect.width,
       rowWidth: exiting ? oldBox.width : newBox.width } }
   })
 }
