@@ -1901,3 +1901,17 @@ test("State array length truncation detaches removed shallow rows", () => {
   assert.equal(notifications, 0)
   unsubscribe()
 })
+
+test("State map respects getters, holes, callback receivers and mid-map deletion", () => {
+  const source = [1, , 3, 4]
+  const state = State(source)
+  Object.defineProperty(source, 1, { get() { assert.equal(this, state.value); return 2 } })
+  const receiver = {}
+  const result = state.value.map(function(value, index, list) {
+    assert.equal(this, receiver)
+    assert.equal(list, state.value)
+    if (!index) delete list[2]
+    return value * 2
+  }, receiver)
+  assert.deepEqual(result, [2, 4, , 8])
+})

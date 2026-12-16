@@ -11,7 +11,9 @@ const tests = readdirSync(new URL("../tests/", import.meta.url))
   .map(name => `tests/${name}`)
   .filter(path => !separate.has(path))
   .sort()
-const result = spawnSync(process.execPath, ["--test", "--test-concurrency=4", ...tests], { stdio: "inherit" })
+// Time-sensitive animation assertions can miss entire frames on busy CI hosts.
+const concurrency = process.env.MUN_TEST_CONCURRENCY ?? "4"
+const result = spawnSync(process.execPath, ["--test", `--test-concurrency=${concurrency}`, ...tests], { stdio: "inherit" })
 if (result.error) throw result.error
 if (result.signal) throw new Error(`Test runner terminated by ${result.signal}`)
 process.exitCode = result.status ?? 1

@@ -219,7 +219,7 @@ test("@mun-ui/web evaluates only Patch IR slots owned by the invalidated State",
       patchDependencyIndices: { left: [0], right: [1] },
       evaluatePatch: ({ left, right }, dirty, values) => {
         if (dirty[0] & 1) { leftEvaluations += 1; values[0] = String(left.value) }
-        if (dirty[0] & 2) { rightEvaluations += 1; values[1] = String(right.value) }
+        if (dirty[0] & 2) { rightEvaluations += 1; values[1] = right.value }
       },
       evaluate: ({ left, right }) => {
         fullEvaluations += 1
@@ -246,13 +246,23 @@ test("@mun-ui/web evaluates only Patch IR slots owned by the invalidated State",
   assert.equal(fullEvaluations, 0)
   assert.equal(bodyRuns, 1)
 
-  right.value = 9
+  // The first sparse update left a hole in the committed cache. An
+  // explicit undefined must still clear the initially rendered right text.
+  right.value = undefined
   await Promise.resolve(); await Promise.resolve()
-  assert.deepEqual(texts.map(text => text?.nodeValue), ["7", "9"])
+  assert.deepEqual(texts.map(text => text?.nodeValue), ["7", ""])
   assert.equal(leftEvaluations, 1)
   assert.equal(rightEvaluations, 1)
   assert.equal(fullEvaluations, 0)
   assert.equal(bodyRuns, 1)
+
+  left.value = 10
+  right.value = 9
+  await Promise.resolve(); await Promise.resolve()
+  assert.deepEqual(texts.map(text => text?.nodeValue), ["10", "9"])
+  assert.equal(leftEvaluations, 2)
+  assert.equal(rightEvaluations, 2)
+  assert.equal(fullEvaluations, 0)
 
   unmount()
   dom.window.close()
@@ -3053,5 +3063,82 @@ test("@mun-ui/web leaves children of a data-mun-host element to imperative code"
   await Promise.resolve()
   assert.ok(container.querySelector("[data-mun-host] canvas"), "imperative child survives re-render")
   unmount()
+  dom.window.close()
+})
+
+test("ordered Element text rows patch one text and preserve identity through fallback", async () => {
+  for (const keyed of [false, true]) {
+    const dom = new JSDOM("<main></main>")
+    const container = dom.window.document.querySelector("main")
+    const data = State(["a", "b", "c"])
+    const App = defineView("OrderedTextRows", {
+      initializers: [initializer("App()", args => args.length === 0)],
+      body: () => Element("div", null, data.value.map(value =>
+        Element("span", keyed ? { key: value[0] } : null, value))),
+    })
+    const stop = mount(App(), container)
+    const rows = [...container.querySelectorAll("span")]
+    const observer = new dom.window.MutationObserver(() => {})
+    observer.observe(container, { subtree: true, characterData: true, childList: true })
+    data.value = ["a", "b2", "c"]
+    await Promise.resolve()
+    assert.deepEqual(observer.takeRecords().map(record => record.target), [rows[1].firstChild])
+    assert.equal(rows[1].textContent, "b2")
+    data.value = ["c", "b3", "a", "d"]
+    await Promise.resolve()
+    assert.equal(container.textContent, "cb3ad")
+    if (keyed) assert.equal(container.querySelector("span"), rows[2])
+    observer.disconnect()
+    stop()
+    dom.window.close()
+  }
+})
+
+test("compiled patches rebind State props after a swap and merge aliases", async () => {
+  const template = defineCompiledTemplate({
+    kind: "element", type: "div", props: null, children: [0, 1].map(index => ({
+      kind: "element", type: "span", props: null,
+      children: [{ kind: "slot", index, identity: ["element", index, "element", 0] }],
+    })),
+  }, 2, ["text", "text"], [{ kind: "text", node: 2 }, { kind: "text", node: 4 }])
+  const masks = []
+  const Pair = defineView("ReboundPair", {
+    initializers: [initializer("Pair(a,b)", args => args.length === 2, ([a, b]) => ({ a, b }))],
+    dependenciesComplete: true,
+    dependencies: ({ a, b }) => [a, b],
+    body: ({ a, b }) => compiledTemplate(template, [a.value, b.value]),
+    compiledBody: {
+      template,
+      patchDependencyIndices: { a: [0], b: [1] },
+      evaluate: ({ a, b }) => ({ slots: [a.value, b.value] }),
+      evaluatePatch: ({ a, b }, dirty, values) => {
+        masks.push(dirty[0])
+        if (dirty[0] & 1) values[0] = a.value
+        if (dirty[0] & 2) values[1] = b.value
+      },
+    },
+  })
+  const mode = State(0)
+  const left = State("A")
+  const right = State("B")
+  const App = defineView("ReboundParent", {
+    initializers: [initializer("App()", args => args.length === 0)],
+    body: () => Element("section", null, mode.value === 0 ? Pair(left, right)
+      : mode.value === 1 ? Pair(right, left) : Pair(left, left)),
+  })
+  const dom = new JSDOM("<main></main>")
+  const host = dom.window.document.querySelector("main")
+  const stop = mount(App(), host)
+  for (const [state, next, expected] of [
+    [left, "C", "CB"], [mode, 1, "BC"], [left, "D", "BD"],
+    [mode, 2, "DD"], [left, "E", "EE"],
+  ]) {
+    state.value = next
+    await Promise.resolve()
+    await Promise.resolve()
+    assert.equal(host.textContent, expected)
+  }
+  assert.deepEqual(masks, [1, 2, 3])
+  stop()
   dom.window.close()
 })

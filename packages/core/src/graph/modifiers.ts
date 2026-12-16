@@ -13,7 +13,7 @@ import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
 import { viewElement, viewFragment } from "./nodes.js"
 import { withAlert, withSheet } from "./presentation-dialogs.js"
-import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewModifierNode, ViewNode } from "./types.js"
+import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewGraphChild, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
 
@@ -268,7 +268,29 @@ function applyModifier(content: ViewNode, name: string, arguments_: readonly unk
   return modifiedContent(content, { name, arguments: arguments_ })
 }
 
-const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.prototype), {
+// A private brand lets renderers read frozen, constructor-owned fields directly.
+// Foreign graphs and proxies (even proxies of these nodes) must still go
+// through descriptor inspection. Nested arrays are never implicitly trusted.
+export class OwnedElement {
+  readonly kind = "element"
+  readonly #owned = true
+  constructor(
+    readonly type: unknown,
+    readonly props: Record<string, unknown> | null,
+    readonly children: readonly ViewGraphChild[],
+  ) {}
+
+  static is(value: unknown): value is OwnedElement {
+    return typeof value === "object" && value !== null && #owned in value
+  }
+}
+
+export const isOwnedElement = OwnedElement.is
+
+// Construct Elements with the shared prototype already installed. Other
+// graph kinds share the modifier surface but never receive the private brand.
+Reflect.deleteProperty(OwnedElement.prototype, "constructor")
+const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   // SwiftUI's parameterless padding uses a platform default rather than zero.
   // Mun uses a deterministic 16 CSS-pixel web default while preserving an
   // explicitly authored zero.
@@ -475,7 +497,7 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   modifier(this: ViewNode, value: ContentModifier) { return applyContentModifier(this, value) },
   continuousCorners(this: ViewNode, smoothing = APPLE_CONTINUOUS_CORNER_SMOOTHING) { return applyModifier(this, "continuousCorners", [smoothing]) },
   keyframeAnimation(this: ViewNode, keyframes: unknown, animation: unknown = null, isActive: unknown = true) { return applyModifier(this, "keyframeAnimation", [keyframes, animation ?? null, isActive !== false]) },
-}) as Modifiers)
+}) as unknown as Modifiers)
 
 // A ShapeStyle value answers View modifiers by first becoming its fill View.
 // `Color.opacity(_:)` stays the value method SwiftUI defines (it returns a Color).

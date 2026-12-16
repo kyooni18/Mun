@@ -156,21 +156,22 @@ export function defineCompiledTemplate(
   if (missing >= 0) throw new RangeError(`Compiled template slot ${missing} is declared but never referenced`)
   const patchIR = patchLocations.length > 0 ? Object.freeze({
     version: 1 as const,
-    locations: Object.freeze(patchLocations.map(location => {
+    locations: Object.freeze(patchLocations.map(input => {
+      const location = Object.freeze({ ...input })
       if (!Number.isSafeInteger(location.node) || location.node < 0) throw new RangeError("Compiled patch node must be a non-negative safe integer")
       if (location.kind === "child-range" && (!Number.isSafeInteger(location.endNode) || location.endNode < 0 || location.endNode === location.node)) {
         throw new RangeError("Compiled child-range patch requires distinct non-negative safe node indices")
       }
-      if ((location.kind === "attribute" || location.kind === "property" || location.kind === "style") && (!location.key || /^on/iu.test(location.key))) {
+      if ((location.kind === "attribute" || location.kind === "property" || location.kind === "style") && (typeof location.key !== "string" || !location.key || /^on/iu.test(location.key))) {
         throw new TypeError(`Unsafe compiled ${location.kind} patch key`)
       }
-      if ((location.kind === "attribute" || location.kind === "property") && location.key === "unsafeHTML") {
+      if ((location.kind === "attribute" || location.kind === "property") && (location.key === "unsafeHTML" || /^(?:srcdoc|innerhtml|outerhtml|__proto__|constructor|prototype)$/i.test(location.key))) {
         throw new TypeError("Unsafe compiled markup patch key")
       }
       if (location.kind === "property" && ["__proto__", "constructor", "unsafeHTML", "innerHTML", "outerHTML", "prototype", "textContent"].includes(location.key)) {
         throw new TypeError("Unsafe compiled property patch key")
       }
-      return Object.freeze({ ...location })
+      return location
     })),
     dirtyWordCount: Math.ceil(patchLocations.length / 32),
   }) : undefined

@@ -112,3 +112,42 @@ test("reactive URL patches remove unsafe values without replacing keyed nodes; t
   assert.equal(container.childNodes.length, 0)
   dom.window.close()
 })
+
+test("embedded HTML sinks are excluded from ordinary props, hydration and compiled patches", async () => {
+  const { definePatchIR } = await import("../packages/web/dist/patch-ir.js")
+  const { defineCompiledTemplate } = await import("../packages/core/dist/compat.js")
+  for (const key of ["srcDoc", "SRCDOC", "innerHTML", "outerHTML", "__proto__", "constructor"]) {
+    const tag = key.toLowerCase() === "srcdoc" ? "iframe" : "test-host"
+    const view = viewElement(tag, { [key]: "<b>untrusted</b>" })
+    assert.equal(renderToHTML(view), "<" + tag + "></" + tag + ">")
+    const dom = new JSDOM("<main></main>")
+    const container = dom.window.document.querySelector("main")
+    for (const hydrate of [false, true]) {
+      if (hydrate) container.innerHTML = "<" + tag + " " + key + "='stale'></" + tag + ">"
+      const stop = mount(view, container, { hydrate })
+      assert.equal(container.firstChild.localName, tag)
+      assert.equal(container.firstChild.hasAttribute(key), false)
+      assert.equal(container.firstChild.innerHTML, "")
+      stop()
+    }
+    for (const kind of ["property", "attribute"]) {
+      const locations = [{ kind, key, node: 0 }]
+      assert.throws(() => definePatchIR(locations), /unsafe/i)
+      assert.throws(() => defineCompiledTemplate({ kind: "element", type: tag, props: null, children: [] }, 0, [], locations), /unsafe/i)
+    }
+    dom.window.close()
+  }
+})
+
+test("URL property patches reject mutable coercion before the DOM setter runs", async () => {
+  const { definePatchIR, applyPatchIR } = await import("../packages/web/dist/patch-ir.js")
+  const dom = new JSDOM('<a href="/old"></a>')
+  const element = dom.window.document.querySelector("a")
+  const ir = definePatchIR([{ kind: "property", key: "href", node: 0 }])
+  let reads = 0
+  const value = { toString: () => ++reads === 1 ? "/safe" : "javascript:void(0)" }
+  applyPatchIR([element], ir, { dirty: Uint32Array.of(1), values: [value] })
+  assert.equal(element.hasAttribute("href"), false)
+  assert.equal(reads, 0)
+  dom.window.close()
+})

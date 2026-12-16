@@ -131,7 +131,7 @@ export function assertHtmlName(value: string, kind: "tag" | "attribute"): string
 }
 
 export function htmlAttributeName(key: string): string {
-  return htmlAttributeAliases[key] ?? key
+  return Object.hasOwn(htmlAttributeAliases, key) ? htmlAttributeAliases[key] : key
 }
 
 export function isBooleanHtmlAttribute(name: string): boolean {

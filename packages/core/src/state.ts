@@ -1154,16 +1154,11 @@ function wrap<T>(value: T, record: StateRecord<unknown>): T {
           const length = actual.length
           const mapped = new Array<unknown>(length)
           for (let index = 0; index < length; index += 1) {
-            const propertyName = String(index)
-            const descriptor = Object.getOwnPropertyDescriptor(actual, propertyName)
-            if (!descriptor) {
-              if (!(propertyName in actual)) continue
-              mapped[index] = Reflect.apply(callback, thisArgument, [wrap(Reflect.get(actual, propertyName, this as object), record), index, this])
-              continue
-            }
-            const value = "value" in descriptor
-              ? descriptor.value
-              : Reflect.get(actual, propertyName, this as object)
+            // Array.prototype.map checks presence at each step, then reads
+            // through the receiver. Preserve holes and getter semantics without
+            // allocating a descriptor and string key per ordinary data slot.
+            if (!(index in actual)) continue
+            const value = Reflect.get(actual, index, this as object)
             mapped[index] = Reflect.apply(callback, thisArgument, [wrap(value, record), index, this])
           }
           return mapped

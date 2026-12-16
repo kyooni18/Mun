@@ -1,6 +1,6 @@
 // Split from dom.ts without behavior change.
 import { collectStateReads, isStateRef, subscribeState, viewIdentityKey, withRenderTransaction, type StateRef, type ViewGraphValue } from "@mun-ui/core/compat"
-import { keyedCollectionChildKey, keyedCollectionEntryKey, keyedCollectionEntries, reactiveIdentity, type KeyedCollectionEntry, type KeyedCollectionViewNode, type StateMutation } from "@mun-ui/core/internal/runtime"
+import { isOwnedElement, keyedCollectionChildKey, keyedCollectionEntryKey, keyedCollectionEntries, reactiveIdentity, type KeyedCollectionEntry, type KeyedCollectionViewNode, type StateMutation } from "@mun-ui/core/internal/runtime"
 import { applyDomProps, patchDomProps } from "./props.js"
 import { isEventPropName, domContentContainer, rawTextHtmlElements, voidHtmlElements, type DomRenderContext } from "./shared.js"
 import { flushLayoutMotion } from "./dom-motion.js"
@@ -1111,6 +1111,51 @@ export function replaceFlatHostOrder(parent: Node, desired: readonly Node[]): vo
   // quadratic; the two-phase move keeps identity/listeners while staying O(n).
   replaceChildren.call(parent)
   appendNodeBatch(parent, desired)
+}
+
+/**
+ * Stable, prop-free Element rows, optionally keyed. Validate the entire graph
+ * and live order before committing any writes. Only retain changed text nodes.
+ */
+export function patchOrderedTextRows(boundary: DomViewBoundary, graph: ViewGraphValue, context: DomRenderContext): boolean {
+  if (context.hydrating || !isOwnedElement(graph) || graph.props !== null || !ordinaryDirectHostTag(graph.type)) return false
+  const root = boundary.currentNodes[0] as Element
+  if (root.nodeType !== 1 || root.namespaceURI !== HTML_NS || root.localName !== graph.type
+    || context.domProps.has(root) || context.domKeys.has(root)) return false
+
+  const children = graph.children
+  const rows = children.length === 1 && !isOwnedElement(children[0]) ? safeGraphArrayValues(children[0]) : children
+  if (!rows?.length) return false
+  let live = root.firstChild
+  let keys: Set<string | number> | undefined
+  const changed: Node[] = []
+  const values: string[] = []
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]
+    if (!isOwnedElement(row) || row.children.length !== 1 || !ordinaryDirectHostTag(row.type)
+      || live?.nodeType !== 1 || (live as Element).namespaceURI !== HTML_NS
+      || (live as Element).localName !== row.type || context.domProps.has(live as Element)) return false
+    if (row.props !== null) {
+      const key = row.props.key
+      if ((typeof key !== "number" && typeof key !== "string") || !Object.hasOwn(row.props, "key")
+        || Object.getOwnPropertyNames(row.props).length !== 1 || context.domKeys.get(live) !== key) return false
+      if (index === 0) keys = new Set()
+      if (!keys || keys.has(key)) return false
+      keys.add(key)
+    } else if (keys || context.domKeys.get(live) !== undefined) return false
+    const text = live.firstChild
+    const value = row.children[0]
+    if (text?.nodeType !== 3 || text.nextSibling || (typeof value !== "string" && typeof value !== "number")) return false
+    const next = String(value)
+    if (text.nodeValue !== next) {
+      changed.push(text)
+      values.push(next)
+    }
+    live = live.nextSibling
+  }
+  if (live) return false
+  for (let i = 0; i < changed.length; i++) changed[i].nodeValue = values[i]
+  return true
 }
 
 export function patchFlatHostBoundary(boundary: DomViewBoundary, value: ViewGraphValue, context: DomRenderContext): boolean {

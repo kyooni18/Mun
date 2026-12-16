@@ -2,12 +2,21 @@
 const navigationAttributes = new Set(["href", "action", "formaction", "cite", "ping", "xlink:href"])
 const resourceAttributes = new Set(["src", "poster", "background", "data", "longdesc", "manifest"])
 
-export function isSafeUrlAttribute(name: string, value: unknown): boolean {
+// Custom elements can route ordinary props through native setters, including
+// on removal. Raw markup must be opted into explicitly via unsafeHTML.
+const blockedNames = new Set(["srcdoc", "innerhtml", "outerhtml", "__proto__", "constructor", "prototype"])
+
+export function isBlockedDomName(name: string): boolean {
+  return blockedNames.has(name.toLowerCase())
+}
+
+export function isSafeUrlAttribute(name: string, value: unknown, property = false): boolean {
   name = name.toLowerCase()
   // Event handlers are props (onClick: fn), never string attributes. The HTML
   // parser and setAttribute lowercase names, so ONCLICK="..." is a live handler.
-  if (name.startsWith("on")) return false
+  if (name.startsWith("on") || blockedNames.has(name)) return false
   if (!navigationAttributes.has(name) && !resourceAttributes.has(name)) return true
+  if (property && value != null && (typeof value === "object" || typeof value === "function")) return false
   const text = String(value)
   if (name === "ping") return text.split(/\s+/).every(url => isSafeUrlAttribute("href", url))
   // WHATWG URL parsing strips ASCII tab/newline anywhere and leading C0/space.
