@@ -67,6 +67,12 @@ A Button without a role never submits a form; see [forms](FORMS.md#buttons-in-a-
 `.textContentType`, `.keyboardType`, `.autocorrectionDisabled`,
 `.textInputAutocapitalization`, `.submitLabel` and the web-only `.fieldName`; see
 [text input semantics](FORMS.md#text-input-semantics).
+State and meaning come from `.accessibilityAddTraits` / `.accessibilityRemoveTraits`
+(`.isToggle` + `.isSelected` on a Button is `aria-pressed`, `.isSelected` on a Link is
+`aria-current`, `.isSearchField` on a TextField is a search box; an unmapped trait is
+a compile error), the web-only `.accessibilityExpanded`, `.accessibilityHasPopup` and
+`.accessibilityControls`, and `.help` (a title tooltip); see
+[accessibility](ACCESSIBILITY.md).
 
 ## Composition and data flow
 

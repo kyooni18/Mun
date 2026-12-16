@@ -155,9 +155,9 @@ Mün checks against does not have them), so they are registered as Mün
 extensions under their iOS names. `.fieldName` is invented, because SwiftUI has
 no form field names. It is not `.name` because a `Field` already calls the same
 thing its "field name", and `.name` reads like a label. A search field (HTML
-`type="search"`) is planned as `.accessibilityAddTraits(.isSearchField)`, which is
-SwiftUI's own way to say it; until then a search box is a plain TextField with
-`.submitLabel(.search)` and `.keyboardType(.webSearch)`.
+`type="search"`) is `.accessibilityAddTraits(.isSearchField)`, which is SwiftUI's
+own way to say it (see [accessibility traits](ACCESSIBILITY.md#traits)); add
+`.submitLabel(.search)` for the Enter key label.
 
 **IME.** Typing with a Korean, Japanese or Chinese input method updates the
 binding at every composition step without breaking the composition. Enter that

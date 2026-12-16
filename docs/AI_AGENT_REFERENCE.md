@@ -38,6 +38,15 @@ type), `.keyboardType(.numberPad)` (inputmode only),
 `SecureField("Password", text: $password)`. See
 [text input semantics](FORMS.md#text-input-semantics).
 
+Do not write `aria-*` attributes. A toggle button is
+`.accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)`, the current
+nav Link is `.accessibilityAddTraits(.isSelected)`, a search box is
+`.accessibilityAddTraits(.isSearchField)`, a disclosure is
+`.accessibilityExpanded(open)` with `.accessibilityControls("id")` pointing at a
+view's `.accessibilityIdentifier("id")`, and a tooltip is `.help("...")`. Only
+.isSelected, .isToggle, .isModal, .isHeader, .isLink, .isButton and
+.isSearchField compile on the web. See [accessibility](ACCESSIBILITY.md).
+
 ## Validation
 
 ```bash
