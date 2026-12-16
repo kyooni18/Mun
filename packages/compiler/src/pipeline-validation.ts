@@ -67,7 +67,7 @@ export class MunInitializerSyntaxError extends SyntaxError {
 export function buttonInitializerMessage(call: MunCallExpression): string {
   const labels = call.arguments.flatMap(argument => argument.label ? [argument.label] : [])
   if (labels.includes("role")) {
-    return "Button(role:) is not supported: Mün has no button roles. Style a destructive Button with .foregroundStyle(.red) instead."
+    return "Button with a role must be Button(\"Title\", role: .submit) { action } or Button(role: .destructive, action: { ... }) { label }; roles are .destructive, .cancel, .submit and .reset."
   }
   if (labels.includes("label") && labels.includes("action") && labels.indexOf("label") < labels.indexOf("action")) {
     return "Button arguments must follow declaration order: action:, label:."

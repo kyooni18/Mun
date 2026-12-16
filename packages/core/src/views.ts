@@ -425,9 +425,19 @@ export function Element(tag: string, props: object | ViewBuilderClosure | null =
   return viewElementOwned(tag, props as Record<string, unknown> | null, content)
 }
 
+/**
+ * SwiftUI's `.destructive` and `.cancel`, plus the web-only `.submit` and
+ * `.reset`. Submission is explicit: a plain Button inside a Form stays
+ * `type="button"`, because HTML's implicit submit turns every icon, toggle and
+ * cancel button in a form into a submit button.
+ */
+export type ButtonRole = "destructive" | "cancel" | "submit" | "reset"
+const buttonRoles: ReadonlySet<unknown> = new Set(["destructive", "cancel", "submit", "reset"])
+
 interface ButtonProps {
   readonly label: ViewValue[]
   readonly action: () => unknown
+  readonly role?: ButtonRole
 }
 
 type ButtonAction = () => unknown
@@ -436,15 +446,53 @@ interface ButtonCustomLabelArguments {
   readonly label: ViewBuilderClosure
 }
 
+interface ButtonRoleArguments {
+  readonly role: ButtonRole | null
+  readonly action?: ButtonAction
+  readonly label?: ViewBuilderClosure
+}
+
 interface ButtonCall {
   (title: string | number, action: ButtonAction): ReturnType<typeof viewElement>
   (configuration: NamedArguments<ButtonCustomLabelArguments>): ReturnType<typeof viewElement>
+  (title: string | number, configuration: NamedArguments<ButtonRoleArguments>, action: ButtonAction): ReturnType<typeof viewElement>
+  (configuration: NamedArguments<ButtonRoleArguments>): ReturnType<typeof viewElement>
 }
 
 const titleParameter = initializerKinds.value(true, undefined, undefined, "string | number", false, "title")
 const trailingActionParameter = initializerKinds.action(true, undefined, "function", true, "action")
 const labeledActionParameter = initializerKinds.action(true, "action", "function", false, "action")
 const labeledLabelParameter = initializerKinds.viewBuilder(true, "label", undefined, true, "label")
+const roleParameter = initializerKinds.value(true, "role", undefined, "string | null", false, "role")
+const isButtonRole = (value: unknown): value is ButtonRole | null | undefined => value === null || value === undefined || buttonRoles.has(value)
+
+function buttonRole(value: unknown): ButtonRole | undefined {
+  if (!isButtonRole(value)) throw new TypeError(`Button role must be .destructive, .cancel, .submit or .reset, not ${String(value)}`)
+  return value ?? undefined
+}
+
+const warnedDetachedRoles = new Set<string>()
+function roleAction(role: ButtonRole | undefined, action: ButtonAction): (event?: Event) => unknown {
+  if (role !== "submit" && role !== "reset") return action
+  // The closure runs on activation (a click, or the click HTML synthesises
+  // for Enter), then the browser submits or resets the owning form. The
+  // form's own path therefore runs once per activation, never twice.
+  return (event?: Event) => {
+    const button = event?.currentTarget as { form?: unknown } | null | undefined
+    if (button && "form" in button && button.form === null && !warnedDetachedRoles.has(role)) {
+      warnedDetachedRoles.add(role)
+      ;(globalThis as { console?: { warn?: (message: string) => void } }).console?.warn?.(
+        `[Mün] Button(role: .${role}) is outside a form, so it does nothing beyond its action. Put it inside Form { } (or a <form>).`,
+      )
+    }
+    return action()
+  }
+}
+
+function buttonProps(role: ButtonRole | undefined): Record<string, unknown> {
+  const type = role === "submit" || role === "reset" ? role : "button"
+  return role === "destructive" ? { type, "data-mun-role": role } : { type }
+}
 
 export const Button = defineBuiltinView<ButtonProps>(
   "Button",
@@ -464,8 +512,24 @@ export const Button = defineBuiltinView<ButtonProps>(
         { ...labeledLabelParameter, labelRequired: true },
       ],
     ),
+    initializer(
+      "Button(_ title: string | number, role: ButtonRole?, @Action action)",
+      args => args.length === 3 && (typeof args[0] === "string" || typeof args[0] === "number") && isButtonRole(args[1]) && typeof args[2] === "function",
+      args => ({ label: [Text(args[0] as string | number)], role: buttonRole(args[1]), action: args[2] as () => unknown }),
+      [titleParameter, { ...roleParameter, labelRequired: true }, trailingActionParameter],
+    ),
+    initializer(
+      "Button(role: ButtonRole?, @Action action, @ViewBuilder label)",
+      args => args.length === 3 && isButtonRole(args[0]) && typeof args[1] === "function" && typeof args[2] === "function",
+      args => ({ role: buttonRole(args[0]), action: args[1] as () => unknown, label: resolveBuilderInput(args[2]) }),
+      [
+        { ...roleParameter, labelRequired: true },
+        { ...labeledActionParameter, labelRequired: true },
+        { ...labeledLabelParameter, labelRequired: true },
+      ],
+    ),
   ],
-  ({ label, action }) => viewElement("button", { type: "button", onClick: action }, label),
+  ({ label, action, role }) => viewElement("button", { ...buttonProps(role), onClick: roleAction(role, action) }, label),
 ) as TypedViewConstructor<ButtonProps, ButtonCall>
 
 type CollectionKey = string | number

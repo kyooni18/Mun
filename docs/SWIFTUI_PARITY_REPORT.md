@@ -11,7 +11,7 @@ Snapshot: 5785 reference symbols of 107536 public symbols (sha256 761859433b7aâ€
 
 | Surface | Native semantic parity | Deliberate divergence | Compatibility-only | Unsupported (listed) |
 | --- | --- | --- | --- | --- |
-| View initializers | 19 | 7 | 4 | 29 Views |
+| View initializers | 19 | 7 | 6 | 29 Views |
 | Modifier overloads | 26 | 3 | 99 | 18 modifiers |
 | Value members | 48 | 24 | 4 | â€” |
 
@@ -25,6 +25,8 @@ Native lowering implements 26 View overloads, 29 modifier overloads and 72 value
 | Text | `init(verbatim:)` | source-contract parity | native semantic parity | web parity |  |
 | Button | `init(_:action:)` | source-contract subset | native semantic parity | web parity | LocalizedStringKey and StringProtocol title overloads are one String parameter (see global divergence `localization`). The title must be a string literal. |
 | Button | `init(action:label:)` | source-contract subset | native semantic parity | web parity | The label must be a single Text with a string literal. |
+| Button | `init(_:role:action:)` | source-contract subset | compatibility-only | web approximation | LocalizedStringKey and StringProtocol title overloads are one String parameter (see global divergence `localization`). Roles are .destructive and .cancel (SwiftUI) plus the web-only .submit and .reset (type="submit"/"reset" inside a Form); without a role the Button is type="button" and never submits. Compatibility Web graph only: native Semantic UI IR has no button roles. |
+| Button | `init(role:action:label:)` | source-contract subset | compatibility-only | web approximation | Roles are .destructive and .cancel (SwiftUI) plus the web-only .submit and .reset (type="submit"/"reset" inside a Form); without a role the Button is type="button" and never submits. Compatibility Web graph only: native Semantic UI IR has no button roles. |
 | TextField | `init(_:text:)` | source-contract subset | native semantic parity | web parity | LocalizedStringKey and StringProtocol title overloads are one String parameter (see global divergence `localization`). The title must be a string literal. |
 | TextField | `init(_:text:prompt:)` | source-contract subset | native semantic parity | web parity | LocalizedStringKey and StringProtocol title overloads are one String parameter (see global divergence `localization`). The prompt must be Text with a string literal. |
 | SecureField | `init(_:text:)` | source-contract subset | deliberate divergence | web approximation | LocalizedStringKey and StringProtocol title overloads are one String parameter (see global divergence `localization`). The title must be a string literal. Masked presentation, no copy/cut and no value or characters exposed to assistive technology, like macOS; input methods stay enabled, whereas macOS secure text input disables them. |
@@ -243,7 +245,7 @@ Unsupported overloads of supported APIs (each is diagnosed by name):
 - TextField: `init(_:text:axis:)`, `init(_:text:prompt:axis:)`, `init(text:prompt:label:)`
 - SecureField: `init(text:prompt:label:)`
 - Toggle: `init(_:systemImage:isOn:)`, `init(_:sources:isOn:)`
-- Button: `init(_:role:action:)`, `init(_:systemImage:action:)`, `init(role:action:label:)`
+- Button: `init(_:systemImage:action:)`
 - Text: `init(_:tableName:bundle:comment:)`
 - ProgressView: `init()`, `init(_:)`, `init(label:)`, `init(value:total:label:)`
 - Picker: `init(selection:content:label:)`, `init(_:systemImage:selection:content:)`

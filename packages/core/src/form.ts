@@ -14,7 +14,7 @@ import { Text } from "./views.js"
  *   Field("title", { title.trim().length === 0 ? "Enter a title." : null }) {
  *     TextField("New task", text: $title)
  *   }
- *   Element("button", { type: "submit" }) { Text("Add task") }
+ *   Button("Add task", role: .submit) { }
  * }
  * ```
  *
@@ -91,7 +91,62 @@ function fieldErrorsOf(value: unknown): FieldErrors | undefined {
   return Object.keys(errors).length > 0 ? errors : undefined
 }
 
-interface FormState { readonly errors: StateRef<FieldErrors>; readonly busy: StateRef<boolean>; readonly failure: StateRef<string>; readonly session: { attempted: boolean; context?: FormContext } }
+/**
+ * Initial values for Button(role: .reset). Mün keeps a control's `value`
+ * attribute in step with its binding, so the browser's own reset would only
+ * restore the current value. The Form instead remembers what each control
+ * held when it first appeared (`defaultValue` at that moment, which is also
+ * the server-rendered value after hydration).
+ */
+type InitialValue = { readonly kind: "checked"; readonly value: boolean } | { readonly kind: "value"; readonly value: string }
+type ResettableControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+
+function resettableControls(form: Element): ResettableControl[] {
+  return Array.from(form.querySelectorAll("input, textarea, select")) as ResettableControl[]
+}
+
+function initialValueOf(control: ResettableControl): InitialValue | undefined {
+  if (control.localName === "select") {
+    const options = Array.from((control as HTMLSelectElement).options)
+    const selected = options.find(option => option.defaultSelected) ?? options[0]
+    return selected ? { kind: "value", value: selected.value } : undefined
+  }
+  const type = (control as HTMLInputElement).type
+  if (type === "checkbox" || type === "radio") return { kind: "checked", value: (control as HTMLInputElement).defaultChecked }
+  if (type === "submit" || type === "reset" || type === "button" || type === "file" || type === "hidden" || type === "image") return undefined
+  return { kind: "value", value: (control as HTMLInputElement | HTMLTextAreaElement).defaultValue }
+}
+
+function remember(form: Element, initial: WeakMap<Element, InitialValue>): void {
+  for (const control of resettableControls(form)) {
+    if (initial.has(control)) continue
+    const value = initialValueOf(control)
+    if (value) initial.set(control, value)
+  }
+}
+
+/** Put every control back and replay it through the control's own handlers, so bindings follow. */
+function restore(form: Element, initial: WeakMap<Element, InitialValue>): void {
+  for (const control of resettableControls(form)) {
+    const value = initial.get(control)
+    if (!value) continue
+    if (value.kind === "checked") {
+      const input = control as HTMLInputElement
+      if (input.checked === value.value) continue
+      input.checked = value.value
+    } else {
+      if (control.value === value.value) continue
+      control.value = value.value
+    }
+    const view = form.ownerDocument.defaultView
+    if (!view) continue
+    control.dispatchEvent(new view.Event("input", { bubbles: true }))
+    control.dispatchEvent(new view.Event("change", { bubbles: true }))
+  }
+}
+
+interface FormSession { attempted: boolean; context?: FormContext; initial?: WeakMap<Element, InitialValue>; ref?: (element: Element | null) => void }
+interface FormState { readonly errors: StateRef<FieldErrors>; readonly busy: StateRef<boolean>; readonly failure: StateRef<string>; readonly session: FormSession }
 interface FormProps extends Partial<FormState> { readonly action: FormAction; readonly content: ViewValue[] }
 
 export const Form = defineView<FormProps>("Form", {
@@ -132,9 +187,29 @@ export const Form = defineView<FormProps>("Form", {
     const input = (event: Event) => {
       if (session.attempted) show(event.currentTarget as Element, validate(event.currentTarget as Element, context), false)
     }
+    const initial = session.initial ??= new WeakMap()
+    // Snapshot once the children exist, and again for controls that appear
+    // later (the first focus reaches them before any edit can).
+    session.ref ??= element => {
+      if (element) queueMicrotask(() => remember(element, initial))
+    }
+    const focus = (event: Event) => remember(event.currentTarget as Element, initial)
+    const reset = (event: Event) => {
+      event.preventDefault()
+      const form = event.currentTarget as Element
+      if (busy.value) return
+      remember(form, initial)
+      session.attempted = false
+      failure.value = ""
+      show(form, {}, false)
+      restore(form, initial)
+    }
     const children: ViewValue[] = [...content]
     if (failure.value) children.push(viewElement("p", { role: "alert", "data-mun-form-error": "" }, [Text(failure.value)]))
-    return viewElement("form", { noValidate: true, "aria-busy": busy.value ? "true" : undefined, onSubmit: submit, onInput: input }, children as never)
+    return viewElement("form", {
+      noValidate: true, "aria-busy": busy.value ? "true" : undefined,
+      ref: session.ref, onSubmit: submit, onInput: input, onReset: reset, onFocusIn: focus,
+    }, children as never)
       .environment(contextKey, context)
   },
 })

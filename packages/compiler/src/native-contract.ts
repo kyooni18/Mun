@@ -135,6 +135,8 @@ export interface ContractDiagnosticContext {
   readonly member?: string
   /** SDK titles of this owner that Mün deliberately does not implement. */
   readonly unsupported?: readonly string[]
+  /** SDK titles of this owner that only the compatibility Web graph implements. */
+  readonly webOnly?: readonly string[]
 }
 
 /** Resolve `supplied` against `symbols` or throw a source-oriented diagnostic. */
@@ -170,6 +172,9 @@ function contractDiagnostic(
   if (ambiguous) return `Ambiguous call ${call}. ${list}`
   const attempted = `${context.kind === "modifier" ? "" : context.member ? `${context.member}` : "init"}(${supplied.filter(argument => !argument.trailing).map(argument => `${argument.label ?? "_"}:`).join("")}${supplied.some(argument => argument.trailing) ? `${trailingLabel(symbols) ?? "content"}:` : ""})`
   const attemptedTitle = context.kind === "modifier" ? `${context.owner}${attempted}` : attempted
+  if (context.webOnly?.includes(attemptedTitle)) {
+    return `${displaySignature(context.owner, attemptedTitle, context.kind)} is implemented only by the compatibility Web graph; native Semantic UI IR does not support it. ${list}`
+  }
   if (context.unsupported?.includes(attemptedTitle)) {
     return `${displaySignature(context.owner, attemptedTitle, context.kind)} is a SwiftUI ${context.kind === "modifier" ? "modifier" : "initializer"} that Mün does not implement. ${list}`
   }

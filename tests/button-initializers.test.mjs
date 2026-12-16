@@ -3,11 +3,13 @@ import test from "node:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { Button, Text, VStack, closureKindOf, defineView, initializer, initializerKinds, namedArguments, render, resolveBuilderClosure, resolveInitializer } from "../packages/react/dist/index.js"
 
-test("Button exposes exactly the two canonical initializer forms", () => {
+test("Button exposes the canonical initializer forms, with and without a role", () => {
   const calls = []
   const forms = [
     Button("Save", () => { calls.push(2) }),
     Button(namedArguments({ action: () => { calls.push(3) }, label: () => [Text("Save")] })),
+    Button("Delete", namedArguments({ role: "destructive" }), () => { calls.push(4) }),
+    Button(namedArguments({ role: "cancel", action: () => { calls.push(5) }, label: () => [Text("Cancel")] })),
   ]
   for (const button of forms) {
     const element = render(button)
@@ -15,11 +17,14 @@ test("Button exposes exactly the two canonical initializer forms", () => {
     assert.match(html, /<button/)
     element.props.onClick()
   }
-  assert.deepEqual(calls, [2, 3])
+  assert.deepEqual(calls, [2, 3, 4, 5])
   assert.deepEqual(Button.viewType.initializers.map(initializer => initializer.signature), [
     "Button(_ title: string | number, @Action action)",
     "Button(@Action action, @ViewBuilder label)",
+    "Button(_ title: string | number, role: ButtonRole?, @Action action)",
+    "Button(role: ButtonRole?, @Action action, @ViewBuilder label)",
   ])
+  assert.throws(() => Button("Save", namedArguments({ role: "primary" }), () => undefined), /role/)
   assert.equal(resolveInitializer(Button, ["Save", () => undefined]).initializer.signature, "Button(_ title: string | number, @Action action)")
   assert.equal(resolveInitializer(Button, [namedArguments({ action: () => undefined, label: () => Text("Save") })]).initializer.signature, "Button(@Action action, @ViewBuilder label)")
 })

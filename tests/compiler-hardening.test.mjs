@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import ts from "typescript"
-import { compileMunFile, diagnoseMunSource, transformMunSource } from "../packages/compiler/dist/index.js"
+import { compileMunFile, compileMunUiProgram, diagnoseMunSource, transformMunSource } from "../packages/compiler/dist/index.js"
 
 function parses(output, name = "Generated.ts") {
   assert.equal(ts.createSourceFile(name, output, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS).parseDiagnostics.length, 0)
@@ -478,10 +478,13 @@ struct Row: View {
 test("SwiftUI spellings the web cannot realise are rejected at compile time with a clear diagnostic", () => {
   const view = body => `struct V: View {\n  var body: some View {\n    ${body}\n  }\n}\nexport default V()\n`
   for (const [body, message] of [
-    ['Button("t", role: .destructive) { }', /Button\(role:\) is not supported/],
+    ['Button(role: .destructive) { }', /Button with a role must be Button\("Title", role: \.submit\)/],
     ['Image(systemName: "star")', /Image\(systemName:\) is not supported.*SF Symbols/],
     ['Label("t", systemImage: "star")', /Label\(_:systemImage:\) is not supported.*SF Symbols/],
   ]) assert.throws(() => compileMunFile(view(body), "V.mun"), message)
+  // Web-only role overloads compile for the web and are named by the native compiler.
+  assert.doesNotThrow(() => compileMunFile(view('Button("t", role: .submit) { }'), "V.mun"))
+  assert.throws(() => compileMunUiProgram(view('Button("t", role: .submit) { }'), "V.mun"), /Button\(_:role:action:\) is implemented only by the compatibility Web graph/)
 })
 
 test("a computed property without a type is rejected instead of becoming an initializer argument", () => {

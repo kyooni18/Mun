@@ -85,6 +85,9 @@ export const controlStylesCSS = [
   scope('controlSize', ':where(button,input,select,textarea)', 'font-size:var(--mun-control-font-size);box-sizing:border-box'),
   scope('controlSize', ':where(button:not([role="switch"]),input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea)', 'min-height:var(--mun-control-min-height);padding:var(--mun-control-padding-y) var(--mun-control-padding-x)'),
 
+  // Button(role: .destructive): red by default, before any buttonStyle so the
+  // style's own colour logic sees the tint. .tint(_:) and author CSS win.
+  ':where(button[data-mun-role="destructive"]){--mun-tint:var(--mun-destructive-tint,#d70015);color:var(--mun-tint)}',
   theme('buttonStyle', 'automatic', { ...buttonBase, 'button-appearance': 'auto', 'button-background': 'ButtonFace', 'button-color': 'ButtonText', 'button-border': 'initial', 'button-radius': 'initial' }),
   theme('buttonStyle', 'plain', { ...buttonBase, 'button-padding-y': '0px', 'button-padding-x': '0px', 'button-border': '0px solid transparent' }),
   theme('buttonStyle', 'borderless', { ...buttonBase, 'button-color': 'initial' }),
@@ -152,7 +155,8 @@ export const controlStylesCSS = [
 const installed = new WeakSet<Document>()
 // Runs for every element until a control style first appears, so keep the
 // marker names precomputed instead of rebuilding them per call.
-const styleAttributes = Object.keys(supportedStyles).map(attribute)
+// Markers set by Views themselves (a Button role, a semantic host tag) also need the sheet.
+const styleAttributes = [...Object.keys(supportedStyles).map(attribute), "data-mun-role"]
 function hasStyleAttribute(element: Element): boolean {
   if (!element.hasAttributes()) return false
   for (const name of styleAttributes) if (element.hasAttribute(name)) return true

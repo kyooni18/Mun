@@ -1,0 +1,39 @@
+import { Form, Field } from "@mun-ui/core/form"
+
+// A realistic settings form, written with controls and modifiers only.
+// Shared by tests/form-semantics.test.mjs (SSR + hydration in jsdom) and
+// tests/form-semantics-browser.test.mjs (Chromium).
+struct Account: View {
+  @State var name = "Alice"
+  @State var notify = false
+  @State var saves = 0
+  @State var actions = 0
+  @State var status = "Not saved"
+
+  func save() {
+    saves += 1
+    status = "Saved \(name) (\(saves))"
+  }
+
+  var body: some View {
+    VStack(spacing: 12) {
+      Form(save) {
+        Field("name", () => name.trim().length === 0 ? "Enter a display name." : null) {
+          TextField("Display name", text: $name)
+        }
+        Toggle("Email me about replies", isOn: $notify)
+        HStack(spacing: 8) {
+          Button("Undo changes", role: .reset) { }
+          Button("Cancel", role: .cancel) { }
+          Button("Save", role: .submit) { actions += 1 }
+        }
+      }
+      Button("Delete account", role: .destructive) { status = "Deleting" }
+      Text(status)
+      Text("Name: \(name), notify: \(notify), actions: \(actions)")
+    }
+    .padding(16)
+  }
+}
+
+export default Account()

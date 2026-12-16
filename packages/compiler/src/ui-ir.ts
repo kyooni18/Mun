@@ -36,6 +36,7 @@ import {
   swiftUIApiManifest,
   swiftUIUnsupportedInitializerSignatures,
   swiftUIUnsupportedModifierSignatures,
+  swiftUIWebOnlyInitializerSignatures,
   type SwiftUIViewSpec,
 } from "@mun-ui/core/swiftui-manifest"
 import {
@@ -998,6 +999,7 @@ export class UiLowerer {
         kind: "view",
         owner: call.callee,
         unsupported: swiftUIUnsupportedInitializerSignatures(call.callee),
+        webOnly: swiftUIWebOnlyInitializerSignatures(call.callee),
       })
       const implementation = nativeViews[`${call.callee}.${resolution.signature}`]
       if (!implementation) throw new SyntaxError(`Internal error: no native implementation for ${call.callee}.${resolution.signature}`)

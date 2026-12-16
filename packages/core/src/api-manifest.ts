@@ -194,11 +194,15 @@ const views = Object.freeze({
     initializers: [
       { signature: "init(_:action:)", parameters: [positional("title", "string"), perform()], contract: "subset", subset: `${localization} The title must be a string literal.`, native: "parity", web: "parity" },
       { signature: "init(action:label:)", parameters: [perform("action", true, false), content("label")], contract: "subset", subset: "The label must be a single Text with a string literal.", native: "parity", web: "parity" },
+      { signature: "init(_:role:action:)", contract: "subset", subset: `${localization} Roles are .destructive and .cancel (SwiftUI) plus the web-only .submit and .reset (type=\"submit\"/\"reset\" inside a Form); without a role the Button is type=\"button\" and never submits. Compatibility Web graph only: native Semantic UI IR has no button roles.`, web: "approximation" },
+      { signature: "init(role:action:label:)", contract: "subset", subset: "Roles are .destructive and .cancel (SwiftUI) plus the web-only .submit and .reset (type=\"submit\"/\"reset\" inside a Form); without a role the Button is type=\"button\" and never submits. Compatibility Web graph only: native Semantic UI IR has no button roles.", web: "approximation" },
     ],
     compat: {
       initializers: [
         { signature: "init(_:action:)", parameters: [{ kind: "value", name: "title", required: true, type: "string" }, compatAction("action", "action", true)] },
         { signature: "init(action:label:)", parameters: [compatAction(), compatBuilder("label", "label", true)] },
+        { signature: "init(_:role:action:)", runtimeIndex: 2, parameters: [{ kind: "value", name: "title", required: true, type: "string" }, compatValue("role"), compatAction("action", "action", true)] },
+        { signature: "init(role:action:label:)", runtimeIndex: 3, parameters: [compatValue("role"), compatAction(), compatBuilder("label", "label", true)] },
       ],
     },
   },
@@ -881,7 +885,7 @@ const unsupported = Object.freeze({
     TextField: ["init(_:text:axis:)", "init(_:text:prompt:axis:)", "init(text:prompt:label:)"],
     SecureField: ["init(text:prompt:label:)"],
     Toggle: ["init(_:systemImage:isOn:)", "init(_:sources:isOn:)"],
-    Button: ["init(_:role:action:)", "init(_:systemImage:action:)", "init(role:action:label:)"],
+    Button: ["init(_:systemImage:action:)"],
     Text: ["init(_:tableName:bundle:comment:)"],
     ProgressView: ["init()", "init(_:)", "init(label:)", "init(value:total:label:)"],
     Picker: ["init(selection:content:label:)", "init(_:systemImage:selection:content:)"],
@@ -896,6 +900,12 @@ const unsupported = Object.freeze({
 
 export function swiftUIUnsupportedInitializerSignatures(view: string): readonly string[] {
   return unsupported.overloads[view] ?? []
+}
+
+/** SDK overloads of a View that only the compatibility Web graph implements (no native lowering). */
+export function swiftUIWebOnlyInitializerSignatures(view: string): readonly string[] {
+  const spec = (views as Readonly<Record<string, SwiftUIViewSpec>>)[view]
+  return spec ? spec.initializers.filter(overload => !overload.native && overload.web && overload.web !== "unsupported").map(overload => overload.signature) : []
 }
 
 export function swiftUIUnsupportedModifierSignatures(modifier: string): readonly string[] {
