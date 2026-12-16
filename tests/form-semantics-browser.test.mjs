@@ -33,7 +33,7 @@ async function startServer() {
   return { url: `http://127.0.0.1:${server.address().port}/`, close: async () => { server.close(); await vite.close() } }
 }
 
-test("forms fixture in Chromium: button roles, Enter submits once, reset restores state", { timeout: 90_000 }, async () => {
+async function withPage(run) {
   const server = await startServer()
   const browser = await chromium.launch({ headless: true, ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
   try {
@@ -43,6 +43,15 @@ test("forms fixture in Chromium: button roles, Enter submits once, reset restore
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()) })
     await page.goto(server.url)
     await page.waitForFunction(() => window.munHydrated === true)
+    await run(page)
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+    await server.close()
+  }
+}
+
+test("forms fixture in Chromium: button roles, Enter submits once, reset restores state", { timeout: 90_000 }, () => withPage(async page => {
 
     const name = page.getByRole("textbox", { name: "Display name" })
     const status = page.getByText(/^(Not saved|Saved .*)$/)
@@ -80,10 +89,70 @@ test("forms fixture in Chromium: button roles, Enter submits once, reset restore
     assert.equal(await destructive.evaluate(node => getComputedStyle(node).color), "rgb(215, 0, 21)")
     await page.addStyleTag({ content: "button { color: rgb(1, 2, 3) }" })
     assert.equal(await destructive.evaluate(node => getComputedStyle(node).color), "rgb(1, 2, 3)", "author CSS overrides the destructive tint")
+}))
 
-    assert.deepEqual(errors, [])
-  } finally {
-    await browser.close()
-    await server.close()
-  }
-})
+test("text input semantics in Chromium: re-renders keep node, focus and caret; IME composition is not broken or submitted", { timeout: 90_000 }, () => withPage(async page => {
+  const status = page.getByText(/^(Not saved|Saved .*)$/)
+  const email = page.getByRole("textbox", { name: "Email" })
+  const name = page.getByRole("textbox", { name: "Display name" })
+  const echo = page.getByText(/^Email: /)
+  const typeChanges = await email.evaluate(node => {
+    window.typeChanges = 0
+    new MutationObserver(records => { window.typeChanges += records.length }).observe(node, { attributes: true, attributeFilter: ["type"] })
+    window.emailNode = node
+    return node.type
+  })
+  assert.equal(typeChanges, "email")
+
+  // Each keystroke re-renders (the echo Text and the state-dependent submitLabel).
+  await email.focus()
+  await email.press("Home")
+  await page.keyboard.type("xy")
+  await expect(echo).toHaveText("Email: xyalice@example.com, code: ")
+  await email.press("End")
+  for (let i = 0; i < 12; i++) await email.press("Backspace")
+  await expect(email).toHaveAttribute("enterkeyhint", "next")
+  await page.keyboard.type("@b.c")
+  await expect(email).toHaveAttribute("enterkeyhint", "go")
+  await expect(email).toHaveValue("xyalice@b.c")
+  assert.deepEqual(await email.evaluate(node => [node === window.emailNode, document.activeElement === node, window.typeChanges, node.type]), [true, true, 0, "email"])
+
+  // Caret and selection survive a binding round trip in a text field.
+  await name.focus()
+  await name.evaluate(node => node.setSelectionRange(2, 2))
+  await page.keyboard.type("Z")
+  await expect(name).toHaveValue("AlZice")
+  assert.deepEqual(await name.evaluate(node => [node.selectionStart, node.selectionEnd]), [3, 3])
+
+  // IME through CDP: every composition step re-renders through the binding.
+  const cdp = await page.context().newCDPSession(page)
+  const compose = async (...steps) => { for (const text of steps) await cdp.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length }) }
+  const summary = page.getByText(/^Name: /)
+  await name.press("End")
+  await compose("ㅎ", "하", "한")
+  await cdp.send("Input.insertText", { text: "한" })
+  await compose("ㄱ", "그", "글")
+  await cdp.send("Input.insertText", { text: "글" })
+  await expect(name).toHaveValue("AlZice한글")
+  await expect(summary).toContainText("Name: AlZice한글,")
+
+  // A real IME commits with keydown "Process" (keyCode 229); it must not submit.
+  await compose("に", "にほ", "にほん")
+  await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Process", code: "Enter", windowsVirtualKeyCode: 229, nativeVirtualKeyCode: 229 })
+  await cdp.send("Input.insertText", { text: "日本" })
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 })
+  await expect(name).toHaveValue("AlZice한글日本")
+  await expect(summary).toContainText("Name: AlZice한글日本,")
+  await expect(status).toHaveText("Not saved")
+
+  // Some IME/browser pairs send a plain Enter keydown with isComposing set: Form cancels it.
+  await compose("か")
+  await page.keyboard.press("Enter")
+  await cdp.send("Input.insertText", { text: "か" })
+  await expect(status).toHaveText("Not saved")
+  await expect(name).toHaveValue("AlZice한글日本か")
+
+  // After composition, Enter submits as usual.
+  await name.press("Enter")
+  await expect(status).toHaveText("Saved AlZice한글日本か (1)")
+}))

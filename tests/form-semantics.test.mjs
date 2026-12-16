@@ -33,6 +33,7 @@ async function hydrated() {
 }
 const button = (root, name) => [...root.querySelectorAll("button")].find(node => node.textContent.trim() === name)
 const text = root => root.textContent
+const tag = (html, label) => html.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? ""
 
 test("button roles: SSR markup, hydration adoption, one submit per click, reset restores bindings", async () => {
   const { html, dom, root, before, dispose } = await hydrated()
@@ -43,7 +44,7 @@ test("button roles: SSR markup, hydration adoption, one submit per click, reset 
     assert.match(html, /<button type="button" data-mun-role="destructive"[^>]*>.*Delete account/)
     assert.deepEqual([...root.querySelectorAll("button, input")], before, "hydration adopts every server control")
 
-    const input = root.querySelector("input[type=text]")
+    const input = root.querySelector('input[aria-label="Display name"]')
     const toggle = root.querySelector("input[type=checkbox]")
     const type = value => { input.value = value; input.dispatchEvent(new dom.window.Event("input", { bubbles: true })) }
 
@@ -66,9 +67,33 @@ test("button roles: SSR markup, hydration adoption, one submit per click, reset 
     assert.match(text(root), /Name: Alice, notify: false/, "reset flows back into @State through the bindings")
     assert.equal(root.querySelector("#mun-field-error-name"), null, "reset clears field messages")
     assert.equal(input.hasAttribute("aria-invalid"), false)
-    assert.equal(root.querySelector("input[type=text]"), input, "reset keeps the same input node")
+    assert.equal(root.querySelector('input[aria-label="Display name"]'), input, "reset keeps the same input node")
 
     button(root, "Save").click(); await flush()
     assert.match(text(root), /Saved Alice \(2\)/)
+  } finally { dispose() }
+})
+
+test("text input semantics: SSR attributes, hydration adoption, live attribute changes keep the node", async () => {
+  const { html, dom, root, before, dispose } = await hydrated()
+  try {
+    const email = tag(html, "Email")
+    for (const attribute of ['type="email"', 'autocomplete="email"', 'autocapitalize="none"', 'autocorrect="off"', 'spellcheck="false"', 'enterkeyhint="go"']) assert.ok(email.includes(attribute), `${attribute} in ${email}`)
+    const password = tag(html, "New password")
+    for (const attribute of ['type="password"', 'autocomplete="new-password"', 'name="password"', 'data-mun="SecureField"']) assert.ok(password.includes(attribute), `${attribute} in ${password}`)
+    const code = tag(html, "Sign-in code")
+    for (const attribute of ['type="text"', 'autocomplete="one-time-code"', 'inputmode="numeric"']) assert.ok(code.includes(attribute), `${attribute} in ${code}`)
+    const textarea = html.match(/<textarea[^>]*>/)?.[0] ?? ""
+    assert.ok(textarea.includes('autocapitalize="sentences"') && !textarea.includes("type=") && !textarea.includes("inputmode"), textarea)
+    assert.doesNotMatch(html, /data-mun-input-type/, "the requested type never leaks as an attribute")
+    assert.deepEqual([...root.querySelectorAll("button, input")], before, "hydration adopts every server control")
+
+    const field = root.querySelector('input[aria-label="Email"]')
+    assert.equal(field.getAttribute("type"), "email")
+    field.value = "alice"; field.dispatchEvent(new dom.window.Event("input", { bubbles: true })); await flush()
+    assert.equal(field.getAttribute("enterkeyhint"), "next", "a state-dependent submitLabel updates in place")
+    assert.equal(field.getAttribute("type"), "email")
+    assert.equal(root.querySelector('input[aria-label="Email"]'), field, "attribute changes keep the same input node")
+    assert.match(text(root), /Email: alice,/)
   } finally { dispose() }
 })

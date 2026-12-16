@@ -6,6 +6,10 @@ import { Form, Field } from "@mun-ui/core/form"
 struct Account: View {
   @State var name = "Alice"
   @State var notify = false
+  @State var email = "alice@example.com"
+  @State var password = ""
+  @State var code = ""
+  @State var bio = ""
   @State var saves = 0
   @State var actions = 0
   @State var status = "Not saved"
@@ -21,6 +25,21 @@ struct Account: View {
         Field("name", () => name.trim().length === 0 ? "Enter a display name." : null) {
           TextField("Display name", text: $name)
         }
+        Field("email", () => email.includes("@") ? null : "Enter an email address.") {
+          TextField("Email", text: $email)
+            .textContentType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .submitLabel(email.includes("@") ? "go" : "next")
+        }
+        SecureField("New password", text: $password)
+          .textContentType(.newPassword)
+          .fieldName("password")
+        TextField("Sign-in code", text: $code)
+          .textContentType(.oneTimeCode)
+        TextEditor(text: $bio)
+          .textInputAutocapitalization(.sentences)
+          .keyboardType(.default)
         Toggle("Email me about replies", isOn: $notify)
         HStack(spacing: 8) {
           Button("Undo changes", role: .reset) { }
@@ -31,6 +50,7 @@ struct Account: View {
       Button("Delete account", role: .destructive) { status = "Deleting" }
       Text(status)
       Text("Name: \(name), notify: \(notify), actions: \(actions)")
+      Text("Email: \(email), code: \(code)")
     }
     .padding(16)
   }

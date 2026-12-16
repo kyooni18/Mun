@@ -48,7 +48,7 @@ import { disposeBuiltinControls } from "./controls.js"
 import { disposeAccessibilityElement } from "./accessibility.js"
 import { animateDomLayout, cancelDomAnimations, type DomLayoutBox } from "./motion.js"
 import { recordMunBoundaryDisposed, recordMunBoundaryRender, recordMunRuntimeEvent, munDevtoolsEnabled } from "./devtools.js"
-import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, nativeElementProps, normalizedRawTextValue, layerStyles, propsOf, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
+import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, modifierElementProps, normalizedRawTextValue, layerStyles, propsOf, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
 import { disposeFocusScope } from "./focus.js"
 import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
 import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
@@ -960,7 +960,7 @@ function stageReusableModifierPatch(
     const style = baseStyle ? { ...baseStyle } : undefined
     if (style) stackComposableStyles(style, previous?.style)
     const props = { ...extraProps, ...(style ? { style } : {}) }
-    const appliedProps = composeModifierEvents(previous, live.localName.includes("-") ? props : nativeElementProps(props))
+    const appliedProps = composeModifierEvents(previous, modifierElementProps(props, live.localName, live.getAttribute("type")))
     runtime.reuseCandidateBaseProps.set(candidate, mergeReusableCandidateProps(previous, appliedProps))
   }
   return true
@@ -1416,7 +1416,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       if (style) stackComposableStyles(style, context.domProps.get(element)?.style, element)
       const props: Record<string, unknown> = { ...extraProps, ...(style ? { style } : {}) }
       if ((modifier.name === "elementRef" || modifier.name === "keyframeAnimation") && props.ref !== undefined) props.ref = combineDomRefs(context.domProps.get(element)?.ref, props.ref)
-      const appliedProps = composeModifierEvents(context.domProps.get(element), element.localName.includes("-") ? props : nativeElementProps(props))
+      const appliedProps = composeModifierEvents(context.domProps.get(element), modifierElementProps(props, element.localName, element.getAttribute("type")))
       if (Object.keys(appliedProps).length > 0) applyDomProps(element, appliedProps, context)
     })
     return content
@@ -2694,7 +2694,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
                 const style = Object.keys(extraStyle).length > 0 ? { ...extraStyle } : undefined
                 if (style) stackComposableStyles(style, previous?.style)
                 const incoming = { ...extraProps, ...(style ? { style } : {}) }
-                const applied = element.localName.includes("-") ? incoming : nativeElementProps(incoming)
+                const applied = modifierElementProps(incoming, element.localName, element.getAttribute("type"))
                 nextRootProps![index] = mergeReusableCandidateProps(previous, applied)
               }
             }

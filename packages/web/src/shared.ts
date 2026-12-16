@@ -7,6 +7,7 @@ import { textLayoutStyle } from "./text-layout.js"
 import { symbolRenderingProps } from "./symbols.js"
 import { colorMultiplyStyle } from "./visual-effects.js"
 import { keyframeAnimationRef } from "./element-motion.js"
+import { resolveTextType, textInputProps } from "./text-input.js"
 
 function alignmentCSSPosition(value: unknown, fallback = "center"): string {
   switch (value) {
@@ -532,7 +533,7 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "accessibilitySortPriority": return { "data-accessibility-sort-priority": String(finite(value, 0)) }
     case "accessibilityElement": return { role: value === "contain" ? "group" : undefined, "data-accessibility-children": String(value ?? "ignore") }
     case "accessibilityAction": return typeof modifier.arguments[1] === "function" ? { "data-accessibility-action": String(value), onClick: modifier.arguments[1] } : {}
-    default: return {}
+    default: return textInputProps(modifier.name, modifier.arguments) ?? {}
   }
 }
 
@@ -571,6 +572,11 @@ function normalizedStyle(value: Record<string, unknown>): Record<string, string>
 export function styleAttribute(value: unknown): string | undefined {
   if (typeof value !== "object" || value === null) return typeof value === "string" ? value : undefined
   return styleText(normalizedStyle(value as Record<string, unknown>))
+}
+
+/** Modifier props for one element: native-normalized, with a requested input type applied only where it fits. */
+export function modifierElementProps(props: Record<string, unknown>, localName: string, currentType: string | null | undefined): Record<string, unknown> {
+  return localName.includes("-") ? props : resolveTextType(nativeElementProps(props), localName, currentType)
 }
 
 export function nativeElementProps(props: Record<string, unknown>): Record<string, unknown> {

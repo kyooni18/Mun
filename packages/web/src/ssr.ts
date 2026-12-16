@@ -4,7 +4,7 @@ import type { GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
 import { withRouterLocation } from "@mun-ui/core/router"
 import { withQueryClient, type QueryClient } from "@mun-ui/core/query"
 import { StateRecorder, type MunStatePayload } from "./state-payload.js"
-import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, nativeElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
+import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, modifierElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
 
 
 
@@ -223,7 +223,8 @@ const htmlRenderer: MunRenderer<string> = {
     const extraStyle = styleText(styleOf(modifier))
     const modifierProps = propsOf(modifier)
     const rootTag = /^<([A-Za-z][A-Za-z0-9-]*)(?:\s|>)/.exec(content)?.[1]
-    const extraProps = rootTag && !rootTag.includes("-") ? nativeElementProps(modifierProps) : modifierProps
+    const rootType = rootTag ? /^<[^>]*?\stype="([^"]*)"/.exec(content)?.[1] : undefined
+    const extraProps = rootTag ? modifierElementProps(modifierProps, rootTag, rootType) : modifierProps
     const propStyle = styleAttribute(extraProps.style)
     const propClass = classNameOf(extraProps.className ?? extraProps.class)
     if (!extraStyle && !propStyle && !propClass && Object.keys(extraProps).length === 0) return content
