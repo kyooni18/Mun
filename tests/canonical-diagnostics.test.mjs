@@ -146,3 +146,13 @@ test("accessibility traits, containers, headings: unmapped names are compile err
   assert.throws(() => compileMunUiProgram(view('VStack { Text("x") }.accessibilityContainer(.main)')), /accessibilityContainer.*compatibility-only Mün modifier/)
   assert.throws(() => compileMunUiProgram(view('Text("x").accessibilityHeading(.h1)')), /accessibilityHeading.*native Semantic UI IR does not support it/)
 })
+
+test("implicit members in either ternary branch; `? .x` inside a string is prose", () => {
+  const web = body => compileMunFile(`${view(body).replace("@main\n", "")}export default Probe()\n`, "Probe.mun").code
+  assert.match(web('Text("x").accessibilityLabel("Really? .foo").accessibilityHint(`a? .b`)'), /accessibilityLabel\("Really\? \.foo"\)\.accessibilityHint\(`a\? \.b`\)/)
+  // A branch of a style/font conditional is the same type as a lone argument: Color.blue, not the CSS keyword "blue".
+  assert.match(web('Text("x").foregroundStyle(on ? Color.red : .blue)'), /\? Color\.red : Color\.blue\)/)
+  assert.match(web('Text("x").foregroundStyle(on ? .red : .blue)'), /\? Color\.red : Color\.blue\)/)
+  assert.match(web('Text("x").font(on ? Font.title : .body)'), /\? Font\.title : Font\.body\)/)
+  assert.match(web('Text("x").accessibilityAddTraits(on ? [] : .isSelected)'), /\? \[\] : "isSelected"\)/)
+})

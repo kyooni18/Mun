@@ -114,6 +114,34 @@ function opaqueSpans(source: string): ReadonlyArray<readonly [number, number]> {
   return spans
 }
 
+/** `[condition, then, else]` for a top-level `a ? b : c`; nested ternaries stay in the else branch. */
+function splitTernary(source: string): readonly [string, string, string] | undefined {
+  const blank = blankOpaqueSpans(source)
+  let depth = 0, question = -1, nested = 0
+  for (let index = 0; index < blank.length; index += 1) {
+    const character = blank[index]
+    if ("([{".includes(character)) depth += 1
+    else if (")]}".includes(character)) depth -= 1
+    else if (depth !== 0) continue
+    else if (character === "?") {
+      if (blank[index + 1] === "." || blank[index + 1] === "?" || blank[index - 1] === "?") continue
+      if (question < 0) question = index
+      else nested += 1
+    } else if (character === ":" && question >= 0) {
+      if (nested > 0) { nested -= 1; continue }
+      return [source.slice(0, question), source.slice(question + 1, index).trim(), source.slice(index + 1).trim()]
+    }
+  }
+  return undefined
+}
+
+/** The source with every string, template literal and comment blanked to spaces (same length), for shape tests that must not read prose. */
+export function blankOpaqueSpans(source: string): string {
+  let result = source
+  for (const [from, to] of opaqueSpans(source)) result = result.slice(0, from) + " ".repeat(to - from) + result.slice(to)
+  return result
+}
+
 function replaceOutsideOpaqueSpans(
   source: string,
   pattern: RegExp,
@@ -143,6 +171,10 @@ function replaceOutsideOpaqueSpans(
  */
 export function lowerImplicitMemberShorthand(source: string, expectedType?: "ShapeStyle" | "Color" | "Font"): string {
   if (expectedType) {
+    // `on ? .red : Color.blue`: each branch has the expected type, so each is
+    // qualified like a lone argument (`Color.red`, not the CSS keyword "red").
+    const ternary = splitTernary(source)
+    if (ternary) return `${ternary[0]}? ${lowerImplicitMemberShorthand(ternary[1], expectedType)} : ${lowerImplicitMemberShorthand(ternary[2], expectedType)}`
     // Parse the isolated argument as a member chain, not a source substitution.
     const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, source)
     const tokens: { kind: ts.SyntaxKind; text: string }[] = []

@@ -21,7 +21,7 @@ import {
 } from "./scanner.js"
 import * as Core from "@mun-ui/core/compat"
 import { resolveSemanticCall, swiftUIModifierLowering, type SemanticArgument, type SemanticCallResolution, type SemanticInitializerSymbol, type SemanticViewTypeSymbol } from "@mun-ui/core/compat"
-import { lowerImplicitMemberShorthand, lowerNamedAnimationFactoryCalls, lowerShorthand } from "./shorthand.js"
+import { blankOpaqueSpans, lowerImplicitMemberShorthand, lowerNamedAnimationFactoryCalls, lowerShorthand } from "./shorthand.js"
 import { foldStaticResults, hoistStaticViewSubtrees, lowerCompiledViewTemplates, lowerContentTransitionArgument, lowerStaticSemanticSpecializations, staticModifierNames } from "./specialization.js"
 import { lowerCompiledCollections } from "./collection-specialization.js"
 import { lowerStateArrayMaps } from "./state-specialization.js"
@@ -551,6 +551,12 @@ function lowerTransitionArgument(value: string): string {
   return output
 }
 
+/** A ternary with an implicit member in either branch (`a ? .x : y`, `a ? x : .y`). */
+function conditionalMember(argument: string): boolean {
+  if (/\?\s+(?:\[\s*)?\.[A-Za-z_$]/.test(argument)) return true
+  return /\?(?!\.)/.test(argument) && /:\s*(?:\[\s*)?\.[A-Za-z_$]/.test(argument)
+}
+
 /**
  * SwiftUI modifiers use argument labels even though their JavaScript runtime
  * implementation ultimately receives positional values or an option record.
@@ -589,9 +595,12 @@ function lowerNamedModifierCalls(source: string): string {
       // before the TypeScript parser sees .font(.title) or .foregroundStyle(.blue).
       // Angle members (`.degrees(45)`) and array literals of members (`[.top, .leading]`) too.
       const implicitMember = argumentsList.some(argument => /^\s*\.[A-Za-z_$][A-Za-z0-9_$]*\s*$/.test(argument) || /^\s*\.(?:degrees|radians)\s*\(/.test(argument) || /^\s*\[\s*\./.test(argument)
-        // A conditional of members: `.accessibilityAddTraits(on ? .isSelected : [])`.
-        // `? .member` is never optional chaining (that is `?.`), so it marks one.
-        || /\?\s+(?:\[\s*)?\.[A-Za-z_$]/.test(argument))
+        // A conditional of members: `.accessibilityAddTraits(on ? .isSelected : [])`,
+        // `.foregroundStyle(on ? Color.red : .blue)`. `? .member` is never optional
+        // chaining (that is `?.`), and once a ternary `?` is present `: .member` is
+        // its else branch. Strings and comments are blanked first so prose such as
+        // "Really? .foo" is not read as a member.
+        || conditionalMember(blankOpaqueSpans(argument)))
         // `.font(.system(size: 13, weight: .bold))` / `.font(Font.system(size:))`
         // carry Swift labels inside the member call.
         || (identifier.name === "font" && /^\s*(?:Font)?\.system\s*\([^)]*\bsize\s*:/.test(argumentsSource))
