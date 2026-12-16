@@ -55,7 +55,7 @@ completion and hover, and the diagnostics all read it:
 4. A name that resolves nowhere is an error at its source position:
    `Cannot find 'Frobnicate' in scope.` (lowercase typos such as `greting` too). Naming an opt-in feature without importing it
    says which module to import. A SwiftUI name that only the native target implements
-   (`SecureField`) says so too. JavaScript and browser globals (`console`, `fetch`,
+   says so too (no View is native-only at the moment; `SecureField` was until it gained a web form). JavaScript and browser globals (`console`, `fetch`,
    `window`, `ResizeObserver`, `URL`) are not affected. Astro `@mun` blocks read their
    frontmatter through `transformMunSource(…, { externalScope: true })`.
 5. Explicit imports from `@mun-ui/core`, `@mun-ui/core/compat` or `@mun-ui/ui` keep working.

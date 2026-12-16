@@ -208,6 +208,19 @@ interface TextFieldCall {
   (title: string, value: BindingRef<string>): ModifiableViewNode
 }
 
+function textInput(kind: "TextField" | "SecureField", type: "text" | "password") {
+  return ({ value, placeholder, title }: TextFieldProps) => viewElement("input", {
+    "data-mun": kind,
+    "aria-label": title,
+    type,
+    // SwiftUI's TextField takes the offered width; its height hugs the text.
+    style: { width: "100%", minWidth: 0, boxSizing: "border-box" },
+    value: value.value,
+    placeholder,
+    onInput(event: { target?: { value?: string } }) { value.value = String(event.target && event.target.value !== undefined ? event.target.value : "") },
+  })
+}
+
 export const TextField = defineBuiltinView<TextFieldProps>(
   "TextField",
   [initializer(
@@ -221,17 +234,25 @@ export const TextField = defineBuiltinView<TextFieldProps>(
     args => ({ title: args[0] as string, placeholder: args[0] as string, value: args[1] as BindingRef<string> }),
     [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "text", "string")],
   )],
-  ({ value, placeholder, title }) => viewElement("input", {
-    "data-mun": "TextField",
-    "aria-label": title,
-    type: "text",
-    // SwiftUI's TextField takes the offered width; its height hugs the text.
-    style: { width: "100%", minWidth: 0, boxSizing: "border-box" },
-    value: value.value,
-    placeholder,
-    onInput(event: { target?: { value?: string } }) { value.value = String(event.target && event.target.value !== undefined ? event.target.value : "") },
-  }),
+  textInput("TextField", "text"),
 ) as TypedViewConstructor<TextFieldProps, TextFieldCall>
+
+interface SecureFieldCall { (title: string, text: BindingRef<string>): ModifiableViewNode }
+
+/**
+ * SwiftUI `SecureField(_:text:)` on the web: an `<input type="password">`.
+ * Its type never changes; `.textContentType(.newPassword)` only sets autocomplete.
+ */
+export const SecureField = defineBuiltinView<TextFieldProps>(
+  "SecureField",
+  [initializer(
+    "SecureField(title, text:)",
+    args => args.length === 2 && typeof args[0] === "string" && isBinding(args[1]),
+    args => ({ title: args[0] as string, placeholder: args[0] as string, value: args[1] as BindingRef<string> }),
+    [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "text", "string")],
+  )],
+  textInput("SecureField", "password"),
+) as TypedViewConstructor<TextFieldProps, SecureFieldCall>
 
 export interface SliderOptions { readonly min?: number; readonly max?: number; readonly step?: number }
 export interface SliderProps extends SliderOptions { readonly value: BindingRef<number> }

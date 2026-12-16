@@ -77,6 +77,8 @@ export interface SwiftUIModifierSpec {
     readonly munExtensions?: readonly string[]
     readonly lowering?: SwiftUIModifierLoweringSpec
     readonly animatable?: boolean
+    /** What the web graph does with it; shown by editor hover. */
+    readonly note?: string
   }
 }
 
@@ -471,7 +473,7 @@ function compatModifier(
   name: string,
   signatures: readonly string[],
   web: SwiftUIWebSemantics,
-  options: { readonly lowering?: SwiftUIModifierLoweringSpec; readonly animatable?: boolean; readonly exact?: boolean; readonly extensions?: readonly string[]; readonly deprecated?: string; readonly owner?: "View" | "Shape" | "Image" } = {},
+  options: { readonly lowering?: SwiftUIModifierLoweringSpec; readonly animatable?: boolean; readonly exact?: boolean; readonly extensions?: readonly string[]; readonly deprecated?: string; readonly owner?: "View" | "Shape" | "Image"; readonly note?: string } = {},
 ): SwiftUIModifierSpec {
   return {
     kind: "modifier",
@@ -480,7 +482,7 @@ function compatModifier(
     signatures: signatures.map(signature => ({
       signature,
       contract: options.exact ? "exact" : "subset",
-      ...(options.exact ? {} : { subset: `Compatibility Web graph only, with web-oriented value families.${options.deprecated ? ` Deprecated in the SDK: ${options.deprecated}` : ""}` }),
+      ...(options.exact ? {} : { subset: `Compatibility Web graph only${options.note ? `: ${options.note}` : ", with web-oriented value families."}${options.deprecated ? ` Deprecated in the SDK: ${options.deprecated}` : ""}` }),
       web,
     })),
     compat: {
@@ -488,12 +490,13 @@ function compatModifier(
       ...(options.extensions ? { munExtensions: options.extensions } : {}),
       ...(options.lowering ? { lowering: options.lowering } : {}),
       ...(options.animatable ? { animatable: true } : {}),
+      ...(options.note ? { note: options.note } : {}),
     },
   }
 }
 
-function munCompatModifier(name: string, signature: string): SwiftUIModifierSpec {
-  return { kind: "modifier", name, signatures: [], compat: { signatures: [], munExtensions: [signature] } }
+function munCompatModifier(name: string, signature: string, note?: string): SwiftUIModifierSpec {
+  return { kind: "modifier", name, signatures: [], compat: { signatures: [], munExtensions: [signature], ...(note ? { note } : {}) } }
 }
 
 const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
@@ -764,6 +767,9 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("accessibilityIdentifier", ["accessibilityIdentifier(_:)"], "approximation"),
   compatModifier("accessibilityHeading", ["accessibilityHeading(_:)"], "approximation"),
   compatModifier("accessibilitySortPriority", ["accessibilitySortPriority(_:)"], "approximation"),
+  compatModifier("textContentType", ["textContentType(_:)"], "approximation", { note: "sets autocomplete, and the input type where unambiguous (.emailAddress → email, .URL → url, .telephoneNumber → tel); .oneTimeCode also sets inputmode=numeric. SecureField and TextEditor keep their type. nil removes autocomplete." }),
+  compatModifier("autocorrectionDisabled", ["autocorrectionDisabled(_:)"], "approximation", { note: "autocorrect=\"off\" and spellcheck=\"false\"; false turns both on." }),
+  compatModifier("submitLabel", ["submitLabel(_:)"], "approximation", { note: "enterkeyhint (.done, .go, .send, .search, .next; .join/.route → go, .return → enter, .continue → next)." }),
   compatModifier("ignoresSafeArea", ["ignoresSafeArea(_:edges:)"], "approximation", { lowering: { kind: "slots", labels: [null, "edges"] } }),
   compatModifier("safeAreaPadding", ["safeAreaPadding(_:)", "safeAreaPadding(_:_:)"], "approximation"),
   compatModifier("gridCellColumns", ["gridCellColumns(_:)"], "approximation"),
@@ -805,6 +811,10 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   munCompatModifier("elementRef", "elementRef(_:)"),
   munCompatModifier("modifier", "modifier(_:)"),
   munCompatModifier("continuousCorners", "continuousCorners(_:)"),
+  // iOS-only in SwiftUI (absent from the macOS SDK snapshot), so registered as Mün extensions.
+  munCompatModifier("keyboardType", "keyboardType(_:)", "Mün web: SwiftUI's iOS UIKeyboardType names → inputmode only (.numberPad → numeric, .decimalPad → decimal, .phonePad → tel, .emailAddress → email, .URL → url, .webSearch → search). It never changes the input type; use .textContentType for that. Not in the macOS SDK; native rejects it."),
+  munCompatModifier("textInputAutocapitalization", "textInputAutocapitalization(_:)", "Mün web: SwiftUI's iOS TextInputAutocapitalization → autocapitalize (.never → none, .words, .sentences, .characters). Not in the macOS SDK; native rejects it."),
+  munCompatModifier("fieldName", "fieldName(_:)", "Mün web only: the control's HTML form name, for native form posts and password managers. Named fieldName (not name) because a View already has a name, and Form/Field use \"field name\" for the same thing."),
   { kind: "modifier", name: "keyframeAnimation", signatures: [], compat: { signatures: [], munExtensions: ["keyframeAnimation(_:animation:isActive:)"], lowering: { kind: "slots", labels: [null, "animation", "isActive"] } } },
 ])
 

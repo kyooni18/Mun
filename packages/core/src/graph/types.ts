@@ -533,6 +533,16 @@ export interface Modifiers {
   accessibilityIdentifier(value: string): ModifiableViewNode
   accessibilityHeading(value?: string): ModifiableViewNode
   accessibilitySortPriority(value: number): ModifiableViewNode
+  /** What the text is (`.emailAddress`, `.oneTimeCode`…): sets autocomplete and, when unambiguous, the input type. */
+  textContentType(value: string | null): ModifiableViewNode
+  /** Which on-screen keyboard to show: sets inputmode only. */
+  keyboardType(value: string): ModifiableViewNode
+  autocorrectionDisabled(disable?: boolean): ModifiableViewNode
+  textInputAutocapitalization(value: string | null): ModifiableViewNode
+  /** The Return key label: sets enterkeyhint. */
+  submitLabel(value: string): ModifiableViewNode
+  /** Web-only: the control's form field name (HTML `name`). */
+  fieldName(value: string | null): ModifiableViewNode
   accessibilityElement(children?: string): ModifiableViewNode
   accessibilityAction(kind: string, action: () => void): ModifiableViewNode
   /**

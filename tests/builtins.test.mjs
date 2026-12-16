@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as Core from '../packages/core/dist/index.js'
-import { diagnoseMunSource, munBuiltinSymbols, munOptInFeatures, transformMunSource } from '../packages/compiler/dist/index.js'
+import { diagnoseMunSource, munBuiltinSymbols, munNativeOnlyViews, munOptInFeatures, transformMunSource } from '../packages/compiler/dist/index.js'
 import { LanguageService } from '../editors/lsp/service.mjs'
 import { positionAt } from '../editors/lsp/source.mjs'
 
@@ -80,7 +80,9 @@ test('unknown, native-only and opt-in identifiers report located diagnostics', (
   const optIn = diagnoseMunSource('struct A: View {\n  var body: some View { ProgressiveBlur(1) }\n}\nexport default A()\n', 'A.mun', { target: 'web' })
   assert.match(optIn[0].message, /import \{ ProgressiveBlur \} from "@mun-ui\/ui\/progressive-blur"/u)
   const native = diagnoseMunSource('struct A: View {\n  @State var p = ""\n  var body: some View { SecureField("pw", text: $p) }\n}\nexport default A()\n', 'A.mun', { target: 'web' })
-  assert.match(native[0].message, /only to the native target/u)
+  // SecureField used to be native-only; it now resolves on the web too, and no native-only View remains.
+  assert.deepEqual(native, [])
+  assert.deepEqual(munNativeOnlyViews(), [])
   const typo = diagnoseMunSource('struct A: View {\n  var greeting = "hi"\n  var body: some View { Text(greting) }\n}\nexport default A()\n', 'A.mun', { target: 'web' })
   assert.match(typo[0].message, /Cannot find 'greting' in scope/u)
   assert.deepEqual([typo[0].line, typo[0].column], [3, 30])
@@ -117,7 +119,8 @@ test('LSP completion and hover follow the built-in resolution rules', () => {
   const labels = service.completion(uri, positionAt(source, source.indexOf('\n    }'))).map(item => item.label)
   for (const name of ['Text', 'Color', 'withAnimation', 'Card']) assert.ok(labels.includes(name), name)
   assert.ok(!labels.includes('ProgressiveBlur'), 'opt-in features are not offered as built-ins')
-  assert.ok(!labels.includes('View') && !labels.includes('SecureField'))
+  assert.ok(!labels.includes('View'))
+  assert.ok(labels.includes('SecureField'), 'the web SecureField is offered')
 
   const shadow = 'struct Text: View {\n  var label: String\n  var body: some View { Element("b", {}) { "x" } }\n}\nstruct App: View {\n  var body: some View { Text(label: "a") }\n}\n'
   service.update(uri, shadow)

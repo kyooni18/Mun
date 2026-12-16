@@ -48,7 +48,7 @@ export function webLanguageCatalog() {
       const initializers = (spec.signatures as readonly SwiftUIOverloadSpec[])
         .filter(item => accepted.has(item.signature) && item.parameters)
         .map((item, index) => ({ kind: "initializer" as const, index, signature: item.signature, parameters: item.parameters ?? [] }))
-      return [{ name: spec.name, initializers }]
+      return [{ name: spec.name, initializers, ...(spec.compat.note ? { documentation: spec.compat.note } : {}) }]
     }),
     values: swiftUIApiManifest.values.map(spec => ({
       name: spec.name,

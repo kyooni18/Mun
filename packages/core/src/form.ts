@@ -208,11 +208,24 @@ export const Form = defineView<FormProps>("Form", {
     if (failure.value) children.push(viewElement("p", { role: "alert", "data-mun-form-error": "" }, [Text(failure.value)]))
     return viewElement("form", {
       noValidate: true, "aria-busy": busy.value ? "true" : undefined,
-      ref: session.ref, onSubmit: submit, onInput: input, onReset: reset, onFocusIn: focus,
+      ref: session.ref, onSubmit: submit, onInput: input, onReset: reset, onFocusIn: focus, onKeyDown: composingEnter,
     }, children as never)
       .environment(contextKey, context)
   },
 })
+
+/**
+ * Enter that commits an IME composition (Korean, Japanese, Chinese…) must not
+ * submit. Chromium sends it as keyCode 229 and never submits, but some
+ * IME/browser pairs send a plain Enter keydown with `isComposing` set, which
+ * would trigger implicit submission. Cancelling that keydown in a text input
+ * stops the submission; the composition still commits. Textareas are left alone.
+ */
+function composingEnter(event: Event) {
+  const key = event as KeyboardEvent
+  if (key.key !== "Enter" || !(key.isComposing || key.keyCode === 229)) return
+  if ((key.target as Element | null)?.localName === "input") key.preventDefault()
+}
 
 interface FieldProps { readonly name: string; readonly rule: () => unknown; readonly content: ViewValue[] }
 

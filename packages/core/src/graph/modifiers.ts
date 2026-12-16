@@ -1,6 +1,6 @@
 import { applyEnvironment } from "../observation.js"
 import { lifecycleView, type TaskSignal } from "../lifecycle.js"
-import type { Animation } from "../animation.js"
+import { Animation } from "../animation.js"
 import type { FrameOptions } from "../layout.js"
 import { Transition } from "../transition.js"
 import type { ContentTransition } from "../content-transition.js"
@@ -450,6 +450,14 @@ const modifierPrototype = Object.freeze(Object.assign(Object.create(Object.proto
   accessibilityIdentifier(this: ViewNode, value: string) { return applyModifier(this, "accessibilityIdentifier", [value]) },
   accessibilityHeading(this: ViewNode, value = "h2") { return applyModifier(this, "accessibilityHeading", [value]) },
   accessibilitySortPriority(this: ViewNode, value: number) { return applyModifier(this, "accessibilitySortPriority", [value]) },
+  // Text input semantics (web): see @mun-ui/web text-input.ts for the attribute tables.
+  textContentType(this: ViewNode, value: string | null) { return applyModifier(this, "textContentType", [value]) },
+  // Mün lowers every bare `.default` to Animation.default; here it means UIKeyboardType.default.
+  keyboardType(this: ViewNode, value: string) { return applyModifier(this, "keyboardType", [(value as unknown) === Animation.default ? "default" : value]) },
+  autocorrectionDisabled(this: ViewNode, disable = true) { return applyModifier(this, "autocorrectionDisabled", [disable]) },
+  textInputAutocapitalization(this: ViewNode, value: string | null) { return applyModifier(this, "textInputAutocapitalization", [value]) },
+  submitLabel(this: ViewNode, value: string) { return applyModifier(this, "submitLabel", [value]) },
+  fieldName(this: ViewNode, value: string | null) { return applyModifier(this, "fieldName", [value]) },
   accessibilityElement(this: ViewNode, children = "ignore") { return applyModifier(this, "accessibilityElement", [children]) },
   accessibilityAction(this: ViewNode, kind: string, action: () => void) { return applyModifier(this, "accessibilityAction", [kind, action]) },
   animation(this: ViewNode, animation?: Animation | null, value?: unknown) {
