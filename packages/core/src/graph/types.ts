@@ -606,6 +606,8 @@ export type ContentModifier = ((content: ModifiableViewNode) => ViewNode) | { bo
 export type ModifiableViewNode = ViewNode & Modifiers
 
 export interface MunRenderer<Output = unknown> {
+  /** Establish renderer context while traversing an element and its children. */
+  enterElement?(type: unknown, props: Record<string, unknown> | null): () => void
   element(type: unknown, props: Record<string, unknown> | null, ...children: Output[]): Output
   fragment(children: Output[]): Output
   value?(value: unknown): Output

@@ -70,6 +70,20 @@ test('unsafeHTML rejects non-string values and invalid element contexts', () => 
   }
 })
 
+test('unsafeHTML rejects SVG descendants in DOM and SSR but permits foreignObject HTML', () => {
+  const invalid = Element('svg', {}, Element('g', {}, Element('div', { unsafeHTML: '<b>x</b>' })))
+  assert.throws(() => renderToHTML(invalid), /unsafeHTML.*SVG namespace/)
+  const dom = new JSDOM('<div id="app"></div>')
+  const root = dom.window.document.querySelector('#app')
+  assert.throws(() => mount(invalid, root), /unsafeHTML.*SVG namespace/)
+  const valid = Element('svg', {}, Element('foreignObject', {}, Element('div', { unsafeHTML: '<b>x</b>' })))
+  assert.match(renderToHTML(valid), /<foreignObject><div><b>x<\/b><\/div><\/foreignObject>/)
+  const dispose = mount(valid, root)
+  assert.equal(root.querySelector('div').innerHTML, '<b>x</b>')
+  assert.equal(root.querySelector('div').namespaceURI, 'http://www.w3.org/1999/xhtml')
+  dispose(); dom.window.close()
+})
+
 test('compiled .mun can render and update an explicit trusted HTML host', async () => {
   const source = `import { Element } from "@mun-ui/core"
 struct App: View {
@@ -96,6 +110,12 @@ export default App()`
   for (let i = 0; i < 8; i++) await Promise.resolve()
   assert.equal(root.querySelector('div').innerHTML, '<em>second</em>')
   dispose(); dom.window.close()
+  const svgCode = compileMunFile(source.replace('Element("main", {})', 'Element("svg", {})'), 'UnsafeSvg.mun').code
+  const svgJs = ts.transpileModule(svgCode, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+    .replaceAll('"@mun/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
+    .replaceAll('"@mun/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
+  const { default: svgApp } = await import(`data:text/javascript;base64,${Buffer.from(svgJs).toString('base64')}`)
+  assert.throws(() => renderToHTML(svgApp), /unsafeHTML.*SVG namespace/)
 })
 
 test('mismatched server markup is replaced on hydration', () => {
