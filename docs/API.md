@@ -12,6 +12,18 @@ Both public entry points expose the SwiftUI-inspired JavaScript View API:
 `@mun-ui/core/compat` remains a supported alias for the same graph implementation.
 Renderers do not need to be imported to construct a View.
 
+### Immutable arrays and text lists
+
+`State(value, { shallow: true })` preserves the original reference and only
+notifies on replacement with a different value under `Object.is`. Replace the
+array to publish changes. The default `State(value)` tracks nested mutations.
+
+`ForEach.text(labels, "li")` accepts an array of strings or numbers or its
+State. It creates one text element per index. Supported tags are `span`
+(the default), `li`, `div` and `p`. Use a regular `ForEach` and a stable
+key selector when identity should follow a record through a reorder.
+See the [example and performance comparison](FRAMEWORK_COMPARISON.md).
+
 ## Web rendering: `@mun-ui/web`
 
 - `mount(view, container, options?)`: mount a View to a DOM element; returns cleanup.

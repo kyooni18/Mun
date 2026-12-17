@@ -6,6 +6,7 @@ import {
   Alert,
   ContentTransition,
   Element,
+  ForEach,
   GeometryReader,
   Grid,
   HStack,
@@ -207,3 +208,12 @@ Button('Missing action')
 Button({ title: 'Invalid' }, () => undefined)
 
 export { bigintLeaf, functionLeaf, invalidBuilder, objectLeaf, symbolLeaf }
+
+
+const shallowRows = State(["a", "b"], { shallow: true })
+ForEach.text(shallowRows, "li")
+ForEach.text([1, "two"])
+// @ts-expect-error text rows accept only string and number values
+ForEach.text([{ id: 0 }])
+// @ts-expect-error raw HTML tags are not text row hosts
+ForEach.text(["hello"], "script")

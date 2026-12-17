@@ -12,6 +12,7 @@ export {
   keyedCollectionView,
   gpuIslandView,
 } from "./graph/nodes.js"
+export { isOwnedElement } from "./graph/modifiers.js"
 export { renderViewNodeAt } from "./graph/renderer.js"
 export { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "./internal-layout.js"
 export { mapStateArrayData, reactiveIdentity } from "./state.js"

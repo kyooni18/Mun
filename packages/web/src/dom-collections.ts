@@ -1,6 +1,6 @@
 // Split from dom.ts without behavior change.
 import { collectStateReads, isStateRef, subscribeState, viewIdentityKey, withRenderTransaction, type StateRef, type ViewGraphValue } from "@mun-ui/core/compat"
-import { keyedCollectionChildKey, keyedCollectionEntryKey, keyedCollectionEntries, reactiveIdentity, type KeyedCollectionEntry, type KeyedCollectionViewNode, type StateMutation } from "@mun-ui/core/internal/runtime"
+import { isOwnedElement, keyedCollectionChildKey, keyedCollectionEntryKey, keyedCollectionEntries, reactiveIdentity, type KeyedCollectionEntry, type KeyedCollectionViewNode, type StateMutation } from "@mun-ui/core/internal/runtime"
 import { applyDomProps, patchDomProps } from "./props.js"
 import { isEventPropName, domContentContainer, rawTextHtmlElements, voidHtmlElements, type DomRenderContext } from "./shared.js"
 import { flushLayoutMotion } from "./dom-motion.js"
@@ -32,7 +32,7 @@ export function safeGraphArrayValues(value: unknown): readonly unknown[] | undef
     if (!length || !("value" in length) || !Number.isSafeInteger(length.value) || length.value < 0) return []
     const snapshot = new Array<unknown>(length.value)
     for (let index = 0; index < length.value; index += 1) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+      const descriptor = Object.getOwnPropertyDescriptor(value, index)
       snapshot[index] = descriptor && "value" in descriptor ? descriptor.value : undefined
     }
     return snapshot
@@ -275,6 +275,7 @@ export function directCollectionHostRow(node: KeyedCollectionViewNode, entry: Ke
 export function disposeDomCollection(runtime: DomViewRuntime, key: string): void {
   const instance = runtime.collections.get(key)
   if (!instance) return
+  instance.indexedGuard?.observer.disconnect()
   instance.unsubscribe?.()
   runtime.collections.delete(key)
   const keys = runtime.collectionKeysByOwner.get(instance.ownerKey)
@@ -545,6 +546,76 @@ export function patchLocalCompiledCollectionMutations(
 }
 
 /**
+ * For a compiler-proven positional key, a same-size replacement cannot
+ * reorder the hosts. Keep the strict ForEach snapshot contract for shallow
+ * State, and reuse the ownership snapshot when deep State already made one.
+ */
+function patchIndexedTextReplacement(
+  instance: DomCollectionInstance, node: KeyedCollectionViewNode, parent: Node,
+  mutations: readonly StateMutation[],
+): boolean | undefined {
+  const plan = node.compiled
+  if (!plan?.keyIsIndex || !plan.evaluateText || plan.staticProps !== null || !plan.hostType
+    || !node.readItems || !mutations.length || !mutations.every(m => m.kind === "replace" && m.property === undefined)) return undefined
+
+  const snapshot = mutations[mutations.length - 1].snapshot ?? node.readItems()
+  const rows = instance.order
+  if (snapshot.length !== rows.length) return undefined
+  const guard = instance.indexedGuard
+  const trusted = guard?.parent === parent && guard.observer.takeRecords().length === 0
+  if (!trusted && guard) {
+    guard.observer.disconnect()
+    instance.indexedGuard = undefined
+  }
+  const changed: number[] = []
+  const texts: string[] = []
+  for (let i = 0; i < rows.length; i++) {
+    if (!Object.hasOwn(snapshot, i)) return undefined
+    const item = snapshot[i]
+    const row = rows[i]
+    if (row.index !== i || row.type !== plan.hostType || row.props !== null) return false
+    if (!trusted && (row.element.parentNode !== parent || row.element.firstChild !== row.textNode
+      || row.textNode.nextSibling || (i > 0 && rows[i - 1].element.nextSibling !== row.element))) return false
+    // Primitive equality is sufficient for a pure row-local expression.
+    // Objects can change through another owner even with the same identity.
+    if ((typeof item === "string" || typeof item === "number") && Object.is(row.item, item)
+      && (trusted || row.textNode.nodeValue === row.textValue)) continue
+    const text = compiledTextSlotValue(plan.evaluateText(item, i))
+    if (!text.ok) return false
+    changed.push(i)
+    texts.push(text.value)
+  }
+  // A row evaluator may have triggered a DOM edit. Reconcile instead of
+  // trusting detached nodes. Avoid observing our own text writes.
+  if (trusted) {
+    const dirty = guard.observer.takeRecords().length > 0
+    guard.observer.disconnect()
+    instance.indexedGuard = undefined
+    if (dirty) return false
+  }
+  for (let j = 0; j < changed.length; j++) {
+    const i = changed[j]
+    const row = rows[i]
+    const text = texts[j]
+    if ((trusted ? row.textValue : row.textNode.nodeValue) !== text) row.textNode.nodeValue = text
+    row.textValue = text
+    row.item = snapshot[i]
+  }
+  const Observer = parent.ownerDocument?.defaultView?.MutationObserver
+  if (Observer && rows.length > 1) {
+    const observer = guard?.observer ?? new Observer(() => {
+      observer.disconnect()
+      instance.indexedGuard = undefined
+    })
+    observer.observe(parent, { childList: true, subtree: true, characterData: true })
+    instance.indexedGuard = { parent, observer }
+  }
+  instance.rowsByItemDirty = true
+  instance.sourceIdentity = collectionSourceIdentity(node)
+  return true
+}
+
+/**
  * Immutable replacement fast path for compiler-owned collections whose key
  * sequence and host shape are unchanged. Validate every row before touching
  * the DOM, then update the persistent rows in place without rebuilding keyed
@@ -768,6 +839,8 @@ export function subscribeDomCollection(instance: DomCollectionInstance, context:
         if (parent) patched = withRenderTransaction(renderTransaction, () => {
           const local = patchLocalCompiledCollectionMutations(instance, instance.node, parent, pending, context)
           if (local !== undefined) return local
+          const indexed = patchIndexedTextReplacement(instance, instance.node, parent, pending)
+          if (indexed !== undefined) return indexed
           const stableReplacement = patchStableCompiledCollectionReplacement(instance, instance.node, parent, pending, context)
           if (stableReplacement !== undefined) return stableReplacement
           const structural = patchStructuralCompiledCollectionMutation(instance, instance.node, parent, pending, context)
@@ -1111,6 +1184,184 @@ export function replaceFlatHostOrder(parent: Node, desired: readonly Node[]): vo
   // quadratic; the two-phase move keeps identity/listeners while staying O(n).
   replaceChildren.call(parent)
   appendNodeBatch(parent, desired)
+}
+
+function hasRowProps(props: Record<string, unknown> | null | undefined): boolean {
+  return props != null && Object.getOwnPropertyNames(props).length > 0
+}
+
+interface OrderedTextRows {
+  readonly root: Element
+  readonly types: string[]
+  readonly keys?: (string | number)[]
+  readonly texts: Text[]
+  readonly values: string[]
+  readonly observer?: MutationObserver
+}
+
+const orderedTextRows = new WeakMap<DomViewBoundary, OrderedTextRows>()
+
+export function discardOrderedTextRows(boundary: DomViewBoundary): void {
+  const cache = orderedTextRows.get(boundary)
+  if (!cache) return
+  cache.observer?.disconnect()
+  orderedTextRows.delete(boundary)
+}
+
+// Bind the live rows once. Keep only primitives and Text references, never a
+// graph or render callback. Without MutationObserver, validate on every pass.
+function bindOrderedTextRows(
+  root: Element, count: number, context: DomRenderContext, boundary: DomViewBoundary,
+): OrderedTextRows | undefined {
+  const texts = new Array<Text>(count)
+  const values = new Array<string>(count)
+  const types = new Array<string>(count)
+  let keys: (string | number)[] | undefined
+  let seen: Set<string | number> | undefined
+  let live = root.firstChild
+  for (let i = 0; i < count; i++) {
+    if (live?.nodeType !== 1) return undefined
+    const element = live as Element
+    if (element.namespaceURI !== HTML_NS || !ordinaryDirectHostTag(element.localName)
+      || hasRowProps(context.domProps.get(element))) return undefined
+    const text = element.firstChild
+    if (text?.nodeType !== 3 || text.nextSibling) return undefined
+    const key = context.domKeys.get(element)
+    if (key !== undefined) {
+      if (i === 0) {
+        keys = []
+        seen = new Set()
+      }
+      if (!keys || !seen || seen.has(key)) return undefined
+      keys.push(key)
+      seen.add(key)
+    } else if (keys) return undefined
+    types[i] = element.localName
+    texts[i] = text as Text
+    values[i] = text.nodeValue ?? ""
+    live = element.nextSibling
+  }
+  if (live) return undefined
+  const Observer = root.ownerDocument.defaultView?.MutationObserver
+  const observer = Observer && count > 1 ? new Observer(() => discardOrderedTextRows(boundary)) : undefined
+  return { root, types, keys, texts, values, observer }
+}
+
+interface TextRowMove {
+  readonly index: number
+  readonly key: string | number
+  readonly next: string
+  from: number
+  node: Text
+  previous: string
+}
+
+/** Only the out-of-order positions need a key index. Consuming each
+ * position exactly once proves that no key was added, lost or duplicated. */
+function resolveTextRowMoves(bound: OrderedTextRows, moves: TextRowMove[]): boolean {
+  const positions = new Map<string | number, number>()
+  for (const move of moves) positions.set(bound.keys![move.index], move.index)
+  for (const move of moves) {
+    const from = positions.get(move.key)
+    if (from === undefined || bound.types[from] !== bound.types[move.index]) return false
+    positions.delete(move.key)
+    move.from = from
+    move.node = bound.texts[from]
+    move.previous = bound.values[from]
+  }
+  return true
+}
+
+function commitTextRowMoves(bound: OrderedTextRows, moves: TextRowMove[]): void {
+  const { root, texts, values, keys } = bound
+  for (const move of moves) {
+    texts[move.index] = move.node
+    values[move.index] = move.previous
+    keys![move.index] = move.key
+  }
+  if (moves.length === 2) {
+    // A transposition needs one or two moves and no list-wide LIS.
+    const first = moves[1].node.parentElement!
+    const last = moves[0].node.parentElement!
+    const after = last.nextSibling
+    const adjacent = first.nextSibling === last
+    root.insertBefore(last, first)
+    if (!adjacent) root.insertBefore(first, after)
+    return
+  }
+  const indices = texts.map((_, index) => index)
+  for (const move of moves) indices[move.index] = move.from
+  reorderKnownKeyedChildren(root, texts.map(text => text.parentElement!), indices)
+}
+
+/** Validate the whole next shape and key order before any write. */
+export function patchOrderedTextRows(boundary: DomViewBoundary, graph: ViewGraphValue, context: DomRenderContext): boolean {
+  if (context.hydrating || !isOwnedElement(graph) || !ordinaryDirectHostTag(graph.type) || hasRowProps(graph.props)) return false
+  const root = boundary.currentNodes[0] as Element
+  if (root.nodeType !== 1 || root.namespaceURI !== HTML_NS || root.localName !== graph.type
+    || hasRowProps(context.domProps.get(root)) || context.domKeys.get(root) !== undefined) return false
+
+  const children = graph.children
+  const rows = children.length === 1 && !isOwnedElement(children[0]) ? safeGraphArrayValues(children[0]) : children
+  if (!rows?.length || !isOwnedElement(rows[0])) return false
+
+  // The observer callback might still be queued behind this State update.
+  // Drain pending mutations synchronously before trusting any cached node.
+  let cache = orderedTextRows.get(boundary)
+  if (cache && (cache.root !== root || cache.texts.length !== rows.length || cache.observer?.takeRecords().length)) {
+    discardOrderedTextRows(boundary)
+    cache = undefined
+  }
+  const bound = cache ?? bindOrderedTextRows(root, rows.length, context, boundary)
+  if (!bound) return false
+  const { types, keys, texts, values, observer } = bound
+  const changed: number[] = []
+  const next: string[] = []
+  let moves: TextRowMove[] | undefined
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (!isOwnedElement(row) || row.type !== types[i] || row.children.length !== 1) return false
+    const value = row.children[0]
+    if (typeof value !== "string" && typeof value !== "number") return false
+    const text = String(value)
+    if (keys) {
+      if (!row.props || !Object.hasOwn(row.props, "key") || Object.getOwnPropertyNames(row.props).length !== 1) return false
+      const key = row.props.key
+      if (key !== keys[i]) {
+        if (typeof key !== "string" && typeof key !== "number") return false
+        ;(moves ??= []).push({ index: i, key, next: text, from: i, node: texts[i], previous: values[i] })
+        continue
+      }
+    } else if (hasRowProps(row.props)) return false
+    if (values[i] !== text) {
+      changed.push(i)
+      next.push(text)
+    }
+  }
+  if (moves) {
+    if (!resolveTextRowMoves(bound, moves)) return false
+    for (const move of moves) {
+      if (move.previous !== move.next) {
+        changed.push(move.index)
+        next.push(move.next)
+      }
+    }
+  } else if (cache && !changed.length) return true
+
+  // Avoid allocating MutationRecords for our own writes. If a write throws,
+  // the partially committed cache must not be reused.
+  discardOrderedTextRows(boundary)
+  if (moves) commitTextRowMoves(bound, moves)
+  for (let i = 0; i < changed.length; i++) {
+    const index = changed[i]
+    texts[index].nodeValue = next[i]
+    values[index] = next[i]
+  }
+  if (observer) {
+    observer.observe(root, { subtree: true, childList: true, characterData: true })
+    orderedTextRows.set(boundary, bound)
+  }
+  return true
 }
 
 export function patchFlatHostBoundary(boundary: DomViewBoundary, value: ViewGraphValue, context: DomRenderContext): boolean {

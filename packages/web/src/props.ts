@@ -1,4 +1,4 @@
-import { isSafeUrlAttribute } from "./url-policy.js"
+import { isBlockedDomName, isSafeUrlAttribute } from "./url-policy.js"
 import { classNameOf, type Animation } from "@mun-ui/core/compat"
 import { cssPropertyName, isEventPropName, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, normalizedTextAreaValue, type DomRenderContext } from "./shared.js"
 import { animateDomAttribute, animateDomStyles, cancelDomAnimations, cancelDomAttributeAnimation, cancelDomStyleAnimation, type DomStyleMotionChange } from "./motion.js"
@@ -469,7 +469,7 @@ function removeDomProp(element: Element, key: string): void {
     return
   }
   const name = htmlAttributeName(key)
-  if (element.localName.includes("-") && key in element) {
+  if (!isBlockedDomName(name) && element.localName.includes("-") && key in element) {
     try { (element as unknown as Record<string, unknown>)[key] = undefined } catch { /* remove the attribute below */ }
   }
   if (isBooleanHtmlAttribute(name)) setDomProperty(element, name, false)

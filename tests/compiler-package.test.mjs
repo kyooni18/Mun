@@ -1488,3 +1488,28 @@ test("x.d.mun.ts sidecars let tsc check imports of .mun modules against their an
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("large sparse compiled bodies guard complete and partial dirty words", () => {
+  const slots = Array.from({ length: 65 }, (_, i) => i === 64 ? "Text(String(right.value))" : "Text(String(left.value))")
+  const source = `import { Text, VStack, State } from "@mun-ui/core/compat"
+struct Wide: View {
+  @State var left: number = 0
+  @State var right: number = 0
+  var body: some View { VStack() { ${slots.join("; ")} } }
+}`
+  const output = transformMunSource(source, "Wide.mun.ts")
+  assert.equal(ts.createSourceFile("Wide.ts", output, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS).parseDiagnostics.length, 0)
+  assert.match(output, /evaluatePatch:/)
+  for (const word of [0, 1, 2]) assert.ok(output.includes("[" + word + "]) { if (("))
+})
+
+test("only the verbatim index key enables positional text replacement", () => {
+  for (const key of ["index", "index + 1", "item.id", "item.id + index"]) {
+    const source = `import { State, Element, ForEach, defineView, initializer } from "@mun-ui/core"
+const items = State([{ id: 1, value: "A" }], { shallow: true })
+export const App = defineView("App", { initializers: [initializer("App()", args => args.length === 0)], body: () => Element("section", null, ForEach(items, (item, index) => ${key}, item => Element("span", null, item.value))) })`
+    const output = transformMunSource(source, "PositionKey.mun.ts")
+    assert.match(output, /compiledCollectionContent/)
+    assert.equal(output.includes("keyIsIndex: true"), key === "index", key)
+  }
+})

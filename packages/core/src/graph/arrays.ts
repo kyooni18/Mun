@@ -14,7 +14,7 @@ export function snapshotDataArrayValues(value: unknown): readonly unknown[] | un
     if (!length || !("value" in length) || !Number.isSafeInteger(length.value) || length.value < 0) return undefined
     const snapshot = new Array<unknown>(length.value)
     for (let index = 0; index < length.value; index += 1) {
-      const descriptor = Object.getOwnPropertyDescriptor(values, String(index))
+      const descriptor = Object.getOwnPropertyDescriptor(values, index)
       if (!descriptor) continue
       if (!("value" in descriptor)) return undefined
       snapshot[index] = descriptor.value
@@ -33,7 +33,7 @@ export function snapshotArrayValues(value: readonly unknown[]): readonly unknown
     if (!length || !("value" in length) || !Number.isSafeInteger(length.value) || length.value < 0) return Object.freeze([])
     const snapshot = new Array<unknown>(length.value)
     for (let index = 0; index < length.value; index += 1) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+      const descriptor = Object.getOwnPropertyDescriptor(value, index)
       snapshot[index] = descriptor && "value" in descriptor ? descriptor.value : undefined
     }
     return Object.freeze(snapshot)

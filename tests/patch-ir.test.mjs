@@ -199,3 +199,28 @@ test("Patch IR rejects document-root ranges before touching the document", () =>
   assert.deepEqual([...document.childNodes], original)
   dom.window.close()
 })
+
+test("Patch IR visits sparse high bits in order and ignores tail padding", () => {
+  const count = 10000
+  const ir = definePatchIR(Array.from({ length: count }, (_, node) => ({ kind: "text", node })))
+  const patch = allocatePatchValues(ir)
+  const nodes = []
+  const writes = []
+  const expected = [0, 31, 32, 63, 4096, 9999]
+  for (const index of expected) {
+    markPatchDirty(patch.dirty, index)
+    nodes[index] = { nodeType: 3, set nodeValue(value) { writes.push(value) } }
+    patch.values[index] = String(index)
+  }
+  patch.dirty[patch.dirty.length - 1] |= 0xffff0000
+  assert.equal(applyPatchIR(nodes, ir, patch), expected.length)
+  assert.deepEqual(writes, expected.map(String))
+})
+
+test("Patch IR validates a single immutable snapshot of each key", () => {
+  let reads = 0
+  const ir = definePatchIR([{ kind: "property", node: 0, get key() { return ++reads === 1 ? "value" : "innerHTML" } }])
+  assert.equal(reads, 1)
+  assert.equal(ir.locations[0].key, "value")
+  assert.throws(() => definePatchIR([{ kind: "property", node: 0, key: { toString: () => "value" } }]), /unsafe/)
+})

@@ -1,4 +1,4 @@
-import { isSafeUrlAttribute } from "./url-policy.js"
+import { isBlockedDomName, isSafeUrlAttribute } from "./url-policy.js"
 
 export type PatchScalar = string | number | boolean | null | undefined
 
@@ -21,17 +21,6 @@ export interface PatchValues {
   readonly values: readonly unknown[]
 }
 
-const unsafePropertyKeys = new Set([
-  "__proto__",
-  "constructor",
-  "unsafeHTML",
-  "innerHTML",
-  "outerHTML",
-  "prototype",
-  "textContent",
-  "srcdoc",
-])
-
 const patchKinds = new Set(["text", "attribute", "property", "style", "class", "child-range"])
 
 const attributeNamePattern = /^[A-Za-z_:][A-Za-z0-9_.:-]*$/u
@@ -41,29 +30,32 @@ function assertNodeIndex(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${label} must be a non-negative safe integer`)
 }
 
-function validateLocation(location: PatchLocation): PatchLocation {
+function validateLocation(input: PatchLocation): PatchLocation {
+  // Validate the exact immutable snapshot that execution will consume.
+  const location = Object.freeze({ ...input })
   if (!patchKinds.has(location.kind)) throw new TypeError(`unknown patch kind: ${JSON.stringify(location.kind)}`)
   assertNodeIndex(location.node, "patch node index")
   if (location.kind === "attribute") {
-    if (!attributeNamePattern.test(location.key) || location.key === "unsafeHTML" || /^on/iu.test(location.key)
-      || location.key === "style" || location.key === "class" || location.key.toLowerCase() === "srcdoc") {
+    if (typeof location.key !== "string" || !attributeNamePattern.test(location.key) || location.key === "unsafeHTML" || /^on/iu.test(location.key)
+      || location.key === "style" || location.key === "class" || isBlockedDomName(location.key)) {
       throw new TypeError(`unsafe patch attribute: ${JSON.stringify(location.key)}`)
     }
   } else if (location.kind === "property") {
-    if (!/^[$A-Z_a-z][$\w]*$/u.test(location.key) || unsafePropertyKeys.has(location.key) || /^on/iu.test(location.key)) {
+    if (typeof location.key !== "string" || !/^[$A-Z_a-z][$\w]*$/u.test(location.key) || isBlockedDomName(location.key)
+      || location.key === "unsafeHTML" || location.key === "textContent" || /^on/iu.test(location.key)) {
       throw new TypeError(`unsafe patch property: ${JSON.stringify(location.key)}`)
     }
   } else if (location.kind === "style") {
-    if (!styleNamePattern.test(location.key) || location.key.toLowerCase() === "csstext") {
+    if (typeof location.key !== "string" || !styleNamePattern.test(location.key) || location.key.toLowerCase() === "csstext") {
       throw new TypeError(`unsafe patch style: ${JSON.stringify(location.key)}`)
     }
   } else if (location.kind === "class" && location.key !== undefined) {
-    if (location.key.length === 0 || /\s/u.test(location.key)) throw new TypeError(`invalid patch class token: ${JSON.stringify(location.key)}`)
+    if (typeof location.key !== "string" || location.key.length === 0 || /\s/u.test(location.key)) throw new TypeError(`invalid patch class token: ${JSON.stringify(location.key)}`)
   } else if (location.kind === "child-range") {
     assertNodeIndex(location.endNode, "patch range end node index")
     if (location.endNode === location.node) throw new RangeError("patch child range requires distinct start and end anchors")
   }
-  return Object.freeze({ ...location })
+  return location
 }
 
 export function definePatchIR(locations: readonly PatchLocation[]): PatchIR {
@@ -90,9 +82,17 @@ export function clearPatchDirty(dirty: Uint32Array): void {
   dirty.fill(0)
 }
 
-function patchIsDirty(dirty: Uint32Array, index: number): boolean {
-  const word = dirty[Math.floor(index / 32)]
-  return word !== undefined && (word & (1 << (index & 31))) !== 0
+/** Visit set bits in location order. Ignore unused high bits of the last word. */
+export function visitPatchIndices(dirty: Uint32Array, count: number, visit: (index: number) => void): void {
+  for (let word = 0; word < dirty.length; word++) {
+    let bits = dirty[word]
+    while (bits !== 0) {
+      const index = word * 32 + 31 - Math.clz32(bits & -bits)
+      if (index >= count) return
+      visit(index)
+      bits &= bits - 1
+    }
+  }
 }
 
 function scalarText(value: unknown): string {
@@ -178,35 +178,39 @@ export function applyPatchIR(nodes: readonly Node[], ir: PatchIR, patch: PatchVa
   if (patch.dirty.length !== ir.dirtyWordCount) throw new RangeError("patch dirty bitset does not match Patch IR")
   if (patch.values.length !== ir.locations.length) throw new RangeError("patch values do not match Patch IR")
   let applied = 0
-  for (let index = 0; index < ir.locations.length; index += 1) {
-    if (!patchIsDirty(patch.dirty, index)) continue
-    const location = ir.locations[index]!
-    const node = nodes[location.node]
-    if (!node) throw new RangeError(`Patch IR references missing node ${location.node}`)
-    const value = patch.values[index]
-    if (location.kind === "text") {
-      if (node.nodeType !== 3) throw new TypeError("text patch target must be a Text node")
-      node.nodeValue = scalarText(value)
-    } else if (location.kind === "attribute") {
-      const element = elementNode(node, "attribute")
-      if (value == null || value === false || !isSafeUrlAttribute(location.key, value)) element.removeAttribute(location.key)
-      else element.setAttribute(location.key, scalarText(value))
-    } else if (location.kind === "property") {
-      const element = elementNode(node, "property") as Element & Record<string, unknown>
-      if (!isSafeUrlAttribute(location.key, value)) element.removeAttribute(location.key)
-      else element[location.key] = value
-    } else if (location.kind === "style") {
-      const element = styleNode(node)
-      if (value == null || value === false) element.style.removeProperty(location.key)
-      else element.style.setProperty(location.key, scalarText(value))
-    } else if (location.kind === "class") {
-      const element = elementNode(node, "class")
-      if (location.key === undefined) element.setAttribute("class", scalarText(value))
-      else element.classList.toggle(location.key, Boolean(value))
-    } else {
-      patchChildRange(nodes, location, value)
-    }
-    applied += 1
-  }
+  visitPatchIndices(patch.dirty, ir.locations.length, index => {
+    applyPatchLocation(nodes, ir.locations[index], patch.values[index])
+    applied++
+  })
   return applied
+}
+
+/** Internal sink shared by public bitsets and the renderer's staged changes. */
+export function applyPatchLocation(nodes: readonly Node[], location: PatchLocation, value: unknown): void {
+  const node = nodes[location.node]
+  if (!node) throw new RangeError(`Patch IR references missing node ${location.node}`)
+  if (location.kind === "text") {
+    if (node.nodeType !== 3) throw new TypeError("text patch target must be a Text node")
+    node.nodeValue = scalarText(value)
+  } else if (location.kind === "attribute") {
+    const element = elementNode(node, "attribute")
+    if (value == null || value === false || !isSafeUrlAttribute(location.key, value)) element.removeAttribute(location.key)
+    else element.setAttribute(location.key, scalarText(value))
+  } else if (location.kind === "property") {
+    const element = elementNode(node, "property") as Element & Record<string, unknown>
+    // URL setters coerce again after validation. Never pass an object with
+    // mutable coercion to a URL property.
+    if (!isSafeUrlAttribute(location.key, value, true)) element.removeAttribute(location.key)
+    else element[location.key] = value
+  } else if (location.kind === "style") {
+    const element = styleNode(node)
+    if (value == null || value === false) element.style.removeProperty(location.key)
+    else element.style.setProperty(location.key, scalarText(value))
+  } else if (location.kind === "class") {
+    const element = elementNode(node, "class")
+    if (location.key === undefined) element.setAttribute("class", scalarText(value))
+    else element.classList.toggle(location.key, Boolean(value))
+  } else {
+    patchChildRange(nodes, location, value)
+  }
 }

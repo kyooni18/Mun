@@ -43,10 +43,16 @@ an executable server URL just because it equals the application's requested prop
   Attribute escaping prevents HTML entities from becoming a hidden scheme in SSR.
 
 This is a URL-attribute policy, **not a content sandbox**. It does not establish
-trust in HTTP origins, blob contents, CSS, raw HTML, `srcdoc`, custom component
+trust in HTTP origins, blob contents, CSS, raw HTML, custom component
 implementations or URL-list grammars such as `srcset`. Use trusted content for those
 APIs, validate application-specific destinations, sandbox embedded documents and
-apply a suitable CSP. Patch IR rejects raw `srcdoc` sinks, like `innerHTML`.
+apply a suitable CSP.
+
+Ordinary web props now omit `srcdoc`, `innerHTML`, `outerHTML`, `__proto__`,
+`constructor` and `prototype` regardless of casing. This also applies to custom
+elements. Patch IR rejects these names and requires primitive URL property values.
+For an embedded document, use a trusted `src` and an appropriate iframe sandbox.
+The explicit `unsafeHTML` API remains available for trusted markup.
 Server markup itself must be trusted: hydration cannot undo script execution that
 occurred before the framework started. Direct third-party DOM mutation is outside
 the renderer's guarantees.

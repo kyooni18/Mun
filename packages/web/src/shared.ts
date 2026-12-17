@@ -132,7 +132,7 @@ export function assertHtmlName(value: string, kind: "tag" | "attribute"): string
 }
 
 export function htmlAttributeName(key: string): string {
-  return htmlAttributeAliases[key] ?? key
+  return Object.hasOwn(htmlAttributeAliases, key) ? htmlAttributeAliases[key] : key
 }
 
 export function isBooleanHtmlAttribute(name: string): boolean {
@@ -666,7 +666,7 @@ export interface DomRenderContext {
   readonly geometryKeys: WeakMap<Element, string>
   /** View boundary stack (outermost first) that rendered each GeometryReader. */
   readonly geometryOwners: Map<string, readonly string[]>
-  readonly hydrationProps: WeakMap<Element, Record<string, unknown> | null | undefined>
+  hydrationProps: WeakMap<Element, Record<string, unknown> | null | undefined>
   readonly domProps: WeakMap<Element, Record<string, unknown>>
   readonly eventListeners: WeakMap<Element, Map<string, EventListener>>
   eventTargetCount: number

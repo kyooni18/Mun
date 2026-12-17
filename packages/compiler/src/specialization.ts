@@ -1864,7 +1864,12 @@ export function lowerCompiledViewTemplates(source: string): string {
               const patchBody = `(() => { ${root.plan.slots.map((slot, index) => {
                 const word = index >>> 5
                 const bit = 1 << (index & 31)
-                return `if ((${dirtyName}[${word}] & ${bit >>> 0}) !== 0) ${valuesName}[${index}] = ${slot.source};`
+                const check = `if ((${dirtyName}[${word}] & ${bit >>> 0}) !== 0) ${valuesName}[${index}] = ${slot.source};`
+                // Skip entire groups of 32 clean expressions in large bodies.
+                if (patchLocations.length <= 32) return check
+                const open = (index & 31) === 0 ? `if (${dirtyName}[${word}]) { ` : ""
+                const close = (index & 31) === 31 || index === patchLocations.length - 1 ? " }" : ""
+                return open + check + close
               }).join(" ")} })()`
               const sparseBody = bodySource.slice(0, replacementStart - functionStart)
                 + patchBody

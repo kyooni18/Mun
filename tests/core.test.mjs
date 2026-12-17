@@ -1901,3 +1901,55 @@ test("State array length truncation detaches removed shallow rows", () => {
   assert.equal(notifications, 0)
   unsubscribe()
 })
+
+test("State map respects getters, holes, callback receivers and mid-map deletion", () => {
+  const source = [1, , 3, 4]
+  const state = State(source)
+  Object.defineProperty(source, 1, { get() { assert.equal(this, state.value); return 2 } })
+  const receiver = {}
+  const result = state.value.map(function(value, index, list) {
+    assert.equal(this, receiver)
+    assert.equal(list, state.value)
+    if (!index) delete list[2]
+    return value * 2
+  }, receiver)
+  assert.deepEqual(result, [2, 4, , 8])
+})
+
+test("shallow State tracks replacements only and keeps exact references", () => {
+  const raw = [{ label: "one" }]
+  const state = State(raw, { shallow: true })
+  const deep = State(raw)
+  assert.equal(state.value, raw)
+  const batches = []
+  const version = stateVersion(state)
+  const stop = subscribeState(state, (_, batch) => batches.push(batch))
+  state.value[0].label = "two"
+  deep.value.push({ label: "three" })
+  state.value = raw
+  assert.equal(stateVersion(state), version)
+  assert.deepEqual(batches, [])
+  const next = [...raw]
+  state.value = next
+  assert.equal(state.value, next)
+  assert.equal(stateVersion(state), version + 1)
+  assert.equal(batches.length, 1)
+  assert.equal(batches[0].mutations[0].kind, "replace")
+  assert.equal(batches[0].mutations[0].previous, raw)
+  assert.equal(batches[0].mutations[0].value, next)
+  stop()
+  deep.value[0].label = "four"
+  assert.equal(stateVersion(state), version + 1)
+  state.value = []
+  assert.equal(batches.length, 1)
+  assert.equal(stateVersion(state), version + 2)
+})
+
+test("shallow State subscriptions never traverse their value", () => {
+  const value = new Proxy({}, { ownKeys() { assert.fail("unexpected traversal") } })
+  const state = State(value, { shallow: true })
+  const stop = subscribeState(state, () => {})
+  assert.equal(state.value, value)
+  state.value = null
+  stop()
+})

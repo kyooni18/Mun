@@ -54,7 +54,7 @@ import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
 import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
 import { activateWebPresentation, disposeWebPresentation } from "./presentation.js"
 import { cancelWebContentTransition, playWebTextContentTransition, prepareWebSymbolContentTransition } from "./content-transition.js"
-import { applyPatchIR, definePatchIR, type PatchIR } from "./patch-ir.js"
+import { applyPatchLocation, visitPatchIndices, definePatchIR, type PatchIR } from "./patch-ir.js"
 import { readStatePayload, StateAdopter, type MunStatePayload } from "./state-payload.js"
 import { seedQueryCache } from "@mun-ui/core/query"
 import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas } from "./gpu-island.js"
@@ -62,7 +62,7 @@ import { contentMotionProperty, recordMotionProperty, takePendingMotionPropertie
 import { flushMatchedGeometry, snapshotMatchedGeometry } from "./matched-geometry.js"
 import { runCommitHooks } from "@mun-ui/core/internal/commit"
 import { onHotUpdate } from "@mun-ui/core/internal/hot"
-import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
+import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, discardOrderedTextRows, patchOrderedTextRows, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
 import { safeBoundingRect, invalidateLazyScrollParents, lazyScrollParent, lazyMeasurementIndex, lazyRangeForElement, boundedLazyRange, sameLazyRange, lazySpacer } from "./dom-lazy.js"
 import { nodeKey, inheritBoundaryRootKeys, releaseDomSubtree, reconcileDomChildren, reconcileDomNode, reconcileDomRange } from "./dom-reconcile.js"
 import { appendNodeBatch, removeNodeBatch } from "./dom-reconcile.js"
@@ -89,7 +89,7 @@ export interface DomViewBoundary {
   readonly pendingMutations: StateMutation[]
   readonly pendingDependencies: Set<StateRef<unknown>>
   compiledPatchPlan?: NonNullable<ViewHostNode["compiledBody"]>
-  compiledPatchMasks?: Map<StateRef<unknown>, Uint32Array>
+  compiledPatchIndices?: Map<StateRef<unknown>, number[]>
   compiledPatchDirty?: Uint32Array
   scheduled: boolean
   mounted: boolean
@@ -111,6 +111,7 @@ interface DomCompiledTemplateInstance {
   patchValues?: unknown[]
   /** Reused compiler scratch storage for dependency-narrowed patch evaluation. */
   patchScratch?: unknown[]
+  patchChanges?: { indices: number[]; values: unknown[] }
 }
 
 interface DomCompiledTemplateBinding {
@@ -142,6 +143,7 @@ export interface DomCollectionInstance {
   /** Build the keyed row lookup only when generic reconciliation needs it. */
   rowsDirty?: boolean
   order: DomCollectionRow[]
+  indexedGuard?: { readonly parent: Node; readonly observer: MutationObserver }
   rowsByItem: Map<object, DomCollectionRow | Set<DomCollectionRow>>
   /** Rebuild the item-identity index only when a later nested mutation needs it. */
   rowsByItemDirty?: boolean
@@ -208,6 +210,16 @@ export function compiledTextSlotValue(value: unknown): { readonly ok: true; read
   return { ok: false }
 }
 
+const textOnlyTemplates = new WeakMap<CompiledTemplateDescriptor, boolean>()
+
+function isTextOnlyTemplate(template: CompiledTemplateDescriptor): boolean {
+  const cached = textOnlyTemplates.get(template)
+  if (cached !== undefined) return cached
+  const result = template.slotKinds.length === template.slotCount && template.slotKinds.every(kind => kind === "text")
+  textOnlyTemplates.set(template, result)
+  return result
+}
+
 const compiledTemplatePatchPrograms = new WeakMap<object, PatchIR>()
 
 function patchProgram(template: CompiledTemplateDescriptor): PatchIR | undefined {
@@ -245,27 +257,25 @@ function fullPatchCandidates(program: PatchIR, values: readonly unknown[]): Comp
   return { dirty, values }
 }
 
-function rebuildCompiledPatchMasks(
+function rebuildCompiledPatchIndices(
   boundary: DomViewBoundary,
   plan: NonNullable<ViewHostNode["compiledBody"]>,
   program: PatchIR,
 ): void {
   const mappings = plan.patchDependencyIndices
   boundary.compiledPatchPlan = plan
-  boundary.compiledPatchMasks = new Map()
+  boundary.compiledPatchIndices = new Map()
   boundary.compiledPatchDirty = new Uint32Array(program.dirtyWordCount)
   if (!mappings) return
   for (const [propName, indices] of Object.entries(mappings)) {
     const dependency = boundary.resolvedProps[propName]
     if (!isStateRef(dependency) || !boundary.dependencies.has(dependency)) continue
-    let mask = boundary.compiledPatchMasks.get(dependency)
-    if (!mask) {
-      mask = new Uint32Array(program.dirtyWordCount)
-      boundary.compiledPatchMasks.set(dependency, mask)
-    }
+    // Aliased State props contribute to the same list. One shared bitset
+    // deduplicates their locations without a full-width mask per State.
+    let slots = boundary.compiledPatchIndices.get(dependency)
+    if (!slots) boundary.compiledPatchIndices.set(dependency, slots = [])
     for (const index of indices) {
-      if (!Number.isSafeInteger(index) || index < 0 || index >= program.locations.length) continue
-      mask[index >>> 5] |= 1 << (index & 31)
+      if (Number.isSafeInteger(index) && index >= 0 && index < program.locations.length) slots.push(index)
     }
   }
 }
@@ -277,28 +287,17 @@ function dependencyPatchCandidates(
   program: PatchIR,
 ): Uint32Array | undefined {
   if (!plan.evaluatePatch || !plan.patchDependencyIndices || boundary.pendingDependencies.size === 0) return undefined
-  if (boundary.compiledPatchPlan !== plan || !boundary.compiledPatchMasks || !boundary.compiledPatchDirty) {
-    rebuildCompiledPatchMasks(boundary, plan, program)
-  }
-  let masks = boundary.compiledPatchMasks!
-  // State-bearing props can be replaced without changing the compiled plan.
-  // Refresh once on a cache miss before conservatively falling back.
-  let missingMask = false
-  for (const dependency of boundary.pendingDependencies) {
-    if (!masks.has(dependency)) { missingMask = true; break }
-  }
-  if (missingMask) {
-    rebuildCompiledPatchMasks(boundary, plan, program)
-    masks = boundary.compiledPatchMasks!
+  if (boundary.compiledPatchPlan !== plan || !boundary.compiledPatchIndices || !boundary.compiledPatchDirty) {
+    rebuildCompiledPatchIndices(boundary, plan, program)
   }
   const dirty = boundary.compiledPatchDirty!
   dirty.fill(0)
   for (const dependency of boundary.pendingDependencies) {
-    const mask = masks.get(dependency)
-    if (!mask) return undefined
-    for (let word = 0; word < dirty.length; word += 1) dirty[word] |= mask[word]!
+    const slots = boundary.compiledPatchIndices!.get(dependency)
+    if (!slots?.length) return undefined
+    for (const index of slots) dirty[index >>> 5] |= 1 << (index & 31)
   }
-  return dirty.some(word => word !== 0) ? dirty : undefined
+  return dirty
 }
 
 function applyCompiledPatch(
@@ -310,25 +309,25 @@ function applyCompiledPatch(
   if (!(candidate.dirty instanceof Uint32Array)
     || candidate.dirty.length !== program.dirtyWordCount
     || candidate.values.length !== program.locations.length) return false
-  const dirty = new Uint32Array(program.dirtyWordCount)
-  const nextValues = instance.patchValues ? [...instance.patchValues] : new Array<unknown>(program.locations.length)
-  let dirtyCount = 0
-  for (let index = 0; index < program.locations.length; index += 1) {
-    if ((candidate.dirty[index >>> 5]! & (1 << (index & 31))) === 0) continue
+  const previous = instance.patchValues
+  const changes = instance.patchChanges ?? { indices: [], values: [] }
+  instance.patchChanges = undefined
+  const { indices, values } = changes
+  visitPatchIndices(candidate.dirty, program.locations.length, index => {
     const value = candidate.values[index]
-    if (instance.patchValues && Object.is(instance.patchValues[index], value)) continue
-    nextValues[index] = value
-    dirty[index >>> 5] |= 1 << (index & 31)
-    dirtyCount += 1
-  }
-  if (dirtyCount > 0) {
+    // A hole after a first sparse update means "not committed", even if
+    // the next value is undefined.
+    if (previous && Object.is(previous[index], value) && (value !== undefined || Object.hasOwn(previous, index))) return
+    indices.push(index)
+    values.push(value)
+  })
+  if (indices.length) {
     // Compiled text patches bypass the reconciler, so Text views with a
     // .contentTransition would just swap their string. Note each animated
     // host's old text and box before the patch, then play the transition.
     const runtime = runtimeFor(context)
     let transitions: { host: Element; from: string; before: ReturnType<typeof beforeLayoutBox> }[] | undefined
-    if (runtime) for (let index = 0; index < program.locations.length; index += 1) {
-      if ((dirty[index >>> 5]! & (1 << (index & 31))) === 0) continue
+    if (runtime) for (const index of indices) {
       const location = program.locations[index]!
       if (location.kind !== "text") continue
       const node = instance.nodes[location.node]
@@ -336,15 +335,20 @@ function applyCompiledPatch(
       if (!node || !host || !runtime.contentTransitionStates.has(host)) continue
       ;(transitions ??= []).push({ host, from: node.nodeValue ?? "", before: beforeLayoutBox(host, context) })
     }
-    applyPatchIR(instance.nodes, program, { dirty, values: candidate.values })
+    // A throwing sink may already have written earlier locations. Discard
+    // stale cache data on failure, and publish values only after success.
+    instance.patchValues = undefined
+    for (let i = 0; i < indices.length; i++) {
+      applyPatchLocation(instance.nodes, program.locations[indices[i]], values[i])
+    }
     if (transitions) for (const { host, from, before } of transitions) {
       const to = host.textContent ?? ""
       if (to === from) continue
       const state = resolveContentTransitionState(host, host, context)
       if (state) playWebTextContentTransition(host, from, to, state.transition, state.animation, before)
     }
-    for (let index = 0; index < program.locations.length; index += 1) {
-      if ((dirty[index >>> 5]! & (1 << (index & 31))) === 0) continue
+    for (let i = 0; i < indices.length; i++) {
+      const index = indices[i]
       const location = program.locations[index]!
       if (location.kind === "text" || location.kind === "child-range") continue
       const node = instance.nodes[location.node]
@@ -355,22 +359,26 @@ function applyCompiledPatch(
         const style = remembered.style && typeof remembered.style === "object"
           ? { ...remembered.style as Record<string, unknown> }
           : {}
-        if (candidate.values[index] == null || candidate.values[index] === false) delete style[location.key]
-        else style[location.key] = candidate.values[index]
+        if (values[i] == null || values[i] === false) delete style[location.key]
+        else style[location.key] = values[i]
         remembered.style = style
       } else if (location.kind === "class") {
         remembered.class = element.getAttribute("class") ?? ""
-      } else if (candidate.values[index] == null || candidate.values[index] === false) {
+      } else if (values[i] == null || values[i] === false) {
         delete remembered[location.key]
       } else {
-        remembered[location.key] = candidate.values[index]
+        remembered[location.key] = values[i]
       }
       context.domProps.set(element, remembered)
       const rootIndex = instance.roots.indexOf(element)
       if (rootIndex >= 0) (instance.rootProps as Array<Record<string, unknown> | null>)[rootIndex] = cloneStoredDomProps(remembered)
     }
+    const committed = previous ?? new Array<unknown>(program.locations.length)
+    for (let i = 0; i < indices.length; i++) committed[indices[i]] = values[i]
+    instance.patchValues = committed
+    indices.length = values.length = 0
   }
-  instance.patchValues = nextValues
+  instance.patchChanges = changes
   return true
 }
 
@@ -1466,6 +1474,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       if (boundary) {
         boundary.subscriptions.forEach(unsubscribe => unsubscribe())
         boundary.subscriptions.clear()
+        discardOrderedTextRows(boundary)
       }
       boundary = {
         key,
@@ -1507,6 +1516,11 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     boundary.identity = [...identity]
     boundary.node = node
     boundary.render = render
+    // Even a swap of two already-known State refs changes their slot mapping.
+    if (boundary.resolvedProps !== resolvedProps) {
+      boundary.compiledPatchIndices = undefined
+      boundary.compiledPatchPlan = undefined
+    }
     boundary.resolvedProps = resolvedProps
     updateBoundaryDepth(boundary, parentKey, runtime)
     boundary.nextNodes = []
@@ -1545,7 +1559,9 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
           if (force && previousOuterModifiers.length === 0 && boundary.children.size === 0
             && boundary.currentNodes.length === 1 && !context.activeTransaction?.animation) {
             const graph = node.render(resolvedProps)
-            if (patchKeyedCollectionBoundary(boundary, graph, context, runtime)
+            const patched = patchOrderedTextRows(boundary, graph, context)
+            if (!patched) discardOrderedTextRows(boundary)
+            if (patched || patchKeyedCollectionBoundary(boundary, graph, context, runtime)
               || patchFlatKeyedHostBoundary(boundary, graph, context)
               || patchFlatHostBoundary(boundary, graph, context)) {
               boundary.pendingMutations.length = 0
@@ -1563,6 +1579,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
               runtime.suppressCollectionDirect = false
             }
           }
+          discardOrderedTextRows(boundary)
           return render(resolvedProps)
         },
         dependency => {
@@ -1648,8 +1665,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       }
 
       const key = viewIdentityKey([...identity, "compiled-template"])
-      const textOnly = node.template.slotKinds.length === node.template.slotCount
-        && node.template.slotKinds.every(kind => kind === "text")
+      const textOnly = isTextOnlyTemplate(node.template)
       const previous = runtime?.compiledTemplates.get(key)
       const program = patchProgram(node.template)
 
@@ -2043,6 +2059,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       }
       boundary.subscriptions.forEach(unsubscribe => unsubscribe())
       boundary.subscriptions.clear()
+      discardOrderedTextRows(boundary)
       boundary.pendingMutations.length = 0
       discardDomCollections(viewRuntime, key)
       boundary.scheduled = false
@@ -2600,7 +2617,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       const directOuterModifiers = plan.patchesModifiers ? boundary.outerModifiers : []
       if (directOuterModifiers.some(modifier => !directCompiledBodyModifierNames.has(modifier.name))) return false
       const template = plan.template
-      const textOnly = template.slotKinds.length === template.slotCount && template.slotKinds.every(kind => kind === "text")
+      const textOnly = isTextOnlyTemplate(template)
       const program = patchProgram(template)
       if (!program && !textOnly) return false
 
@@ -2609,9 +2626,25 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       if (!instance || instance.template !== template
         || instance.roots.length === 0
         || instance.roots.some(root => root.parentNode === null)
-        || (textOnly && (instance.textSlots.length !== template.slotCount
-          || instance.textSlots.some(slot => slot?.parentNode === null)))
-        || (program && (instance.nodes.length === 0 || instance.nodes.some(node => node.parentNode === null)))) return false
+        || (textOnly && instance.textSlots.length !== template.slotCount)
+        || (program && instance.nodes.length === 0)) return false
+
+      const sparseDirty = program && !plan.patchesModifiers
+        ? dependencyPatchCandidates(boundary, plan, program)
+        : undefined
+      if (program && sparseDirty && instance.roots.length === 1) {
+        // Validate selected sinks and their ancestry before evaluation. A
+        // disconnected mount container is legal, so isConnected is insufficient.
+        let live = true
+        visitPatchIndices(sparseDirty, program.locations.length, index => {
+          const location = program.locations[index]
+          let node: Node | null = instance.nodes[location.node]
+          while (node && node !== instance.roots[0]) node = node.parentNode
+          if (!node || (location.kind === "child-range" && !instance.nodes[location.endNode]?.parentNode)) live = false
+        })
+        if (!live) return false
+      } else if ((textOnly && instance.textSlots.some(slot => slot?.parentNode === null))
+        || (program && instance.nodes.some(node => node.parentNode === null))) return false
 
       const previousTransaction = context.activeTransaction
       context.activeTransaction = transaction
@@ -2621,9 +2654,6 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           if (root.nodeType === 1) captureLayoutNeighborhood(root as Element, undefined, context)
         }
         const patched = withRenderTransaction(transaction, () => {
-          const sparseDirty = program && !plan.patchesModifiers
-            ? dependencyPatchCandidates(boundary, plan, program)
-            : undefined
           let evaluation: ReturnType<typeof plan.evaluate> | undefined
           let nextText = new Array<string>(0)
           let candidatePatch: CompiledPatchValues | undefined
@@ -2969,8 +2999,14 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           outputChildren.forEach((child, index) => bindHydratedSubtree(child, existingChildren[index], context))
         }
       }
-      if (!hydrated) {
+      if (attemptedHydration) {
+        // Activation has consumed the SSR snapshots. Local State updates can
+        // run indefinitely without another root pass, so exit hydration now
+        // and release the initial props (including obsolete handler closures).
         context.hydrating = false
+        context.hydrationProps = new WeakMap()
+      }
+      if (!hydrated) {
         // Ordinary client rendering can reconcile the first candidate tree
         // directly. A failed hydration attempt is the exception: its
         // candidate intentionally skipped event activation, and the partial
@@ -3058,6 +3094,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       for (const boundary of viewRuntime.boundaries.values()) {
         boundary.subscriptions.forEach(unsubscribe => cleanup(unsubscribe))
         boundary.subscriptions.clear()
+        discardOrderedTextRows(boundary)
       }
       viewRuntime.boundaries.clear()
       for (const key of [...viewRuntime.collections.keys()]) cleanup(() => disposeDomCollection(viewRuntime, key))
