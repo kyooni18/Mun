@@ -112,8 +112,8 @@ export default App()`
   dispose(); dom.window.close()
   const svgCode = compileMunFile(source.replace('Element("main", {})', 'Element("svg", {})'), 'UnsafeSvg.mun').code
   const svgJs = ts.transpileModule(svgCode, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
-    .replaceAll('"@mun/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
-    .replaceAll('"@mun/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
+    .replaceAll('"@mun-ui/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
+    .replaceAll('"@mun-ui/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
   const { default: svgApp } = await import(`data:text/javascript;base64,${Buffer.from(svgJs).toString('base64')}`)
   assert.throws(() => renderToHTML(svgApp), /unsafeHTML.*SVG namespace/)
 })

@@ -119,7 +119,7 @@ function serializeTableChildren(children: readonly string[]): string {
   return result
 }
 
-type HtmlTemplateFactory = (renderSlot: (index: number) => string, renderer: MunRenderer<string>) => string
+type HtmlTemplateFactory = (renderSlot: (index: number) => string) => string
 const htmlTemplateFactories = new WeakMap<object, HtmlTemplateFactory>()
 
 function compileHtmlTemplate(value: CompiledTemplateValue): HtmlTemplateFactory {
@@ -130,15 +130,15 @@ function compileHtmlTemplate(value: CompiledTemplateValue): HtmlTemplateFactory 
     }
     if (value.kind === "fragment") {
       const children = value.children.map(compileHtmlTemplate)
-      return (renderSlot, renderer) => children.map(child => child(renderSlot, renderer)).join("")
+      return renderSlot => children.map(child => child(renderSlot)).join("")
     }
     if (value.kind === "element") {
       const type = value.type
       const props = value.props
       const children = value.children.map(compileHtmlTemplate)
-      return (renderSlot, renderer) => {
-        const leave = renderer.enterElement?.(type, props)
-        try { return renderer.element(type, props, ...children.map(child => child(renderSlot, renderer))) }
+      return renderSlot => {
+        const leave = htmlRenderer.enterElement?.(type, props)
+        try { return htmlRenderer.element(type, props, ...children.map(child => child(renderSlot))) }
         finally { leave?.() }
       }
     }
@@ -147,7 +147,8 @@ function compileHtmlTemplate(value: CompiledTemplateValue): HtmlTemplateFactory 
   return () => staticValue
 }
 
-function createHtmlRenderer(): MunRenderer<string> {
+// Namespace of the element currently being rendered, so SVG descendants can
+// be rejected for trusted HTML. Restored by each element's leave callback.
 let parentNamespace: "html" | "svg" = "html"
 const htmlRenderer: MunRenderer<string> = {
   enterElement(type, props) {
@@ -219,7 +220,7 @@ const htmlRenderer: MunRenderer<string> = {
       factory = compileHtmlTemplate(node.template.root)
       htmlTemplateFactories.set(node.template, factory)
     }
-    return factory(renderSlot, htmlRenderer)
+    return factory(renderSlot)
   },
   modifier(content, modifier, renderArgument) {
     if (modifier.name === "frame") {
