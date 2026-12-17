@@ -41,8 +41,8 @@ struct Root: View {
   assert.match(diagnoseMunSource(shadowed, 'StateInput.mun')[0].message, /No matching initializer/)
   const { code } = compileMunFile(source, 'StateInput.mun')
   const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
-    .replaceAll('"@mun/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
-    .replaceAll('"@mun/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
+    .replaceAll('"@mun-ui/core/compat"', JSON.stringify(new URL('../packages/core/dist/compat.js', import.meta.url).href))
+    .replaceAll('"@mun-ui/core"', JSON.stringify(new URL('../packages/core/dist/index.js', import.meta.url).href))
   const { default: view } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
   assert.match(renderToHTML(view), /Count: 2/)
   const dom = new JSDOM('<main></main>')
