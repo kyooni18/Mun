@@ -35,11 +35,12 @@ import {
   type KeyedCollectionViewNode,
   type CompiledPatchValues,
   type GPUIslandViewNode,
-  type StateMutation,
-} from "@mun-ui/core/internal/runtime"
+  type StateMutation, viewTypeIdentity } from "@mun-ui/core/internal/runtime"
 import { compositorMotionPropertyMask, layoutMotionPropertyMask, motionPropertyBit, paintMotionPropertyMask } from "@mun-ui/core/internal/motion-abi"
 import { renderToHTML } from "./ssr.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
+import { installLazyRowActivation, rowGraphMatchesShape } from "./lazy-rows.js"
+import { compileHtmlRow, primitiveRowValues, type HtmlRowWriter } from "./row-html.js"
 import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
 import { disposeContinuousCorners } from "./continuous-corners.js"
 import { disposeTextLayout, noteAuthoredText } from "./text-layout.js"
@@ -53,16 +54,19 @@ import { disposeFocusScope } from "./focus.js"
 import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
 import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
 import { activateWebPresentation, disposeWebPresentation } from "./presentation.js"
-import { cancelWebContentTransition, playWebTextContentTransition, prepareWebSymbolContentTransition } from "./content-transition.js"
+import { contentTransitions, preloadContentTransitions } from "./content-transition-loader.js"
 import { applyPatchLocation, visitPatchIndices, definePatchIR, type PatchIR } from "./patch-ir.js"
 import { readStatePayload, StateAdopter, type MunStatePayload } from "./state-payload.js"
 import { seedQueryCache } from "@mun-ui/core/query"
-import { disposeParticleFieldGPUIslandCanvas, mountParticleFieldGPUIslandCanvas } from "./gpu-island.js"
+import { setGPUIslandCanvasDisposer } from "./gpu-island-registry.js"
+
+let gpuIslandRuntime: Promise<typeof import("./gpu-island.js")> | undefined
 import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion } from "./dom-motion.js"
 import { flushMatchedGeometry, snapshotMatchedGeometry } from "./matched-geometry.js"
 import { runCommitHooks } from "@mun-ui/core/internal/commit"
 import { onHotUpdate } from "@mun-ui/core/internal/hot"
 import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, discardOrderedTextRows, patchOrderedTextRows, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
+import { patchHostBody, rowMemoValues, type HostPatchHooks } from "./dom-host-patch.js"
 import { safeBoundingRect, invalidateLazyScrollParents, lazyScrollParent, lazyMeasurementIndex, lazyRangeForElement, boundedLazyRange, sameLazyRange, lazySpacer } from "./dom-lazy.js"
 import { nodeKey, inheritBoundaryRootKeys, releaseDomSubtree, reconcileDomChildren, reconcileDomNode, reconcileDomRange } from "./dom-reconcile.js"
 import { appendNodeBatch, removeNodeBatch } from "./dom-reconcile.js"
@@ -345,7 +349,7 @@ function applyCompiledPatch(
       const to = host.textContent ?? ""
       if (to === from) continue
       const state = resolveContentTransitionState(host, host, context)
-      if (state) playWebTextContentTransition(host, from, to, state.transition, state.animation, before)
+      if (state) contentTransitions()?.playWebTextContentTransition(host, from, to, state.transition, state.animation, before)
     }
     for (let i = 0; i < indices.length; i++) {
       const index = indices[i]
@@ -739,14 +743,19 @@ export function bindInsertedSubtree(node: Node, context: DomRenderContext): void
   }
   if (node.parentNode && nodeKey(node, context) !== undefined) context.keyedParents.add(node.parentNode)
   bindCandidateNode(node, node, context)
+  // An unbuilt shaped row holds only plain attributes and text; it binds like
+  // a lazily hydrated row, once its first event or patch builds it.
+  if (context.lazyHydratedRows?.has(node as Element)) return
   // commitStagedSubtree() has already activated props (including events) for
   // every newly inserted descendant. This phase only binds runtime metadata;
   // walking props again would repeat event-map work for every live element.
   const content = node.nodeType === 1 ? domContentContainer(node as Element) : node
-  if (content.childNodes.length > 0) {
-    // Reused candidates may replace themselves while binding, so snapshot only
-    // non-empty child ranges. Flat leaf-heavy trees avoid thousands of empty
-    // temporary arrays while keeping replacement semantics unchanged.
+  // Sibling pointers rather than childNodes, which allocates a live list for
+  // every node, leaves included.
+  if (mountingInitialTree) {
+    for (let child = content.firstChild; child; child = child.nextSibling) bindInsertedSubtree(child, context)
+  } else if (content.firstChild) {
+    // Reused candidates may replace themselves while binding, so snapshot.
     for (const child of [...content.childNodes]) bindInsertedSubtree(child, context)
   }
   activateDomPresentation(node)
@@ -1167,6 +1176,14 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     children.forEach(child => appendDomChild(fragment, child, context))
     return fragment
   }
+  // Rows built here are what the patcher finds mounted on the first update, so
+  // remember their inputs now. A row that later fails hydration is replaced by
+  // the reconciler, which drops the record with the write.
+  const recordRowMemo = (node: Parameters<NonNullable<typeof rowMemoValues>>[0], entry: { readonly item: unknown; readonly index: number }, row: Node): void => {
+    const values = node.memo && row.nodeType === 1 ? rowMemoValues(node, entry.item, entry.index) : undefined
+    if (values) context.rowMemos.set(row, { item: reactiveIdentity(entry.item), values })
+  }
+
   const renderValue = (value: unknown): Node => {
     const text = value === null || value === undefined || value === false ? "" : String(value)
     const reuse = runtime?.hydrationReuse
@@ -1289,6 +1306,136 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     }
     return renderFragment(roots)
   }
+  /**
+   * Hydrates memoized, compiler-shaped rows without building them. The first
+   * row hydrates normally and proves the shape covers every prop but event
+   * handlers. Each later row is kept only if its server HTML equals the SSR row
+   * writer's output; it is then skipped by the hydration cursor and activated on
+   * its first event or patch (lazy-rows.ts). Any other row hydrates normally.
+   */
+  const renderLazyHydratedRows = (node: KeyedCollectionViewNode, renderEntry: (entry: ReturnType<typeof keyedCollectionEntries>[number]) => Node): Node => {
+    const reuse = runtime!.hydrationReuse!
+    const children: Node[] = []
+    const entries = keyedCollectionEntries(node)
+    const memo = node.memo
+    const shape = node.shape
+    let write: HtmlRowWriter | undefined
+    // A row's DOM key is its entry key plus a fixed child suffix.
+    let keySuffix: string | undefined
+    const events = new Set<string>()
+    for (const entry of entries) {
+      const previous = children.at(-1)
+      const live = previous?.nextSibling
+      if (write && live && live.nodeType === 1 && context.lazyHydratedRows) {
+        const values = memo!(entry.item, entry.index)
+        if (primitiveRowValues(values) && (live as Element).outerHTML === write(values)) {
+          // The cursor is inside this row: drop the row's ancestors and step past it.
+          const depth = reuse.ancestors.lastIndexOf(live)
+          if (depth >= 0 || reuse.next === live) {
+            if (depth >= 0) reuse.ancestors.length = depth
+            reuse.next = advanceHydrationPostorder(live, reuse)
+            if (keySuffix !== undefined) context.domKeys.set(live, entry.key + keySuffix)
+            context.rowMemos.set(live, { item: reactiveIdentity(entry.item), values })
+            context.lazyHydratedRows.set(live as Element, { content: node.content, item: entry.item, index: entry.index, key: entry.key })
+            children.push(live)
+            continue
+          }
+        }
+      }
+      const row = renderEntry(entry)
+      recordRowMemo(node, entry, row)
+      if (children.length === 0 && memo && shape && row.nodeType === 1 && entries.length > 1
+        && rowGraphMatchesShape(node.content(entry.item, entry.index, entry.key), shape, events)) {
+        const key = context.domKeys.get(row)
+        if (key === undefined || (typeof key === "string" && key.startsWith(entry.key))) {
+          keySuffix = key === undefined ? undefined : key.slice(entry.key.length)
+          write = compileHtmlRow(shape)
+          context.lazyHydratedRows ??= new WeakMap()
+          context.lazyRowEvents ??= new Set()
+          for (const event of events) context.lazyRowEvents.add(event)
+        }
+      }
+      children.push(row)
+    }
+    return renderFragment(children)
+  }
+  /**
+   * Initial mount of memoized, compiler-shaped rows: the first row renders
+   * normally and proves the shape (as in lazy hydration); the rest are parsed
+   * from the SSR row writer's HTML in one template and left unbuilt until their
+   * first event or patch. Rows with non-primitive values render normally.
+   */
+  const renderShapedRows = (node: KeyedCollectionViewNode, renderEntry: (entry: ReturnType<typeof keyedCollectionEntries>[number]) => Node): Node | undefined => {
+    const entries = keyedCollectionEntries(node)
+    const memo = node.memo
+    const shape = node.shape
+    if (!memo || !shape || entries.length < 2 || typeof shape[0] !== "string") return undefined
+    const fragment = context.document.createDocumentFragment()
+    const first = renderEntry(entries[0])
+    recordRowMemo(node, entries[0], first)
+    const events = new Set<string>()
+    const key = context.domKeys.get(first)
+    const shaped = first.nodeType === 1 && (first as Element).namespaceURI === HTML_NS
+      && (key === undefined || (typeof key === "string" && key.startsWith(entries[0].key)))
+      && rowGraphMatchesShape(node.content(entries[0].item, entries[0].index, entries[0].key), shape, events)
+    appendDomChild(fragment, first, context)
+    if (!shaped) {
+      for (let index = 1; index < entries.length; index += 1) {
+        const row = renderEntry(entries[index])
+        recordRowMemo(node, entries[index], row)
+        appendDomChild(fragment, row, context)
+      }
+      return fragment
+    }
+    const keySuffix = key === undefined ? undefined : (key as string).slice(entries[0].key.length)
+    const write = compileHtmlRow(shape)
+    const rows = context.lazyHydratedRows ??= new WeakMap()
+    context.lazyRowEvents ??= new Set()
+    for (const event of events) context.lazyRowEvents.add(event)
+    let html = ""
+    let pending: { readonly entry: (typeof entries)[number]; readonly values: readonly unknown[] }[] = []
+    const flush = () => {
+      if (pending.length === 0) return
+      const template = context.document.createElement("template")
+      template.innerHTML = html
+      const content = template.content
+      if (content.childNodes.length === pending.length) {
+        let element = content.firstChild as Element
+        for (const { entry, values } of pending) {
+          if (keySuffix !== undefined) context.domKeys.set(element, entry.key + keySuffix)
+          context.rowMemos.set(element, { item: reactiveIdentity(entry.item), values })
+          rows.set(element, { content: node.content, item: entry.item, index: entry.index, key: entry.key })
+          element = element.nextSibling as Element
+        }
+        fragment.appendChild(content)
+      } else {
+        // The parser did not produce one element per row: build them instead.
+        for (const { entry } of pending) {
+          const row = renderEntry(entry)
+          recordRowMemo(node, entry, row)
+          appendDomChild(fragment, row, context)
+        }
+      }
+      html = ""
+      pending = []
+    }
+    for (let index = 1; index < entries.length; index += 1) {
+      const entry = entries[index]
+      const values = memo(entry.item, entry.index)
+      if (primitiveRowValues(values)) {
+        html += write(values)
+        pending.push({ entry, values })
+        continue
+      }
+      flush()
+      const row = renderEntry(entry)
+      recordRowMemo(node, entry, row)
+      appendDomChild(fragment, row, context)
+    }
+    flush()
+    if (keySuffix !== undefined) context.hasDomKeys = true
+    return fragment
+  }
   type DomTemplateFactory = (renderSlot: (index: number) => Node) => Node
   const templateFactories = new WeakMap<object, DomTemplateFactory>()
   const compileTemplate = (value: CompiledTemplateValue): DomTemplateFactory => {
@@ -1359,6 +1506,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
           transition: transition as ContentTransition,
           animation: context.activeTransaction?.animation,
         }
+        void preloadContentTransitions()
         for (const node of outputNodes(content)) {
           if (node.nodeType === 1) runtime.contentTransitionStates.set(node, state)
         }
@@ -1438,6 +1586,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     render: (props?: Record<string, unknown>) => Node,
     identity: readonly (string | number)[],
     force = false,
+    patchTarget?: Element,
   ): Node => {
     const key = viewIdentityKey(identity)
     context.visitedStateIdentities.add(key)
@@ -1557,27 +1706,40 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
           // bound live nodes directly. Evaluate the graph once, validate the
           // complete shape before touching the DOM, and retain the generic
           // renderer/reconciler as the exact fallback for every other case.
-          if (force && previousOuterModifiers.length === 0 && boundary.children.size === 0
-            && boundary.currentNodes.length === 1 && !context.activeTransaction?.animation) {
+          const target = patchTarget ?? (force && boundary.currentNodes.length === 1 ? boundary.currentNodes[0] : undefined)
+          if (target && previousOuterModifiers.length === 0 && !context.activeTransaction?.animation) {
             const graph = node.render(resolvedProps)
-            const patched = patchOrderedTextRows(boundary, graph, context)
-            if (!patched) discardOrderedTextRows(boundary)
-            if (patched || patchKeyedCollectionBoundary(boundary, graph, context, runtime)
-              || patchFlatKeyedHostBoundary(boundary, graph, context)
-              || patchFlatHostBoundary(boundary, graph, context)) {
+            const orderedText = force && boundary.children.size === 0 && patchOrderedTextRows(boundary, graph, context)
+            if (!orderedText) discardOrderedTextRows(boundary)
+            if (orderedText || (force && boundary.children.size === 0
+              && (patchKeyedCollectionBoundary(boundary, graph, context, runtime)
+                || patchFlatKeyedHostBoundary(boundary, graph, context)
+                || patchFlatHostBoundary(boundary, graph, context)))) {
+              context.rowMemos = new WeakMap()
+              context.rowMemoGeneration += 1
               boundary.pendingMutations.length = 0
               return reusableBoundaryOutput(boundary, context)
+            }
+            const patched = patchHostBody(target, graph, [...identity, "body"], key, context, runtime, hostPatchHooks)
+            if (patched === "patched") {
+              boundary.pendingMutations.length = 0
+              return patchTarget ?? reusableBoundaryOutput(boundary, context)
             }
             // A previously proven collection may leave its capability set.
             // Drop the executor before the generic renderer takes ownership;
             // collection() is suppressed during this candidate pass so it
             // cannot retain detached nodes produced for reconciliation.
             discardDomCollections(runtime, boundary.key)
+            const forcedAll = runtime.forceAll
+            // Child Views the abandoned patch already visited must render
+            // again, not be reused, so this pass records their complete graph.
+            if (patched === "unsupported-after-views") runtime.forceAll = true
             runtime.suppressCollectionDirect = true
             try {
               return renderViewNodeAt(graph, renderer, [...identity, "body"])
             } finally {
               runtime.suppressCollectionDirect = false
+              runtime.forceAll = forcedAll
             }
           }
           discardOrderedTextRows(boundary)
@@ -1627,6 +1789,30 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
 
   runtime && Object.assign(runtime, { materializeView })
 
+  const hostPatchHooks: HostPatchHooks = {
+    view(node, identity, patchTarget) {
+      const viewIdentity = [...identity, "view-type", viewTypeIdentity(node.host, node.name), "view", node.name]
+      return materializeView(
+        node,
+        (props = node.props) => renderViewNodeAt(node.render(props), renderer, [...viewIdentity, "body"]),
+        viewIdentity,
+        false,
+        patchTarget,
+      )
+    },
+    render(value, identity) {
+      // Rows rendered during a patch are reconciled or moved by the patch, so
+      // collections inside them must not take direct DOM ownership.
+      const suppressed = runtime!.suppressCollectionDirect
+      runtime!.suppressCollectionDirect = true
+      try {
+        return renderViewNodeAt(value, renderer, identity)
+      } finally {
+        runtime!.suppressCollectionDirect = suppressed
+      }
+    },
+  }
+
   renderer = {
     element(type, props, ...children) {
       return renderElement(type, props, children)
@@ -1651,9 +1837,15 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
         "data-mun-gpu-fallback": node.ir.fallback,
       }, [])
       if (canvas.nodeType === 1 && (canvas as Element).localName === "canvas") {
-        mountParticleFieldGPUIslandCanvas(canvas as HTMLCanvasElement, node, {
-          experimentalResidentCompute: context.experimentalResidentCompute === true
-            || node.options.experimentalResidentCompute === true,
+        // The island runtime is loaded on first use; a canvas disposed before
+        // it arrives is never started.
+        const element = canvas as HTMLCanvasElement
+        const experimentalResidentCompute = context.experimentalResidentCompute === true
+          || node.options.experimentalResidentCompute === true
+        let cancelled = false
+        setGPUIslandCanvasDisposer(element, () => { cancelled = true })
+        void (gpuIslandRuntime ??= import("./gpu-island.js")).then(runtime => {
+          if (!cancelled) runtime.mountParticleFieldGPUIslandCanvas(element, node, { experimentalResidentCompute })
         })
       }
       return canvas
@@ -1769,12 +1961,18 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       if (runtime?.hydrationReuse) {
         const direct = renderHydratedCompiledCollection(node, identity, ownerKey)
         if (direct) return direct
-        const children: Node[] = []
-        for (const entry of keyedCollectionEntries(node)) children.push(renderEntry(entry))
-        return renderFragment(children)
+        return renderLazyHydratedRows(node, renderEntry)
+      }
+      if (context.initialMount) {
+        const shaped = renderShapedRows(node, renderEntry)
+        if (shaped) return shaped
       }
       const fragment = context.document.createDocumentFragment()
-      for (const entry of keyedCollectionEntries(node)) appendDomChild(fragment, renderEntry(entry), context)
+      for (const entry of keyedCollectionEntries(node)) {
+        const row = renderEntry(entry)
+        recordRowMemo(node, entry, row)
+        appendDomChild(fragment, row, context)
+      }
       return fragment
     },
     lazy(node, render, identity, renderItem) {
@@ -1915,6 +2113,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       && options.experimentalResidentCompute.enabled === true
       && options.experimentalResidentCompute.gpu !== false)
   let stopped = false
+  let lazyRowCleanup = () => {}
   let scheduled = false
   let pendingTransaction: Transaction | undefined
   const animationsDisabled = (): boolean => typeof options.disablesAnimations === "function"
@@ -1957,6 +2156,10 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       eventListeners: new WeakMap(),
       eventTargetCount: 0,
       domKeys: new WeakMap(),
+      rowMemos: new WeakMap(),
+      splitRows: new Map(),
+      splitNodes: new Map(),
+      rowMemoGeneration: 0,
       keyedParents: new WeakSet(),
       hasDomKeys: false,
       domTags: new WeakMap(),
@@ -2937,12 +3140,14 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         // than staging every element and walking the whole subtree again.
         context.stagingProps = false
         context.stagingEvents = false
+        context.initialMount = true
       }
       try {
         output = withRenderTransaction(renderTransaction, () => collectStateReads(() => renderViewNode(value, renderer), dependency => dependencies.add(dependency)))
       } finally {
         context.stagingProps = previousStagingProps
         context.stagingEvents = previousStagingEvents
+        context.initialMount = false
       }
       const hydrationReuse = viewRuntime.hydrationReuse
       let hydrationReuseMatched = true
@@ -2960,6 +3165,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         context.hydrationLiveNodes = undefined
       }
       if (attemptedHydration && !hydrationReuseMatched) {
+        context.lazyHydratedRows = undefined
+        context.lazyRowEvents = undefined
         // Fast live-node reuse is only an optimization. Unsupported props,
         // parser-inserted structure, form controls, SVG, or any other
         // conservative rejection must still get the original identity-
@@ -2992,8 +3199,16 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         for (const child of existingChildren) {
           activateReusedHydratedTree(child, context, node => bindCandidateNode(node, node, context))
         }
+        lazyRowCleanup()
+        lazyRowCleanup = installLazyRowActivation(container, context)
       } else {
-        hydrated = attemptedHydration
+        // Lazy rows were never built, so the candidate hydrator cannot use them.
+        const lazyRows = attemptedHydration && context.lazyHydratedRows !== undefined
+        if (lazyRows) {
+          context.lazyHydratedRows = undefined
+          context.lazyRowEvents = undefined
+        }
+        hydrated = attemptedHydration && !lazyRows
           && existingChildren.length === outputChildren.length
           && outputChildren.every((child, index) => hydrateNode(child, existingChildren[index], context))
         if (hydrated) {
@@ -3034,6 +3249,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         } else if (directInitialMount) {
           appendNodeBatch(container, outputChildren)
           bindInitialTree(outputChildren, context)
+          lazyRowCleanup()
+          lazyRowCleanup = installLazyRowActivation(container, context)
         } else {
           precaptureLayout(container.childNodes, context)
           snapshotMatchedGeometry()
@@ -3080,6 +3297,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       if (stopped) return
       stopped = true
       stopHotUpdates()
+      lazyRowCleanup()
       let failed = false
       let failure: unknown
       const cleanup = (action: () => void) => {

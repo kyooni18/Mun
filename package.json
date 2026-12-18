@@ -116,6 +116,7 @@
     "benchmark:resident": "pnpm --filter @mun-ui/core run build && pnpm --filter @mun-ui/compiler run build && node benchmarks/resident-compute.mjs",
     "benchmark:resident:native": "pnpm --filter @mun-ui/core run build && pnpm --filter @mun-ui/compiler run build && pnpm --filter @mun-ui/execution run build && node benchmarks/resident-native.mjs",
     "benchmark:resident:native:ci": "MUN_RESIDENT_NATIVE_CI=1 pnpm run benchmark:resident:native",
+    "benchmark:compare": "pnpm run build:workspace && node benchmarks/compare/run.mjs",
     "benchmark:browser": "pnpm run build:workspace && vite build --config benchmarks/browser.vite.config.ts && node benchmarks/browser-performance.mjs",
     "benchmark:browser:ci": "MUN_BROWSER_BENCH_CI=1 pnpm run benchmark:browser",
     "test": "pnpm run build && pnpm run test:types && pnpm run test:parity && pnpm run test:animation && pnpm run test:runtime && pnpm run test:packages && pnpm run test:dx && pnpm run test:docs && pnpm run test:release",

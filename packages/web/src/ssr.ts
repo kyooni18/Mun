@@ -1,6 +1,7 @@
-import { isSafeUrlAttribute } from "./url-policy.js"
+import { compileHtmlRow, primitiveRowValues, serializedAttribute } from "./row-html.js"
 import { isForeignComponent, renderViewNode, zeroGeometry, type CompiledTemplateValue, type MunRenderer, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
-import type { GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
+import type { CollectionRowOperand, CollectionRowShape, GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
+import { keyedCollectionEntries } from "@mun-ui/core/internal/runtime"
 import { withRouterLocation } from "@mun-ui/core/router"
 import { withQueryClient, type QueryClient } from "@mun-ui/core/query"
 import { StateRecorder, type MunStatePayload } from "./state-payload.js"
@@ -31,22 +32,6 @@ function mergeSerializedStyles(current: string, extra: string): string {
   let result = ""
   for (const [name, value] of declarations) result = result ? `${result};${name}:${value}` : `${name}:${value}`
   return result
-}
-
-function serializedAttribute(key: string, value: unknown): string | undefined {
-  if (key === "unsafeHTML" || key === "children" || key === "key" || key === "ref" || isEventPropName(key) || value === undefined || value === null || typeof value === "function") return undefined
-  if (typeof value === "object" && key !== "style" && key !== "className" && key !== "class") return undefined
-  const name = assertHtmlName(htmlAttributeName(key), "attribute")
-  const serialized = key === "style" ? styleAttribute(value) : key === "className" || key === "class" ? classNameOf(value) : String(value)
-  if (serialized === undefined || !isSafeUrlAttribute(name, serialized)) return undefined
-  if (isBooleanHtmlAttribute(name)) return value ? name : undefined
-  if (value === false || value === true) {
-    if (name.startsWith("aria-") || name.startsWith("data-") || isEnumeratedBooleanAttribute(name)) {
-      return `${name}="${String(value)}"`
-    }
-    return value ? name : `${name}="false"`
-  }
-  return `${name}="${escapeAttribute(serialized)}"`
 }
 
 function serializedTextAreaValue(value: unknown): string {
@@ -160,6 +145,16 @@ const htmlRenderer: MunRenderer<string> = {
     const previous = parentNamespace
     parentNamespace = namespace === "svg" && tag !== "foreignobject" ? "svg" : "html"
     return () => { parentNamespace = previous }
+  },
+  collection(node, renderEntry) {
+    const write = node.memo && node.shape ? compileHtmlRow(node.shape) : undefined
+    let html = ""
+    for (const entry of keyedCollectionEntries(node)) {
+      const values = write && node.memo!(entry.item, entry.index)
+      // A View, shape style or array value needs the graph to render it.
+      html += values && primitiveRowValues(values) ? write!(values) : renderEntry(entry)
+    }
+    return html
   },
   element(type, props, ...children) {
     const foreign = isForeignComponent(type) ? type : undefined

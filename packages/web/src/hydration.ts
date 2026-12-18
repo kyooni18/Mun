@@ -24,7 +24,10 @@ export function hydratedPropsMatch(
   props: Record<string, unknown> | null | undefined,
 ): boolean {
   if (element.namespaceURI !== HTML_NS || element.localName.includes("-")) return false
-  if (!props) return !element.hasAttributes()
+  // SSR writes `class=""` for a class that resolved to nothing, while the client
+  // records no class at all. Both mean the same element.
+  const emptyClass = element.getAttribute("class") === ""
+  if (!props) return element.attributes.length === (emptyClass ? 1 : 0)
   const tag = element.localName.toLowerCase()
   let expectedCount = 0
   for (const key in props) {
@@ -67,6 +70,7 @@ export function hydratedPropsMatch(
     if (element.getAttribute(name) !== serialized) return false
   }
   return element.attributes.length === expectedCount
+    + (emptyClass && !("class" in props) && !("className" in props) ? 1 : 0)
 }
 
 function synchronizeAttributes(source: Element, target: Element): void {
@@ -199,7 +203,8 @@ export function activateReusedHydratedTree(
     return
   }
   const element = node as Element
-  activateHydratedProps(element, element, context)
+  if (context.lazyHydratedRows?.has(element)) return
+  activateHydratedProps(element, element, context, true)
   bind(node)
   const content = domContentContainer(element)
   for (let child = content.firstChild; child; child = child.nextSibling) {

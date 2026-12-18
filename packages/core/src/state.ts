@@ -77,6 +77,15 @@ interface StateRecord<T> {
       readonly value: unknown
     }
   }
+  /**
+   * Edge-counted ownership: every owned raw container with the number of owned
+   * containers (or the root) that point at it, and the container children it was
+   * counted with. A container without container children stores the bare count. Present only after a full graph reconcile; any other ownership
+   * path clears it, so the next replacement falls back to a full reconcile.
+   */
+  edges?: Map<object, OwnershipEdge | number>
+  /** Edge count after the last full reconcile; bounds growth from leaked cycles. */
+  edgeBaseline?: number
   transaction: Transaction
   batchDepth: number
   pendingNotification: boolean
@@ -85,13 +94,18 @@ interface StateRecord<T> {
   observedMutationClock: number
 }
 
+interface OwnershipEdge {
+  count: number
+  readonly children: readonly object[]
+}
+
+const noChildren: readonly object[] = Object.freeze([])
+
 interface ReactiveOwner {
   raw: object
   /** Single-owner rows avoid allocating a Set until sharing actually occurs. */
   primaryRecord?: StateRecord<unknown>
   records?: Set<StateRecord<unknown>>
-  /** Row proxies are uncommon relative to owned rows, so allocate lazily. */
-  proxies?: WeakMap<StateRecord<unknown>, object>
 }
 
 const records = new WeakMap<object, StateRecord<any>>()
@@ -124,6 +138,11 @@ let activeCollector: ((state: StateRef<unknown>) => void) | null = null
 // listeners, so retain a cheap global clock to conservatively detect that
 // race without keeping every object graph strongly indexed at all times.
 let reactiveMutationClock = 0
+
+/** Changes whenever any State proxy is mutated in place. */
+export function reactiveMutationVersion(): number {
+  return reactiveMutationClock
+}
 
 export function isStateRef(value: unknown): value is StateRef<unknown> {
   return typeof value === "object" && value !== null && records.has(value as object)
@@ -359,6 +378,11 @@ function endBatch(record: StateRecord<unknown>): void {
 }
 
 function attach(record: StateRecord<unknown>, owner: ReactiveOwner): void {
+  record.edges = undefined
+  attachOwner(record, owner)
+}
+
+function attachOwner(record: StateRecord<unknown>, owner: ReactiveOwner): void {
   if (ownerHasRecord(owner, record)) return
   addOwnerRecord(owner, record)
   record.owners.add(owner)
@@ -421,6 +445,7 @@ function detach(record: StateRecord<unknown>): void {
   }
   for (const owner of record.owners) removeOwnerRecord(owner, record)
   record.owners.clear()
+  record.edges = undefined
   clearRootArrayFastPath(record)
 }
 
@@ -667,12 +692,12 @@ function replaceShallowRootArrayOwnership(
     let changedPrevious: unknown
     let changedNext: unknown
     let safe = true
-    for (const property of properties) {
-      if (property === "length") continue
-      const index = arrayIndex(property)
-      if (index === undefined) { safe = false; break }
+    // The key count is length + 1 ("length" itself), so finding a data
+    // descriptor at every index proves there are no other keys. That avoids
+    // parsing each key string back into an index.
+    for (let index = 0; index < nextRaw.length; index += 1) {
       let descriptor: PropertyDescriptor | undefined
-      try { descriptor = Object.getOwnPropertyDescriptor(nextRaw, property) } catch { safe = false; break }
+      try { descriptor = Object.getOwnPropertyDescriptor(nextRaw, index) } catch { safe = false; break }
       if (!descriptor || !("value" in descriptor)) { safe = false; break }
       const nextRow = unwrap(descriptor.value)
       const previousRow = unwrap(previousRaw[index])
@@ -760,7 +785,139 @@ function replaceShallowRootArrayOwnership(
 function reconcile(record: StateRecord<unknown>): void {
   detach(record)
   if (attachShallowRootArray(record, record.current)) return
-  attachGraph(record, record.current)
+  const edges = new Map<object, OwnershipEdge | number>()
+  countEdges(record, edges, record.current)
+  record.edges = edges
+  record.edgeBaseline = edges.size
+}
+
+/** The reactive containers directly reachable from one raw container, read by descriptor. */
+function containerChildren(raw: object): readonly object[] {
+  let properties: readonly PropertyKey[]
+  // Proxies may block reflection; the container itself stays reactive, as in attachGraph.
+  try { properties = Reflect.ownKeys(raw) } catch { return noChildren }
+  let children: object[] | undefined
+  for (const property of properties) {
+    let descriptor: PropertyDescriptor | undefined
+    try { descriptor = Object.getOwnPropertyDescriptor(raw, property) } catch { continue }
+    if (!descriptor || !("value" in descriptor)) continue
+    const child = unwrap(descriptor.value)
+    if (reactiveContainer(child)) (children ??= []).push(child)
+  }
+  return children ?? noChildren
+}
+
+/** Count one more edge to `value`, owning and descending into it on its first edge. */
+function countEdges(record: StateRecord<unknown>, edges: Map<object, OwnershipEdge | number>, value: unknown): void {
+  const pending: unknown[] = [value]
+  while (pending.length > 0) {
+    const raw = unwrap(pending.pop())
+    if (!reactiveContainer(raw)) continue
+    const edge = edges.get(raw)
+    if (typeof edge === "number") {
+      edges.set(raw, edge + 1)
+      continue
+    }
+    if (edge) {
+      edge.count += 1
+      continue
+    }
+    const children = containerChildren(raw)
+    edges.set(raw, children.length === 0 ? 1 : { count: 1, children })
+    attachOwner(record, ownerFor(raw))
+    for (let index = children.length - 1; index >= 0; index -= 1) pending.push(children[index])
+  }
+}
+
+/** Remove one edge to `value`, releasing it and its counted children on its last edge. */
+function uncountEdges(record: StateRecord<unknown>, edges: Map<object, OwnershipEdge | number>, value: unknown): void {
+  const pending: unknown[] = [value]
+  while (pending.length > 0) {
+    const raw = unwrap(pending.pop())
+    if (typeof raw !== "object" || raw === null) continue
+    const edge = edges.get(raw)
+    if (edge === undefined) continue
+    if (typeof edge === "number") {
+      if (edge > 1) {
+        edges.set(raw, edge - 1)
+        continue
+      }
+    } else if (--edge.count > 0) {
+      continue
+    }
+    edges.delete(raw)
+    const owner = owners.get(raw)
+    if (owner) {
+      removeOwnerRecord(owner, record)
+      record.owners.delete(owner)
+    }
+    if (typeof edge !== "number") for (const child of edge.children) pending.push(child)
+  }
+}
+
+/**
+ * Move ownership from `previous` to `next` touching only what changed: shared
+ * subtrees keep their owners. Counts are added before they are removed so a
+ * value present in both is never released. A cycle that becomes unreachable
+ * keeps its owners, which can only cause extra notifications; growth past twice
+ * the last full reconcile triggers a full one.
+ */
+function replaceCountedOwnership(record: StateRecord<unknown>, previous: unknown, next: unknown): boolean {
+  const edges = record.edges
+  if (!edges || record.rootArrayRefs) return false
+  replacePaired(record, edges, previous, next)
+  if (edges.size > 2 * (record.edgeBaseline ?? 0) + 64) reconcile(record)
+  return true
+}
+
+/**
+ * A fresh container that replaces one held by a single edge takes over that
+ * edge, and only children that differ by position are counted or released:
+ * a new array with one changed row costs one row, not the whole array. All
+ * counts are added before any are removed, so a child that only moved is
+ * never released.
+ */
+function pairable(edges: Map<object, OwnershipEdge | number>, before: unknown, after: unknown): before is object {
+  if (typeof before !== "object" || before === null) return false
+  const edge = edges.get(before)
+  return edge !== undefined && typeof edge !== "number" && edge.count === 1 && reactiveContainer(after) && !edges.has(after)
+}
+
+function replacePaired(record: StateRecord<unknown>, edges: Map<object, OwnershipEdge | number>, previous: unknown, next: unknown): void {
+  const before = unwrap(previous)
+  const after = unwrap(next)
+  if (before === after) return
+  if (!pairable(edges, before, after)) {
+    countEdges(record, edges, after)
+    uncountEdges(record, edges, before)
+    return
+  }
+  const edge = edges.get(before) as OwnershipEdge
+  const replacement = after as object
+  const children = containerChildren(replacement)
+  const old = edge.children
+  edges.delete(before)
+  const owner = owners.get(before)
+  if (owner) {
+    removeOwnerRecord(owner, record)
+    record.owners.delete(owner)
+  }
+  edges.set(replacement, children.length === 0 ? 1 : { count: 1, children })
+  attachOwner(record, ownerFor(replacement))
+  const length = Math.max(children.length, old.length)
+  let pairs: number[] | undefined
+  for (let index = 0; index < length; index += 1) {
+    const child = children[index]
+    const was = old[index]
+    if (child === was) continue
+    // A changed child replacing a singly held one pairs again, one level down.
+    if (pairable(edges, was, child)) replacePaired(record, edges, was, child)
+    else {
+      if (child !== undefined) countEdges(record, edges, child)
+      ;(pairs ??= []).push(index)
+    }
+  }
+  if (pairs) for (const index of pairs) if (old[index] !== undefined) uncountEdges(record, edges, old[index])
 }
 
 function detachReactiveLeaf(record: StateRecord<unknown>, value: unknown): void {
@@ -1021,241 +1178,261 @@ function wrap<T>(value: T, record: StateRecord<unknown>): T {
   }
   if (!reactiveContainer(raw)) return raw
   const owner = ownerFor(raw)
-  const existing = owner.proxies?.get(record)
-  if (existing) {
-    record.proxies.set(raw, existing)
-    return existing as T
-  }
-  const mutatorCache = new Map<PropertyKey, Function>()
-  const proxy = new Proxy(raw, {
-    get(target, property, receiver) {
-      if (property === arraySubscriptionSnapshotSymbol && Array.isArray(target)) {
-        const cached = mutatorCache.get(property)
-        if (cached) return cached
-        const hook = () => snapshotStateArrayForSubscription(record, target)
-        mutatorCache.set(property, hook)
-        return hook
-      }
-      const result = Reflect.get(target, property, receiver)
-      const nativeMutator = Array.isArray(target) ? arrayMutators.get(property) : undefined
-      if (nativeMutator && result === nativeMutator) {
-        const cached = mutatorCache.get(property)
-        if (cached) return cached
-        const wrapper = function(this: unknown, ...arguments_: unknown[]) {
-          const actual = unwrap(this)
-          const actualOwner = typeof actual === "object" && actual !== null ? owners.get(actual as object) : undefined
-
-          // The overwhelmingly common path is invoking the mutator on the
-          // State proxy it came from. Execute the native operation against the
-          // raw array so thousands of index writes do not each bounce through
-          // Proxy set/delete traps. We still preserve one logical State
-          // notification and the ownership semantics of the operation.
-          if (actual === raw && actualOwner === owner && Array.isArray(actual)) {
-            const mutatorArguments = [...arguments_]
-            if (property === "push" || property === "unshift") {
-              for (let index = 0; index < mutatorArguments.length; index += 1) mutatorArguments[index] = unwrap(mutatorArguments[index])
-            } else if (property === "splice") {
-              for (let index = 2; index < mutatorArguments.length; index += 1) mutatorArguments[index] = unwrap(mutatorArguments[index])
-            } else if (property === "fill" && mutatorArguments.length > 0) {
-              mutatorArguments[0] = unwrap(mutatorArguments[0])
-            } else if (property === "sort" && typeof mutatorArguments[0] === "function") {
-              const compare = mutatorArguments[0] as (left: unknown, right: unknown) => number
-              mutatorArguments[0] = (left: unknown, right: unknown) => compare(wrap(left, record), wrap(right, record))
-            }
-
-            // Change detection only snapshots what the operation can touch:
-            // splice compares its removed and inserted items, fill its target
-            // range. Only reorderings (sort/reverse/copyWithin) need the full
-            // array, which they already traverse.
-            const previousLength = actual.length
-            const fillRange = property === "fill" ? relativeArrayRange(previousLength, mutatorArguments[1], mutatorArguments[2]) : undefined
-            const previous = property === "push" || property === "unshift" || property === "pop" || property === "shift" || property === "splice"
-              ? undefined
-              : fillRange
-                ? Array.prototype.slice.call(actual, fillRange.start, fillRange.end) as unknown[]
-                : Array.prototype.slice.call(actual) as unknown[]
-            const result = Reflect.apply(nativeMutator, actual, mutatorArguments)
-            const changed = property === "push" || property === "unshift"
-              ? mutatorArguments.length > 0
-              : property === "pop" || property === "shift"
-                ? previousLength > 0
-                : property === "splice"
-                  ? !sameArraySnapshot(result as unknown[], mutatorArguments.slice(2))
-                  : fillRange
-                    ? !sameArraySnapshot(previous ?? [], Array.prototype.slice.call(actual, fillRange.start, fillRange.end) as unknown[])
-                    : !sameArraySnapshot(previous ?? [], actual)
-
-            if (changed) {
-              const mutation: StateMutation = {
-                kind: "array",
-                target: actual,
-                method: String(property),
-                arguments: mutatorArguments,
-              }
-              if (property === "reverse" || property === "sort") {
-                notifyOwner(owner, "none", undefined, mutation)
-              } else if (property === "push" || property === "unshift") {
-                const additions = mutatorArguments.filter(value => reactiveContainer(unwrap(value)))
-                if (additions.length > 0) notifyOwnerAdditions(owner, additions, mutation)
-                else notifyOwner(owner, "none", undefined, mutation)
-              } else if (property === "pop" && reactiveContainer(unwrap(result))) {
-                notifyRootArrayRemoval(owner, result, mutation)
-              } else if ((property === "pop" || property === "shift") && !reactiveContainer(unwrap(result))) {
-                notifyOwner(owner, "none", undefined, mutation)
-              } else {
-                notifyOwner(owner, "reconcile", undefined, mutation)
-              }
-            }
-
-            if (property === "reverse" || property === "sort" || property === "copyWithin" || property === "fill") return this
-            if (property === "pop" || property === "shift") return wrap(result, record)
-            if (property === "splice" && Array.isArray(result)) return result.map(item => wrap(item, record))
-            return result
-          }
-
-          // Borrowed methods (`const push = first.value.push; push.call(second,
-          // ...)`) keep the fully generic Proxy path. This preserves JS method
-          // borrowing semantics without complicating the hot path above.
-          const batched = actualOwner ? ownerRecordSnapshot(actualOwner) : []
-          for (const affected of batched) beginBatch(affected)
-          let failed = false
-          let failure: unknown
-          let result: unknown
-          try {
-            result = Reflect.apply(nativeMutator, this, arguments_)
-          } catch (error) {
-            failed = true
-            failure = error
-          }
-          for (let index = batched.length - 1; index >= 0; index -= 1) {
-            try { endBatch(batched[index]) } catch (error) {
-              if (!failed) { failed = true; failure = error }
-            }
-          }
-          if (failed) throw failure
-          return result
-        }
-        mutatorCache.set(property, wrapper)
-        return wrapper
-      }
-      if (Array.isArray(target) && property === "map" && result === Array.prototype.map) {
-        const cached = mutatorCache.get(property)
-        if (cached) return cached
-        const wrapper = function(this: unknown, callback: unknown, thisArgument?: unknown) {
-          const actual = unwrap(this)
-          // Preserve ArraySpeciesCreate and borrowed-method semantics for
-          // exotic arrays. The fast path is intentionally only the ordinary
-          // State-array case produced by application data.
-          if (actual !== raw || !Array.isArray(actual) || typeof callback !== "function"
-            || Object.getPrototypeOf(actual) !== Array.prototype
-            || Object.prototype.hasOwnProperty.call(actual, "constructor")
-            || Array[Symbol.species] !== Array) {
-            return Reflect.apply(Array.prototype.map, this as object, [callback, thisArgument])
-          }
-          const length = actual.length
-          const mapped = new Array<unknown>(length)
-          for (let index = 0; index < length; index += 1) {
-            // Array.prototype.map checks presence at each step, then reads
-            // through the receiver. Preserve holes and getter semantics without
-            // allocating a descriptor and string key per ordinary data slot.
-            if (!(index in actual)) continue
-            const value = Reflect.get(actual, index, this as object)
-            mapped[index] = Reflect.apply(callback, thisArgument, [wrap(value, record), index, this])
-          }
-          return mapped
-        }
-        mutatorCache.set(property, wrapper)
-        return wrapper
-      }
-      return wrap(result, record)
-    },
-    set(target, property, next) {
-      const normalized = unwrap(next)
-      const descriptor = Reflect.getOwnPropertyDescriptor(target, property)
-      const previousLength = Array.isArray(target) ? target.length : undefined
-      const changed = !descriptor || !("value" in descriptor) || !Object.is(unwrap(descriptor.value), normalized)
-      const change = descriptor && "value" in descriptor
-        ? ownershipChange(descriptor.value, normalized)
-        : ownershipChange(undefined, normalized, false)
-      const previous = descriptor && "value" in descriptor ? unwrap(descriptor.value) : undefined
-      const updated = Reflect.set(target, property, normalized, target)
-      if (updated && changed) {
-        const mutation: StateMutation = { kind: "set", target, property, previous, value: normalized }
-        const index = Array.isArray(target) ? arrayIndex(property) : undefined
-        if (index !== undefined) {
-          if (previousLength !== undefined && index > previousLength) markRootArrayNotDense(owner)
-          notifyRootArraySlot(owner, previous, normalized, mutation)
-        } else if (Array.isArray(target) && property === "length") {
-          // Shrinking length deletes indexed entries internally without
-          // invoking this Proxy's delete trap. Reconcile ownership so proxies
-          // for truncated rows cannot continue notifying this State.
-          notifyOwner(owner, "reconcile", undefined, mutation)
-        } else {
-          notifyOwner(owner, change, change === "add" ? normalized : undefined, mutation)
-        }
-      }
-      return updated
-    },
-    deleteProperty(target, property) {
-      const descriptor = Reflect.getOwnPropertyDescriptor(target, property)
-      const existed = descriptor !== undefined
-      const deleted = Reflect.deleteProperty(target, property)
-      if (deleted && existed) {
-        if (Array.isArray(target) && arrayIndex(property) !== undefined) markRootArrayNotDense(owner)
-        const change = descriptor && "value" in descriptor && reactiveContainer(unwrap(descriptor.value)) ? "reconcile" : "none"
-        notifyOwner(owner, change, undefined, {
-          kind: "delete",
-          target,
-          property,
-          previous: descriptor && "value" in descriptor ? descriptor.value : undefined,
-        })
-      }
-      return deleted
-    },
-    defineProperty(target, property, descriptor) {
-      const previous = Reflect.getOwnPropertyDescriptor(target, property)
-      const normalized = "value" in descriptor ? { ...descriptor, value: unwrap(descriptor.value) } : descriptor
-      const defined = Reflect.defineProperty(target, property, normalized)
-      const current = Reflect.getOwnPropertyDescriptor(target, property)
-      if (defined && !samePropertyDescriptor(previous, current)) {
-        const previousValue = previous && "value" in previous ? previous.value : undefined
-        const currentValue = current && "value" in current ? current.value : undefined
-        const change = Array.isArray(target) && property === "length"
-          ? "reconcile"
-          : ownershipChange(previousValue, currentValue, Boolean(previous && "value" in previous))
-        notifyOwner(owner, change, change === "add" ? currentValue : undefined, {
-          kind: "define",
-          target,
-          property,
-          previous: previousValue,
-          value: currentValue,
-        })
-      }
-      return defined
-    },
-    setPrototypeOf(target, prototype) {
-      const previous = Reflect.getPrototypeOf(target)
-      const updated = Reflect.setPrototypeOf(target, prototype)
-      if (updated && previous !== prototype) notifyOwner(owner, "reconcile", undefined, {
-        kind: "invalidate",
-        target,
-      })
-      return updated
-    },
-    preventExtensions(target) {
-      const wasExtensible = Reflect.isExtensible(target)
-      const updated = Reflect.preventExtensions(target)
-      if (updated && wasExtensible) notifyOwner(owner, "reconcile", undefined, {
-        kind: "invalidate",
-        target,
-      })
-      return updated
-    },
-  })
-  ;(owner.proxies ??= new WeakMap<StateRecord<unknown>, object>()).set(record, proxy)
+  const proxy = new Proxy(raw, new ReactiveProxyHandler(record, owner))
   record.proxies.set(raw, proxy)
   proxyRaws.set(proxy, raw)
   return proxy as T
+}
+
+/**
+ * Traps live on the prototype: proxying a collection row costs one small handler
+ * object rather than a method cache and a closure per trap.
+ */
+class ReactiveProxyHandler implements ProxyHandler<object> {
+  private methods: Map<PropertyKey, Function> | undefined
+
+  constructor(private readonly record: StateRecord<unknown>, private readonly owner: ReactiveOwner) {}
+
+  /** Only arrays and subscription hooks wrap methods, so allocate on demand. */
+  private get cache(): Map<PropertyKey, Function> {
+    return this.methods ??= new Map()
+  }
+
+  get(target: object, property: PropertyKey, receiver: unknown): unknown {
+    const { record, owner } = this
+    const raw = target
+    if (property === arraySubscriptionSnapshotSymbol && Array.isArray(target)) {
+      const cached = this.cache.get(property)
+      if (cached) return cached
+      const hook = () => snapshotStateArrayForSubscription(record, target)
+      this.cache.set(property, hook)
+      return hook
+    }
+    const result = Reflect.get(target, property, receiver)
+    const nativeMutator = Array.isArray(target) ? arrayMutators.get(property) : undefined
+    if (nativeMutator && result === nativeMutator) {
+      const cached = this.cache.get(property)
+      if (cached) return cached
+      const wrapper = function(this: unknown, ...arguments_: unknown[]) {
+        const actual = unwrap(this)
+        const actualOwner = typeof actual === "object" && actual !== null ? owners.get(actual as object) : undefined
+
+        // The overwhelmingly common path is invoking the mutator on the
+        // State proxy it came from. Execute the native operation against the
+        // raw array so thousands of index writes do not each bounce through
+        // Proxy set/delete traps. We still preserve one logical State
+        // notification and the ownership semantics of the operation.
+        if (actual === raw && actualOwner === owner && Array.isArray(actual)) {
+          const mutatorArguments = [...arguments_]
+          if (property === "push" || property === "unshift") {
+            for (let index = 0; index < mutatorArguments.length; index += 1) mutatorArguments[index] = unwrap(mutatorArguments[index])
+          } else if (property === "splice") {
+            for (let index = 2; index < mutatorArguments.length; index += 1) mutatorArguments[index] = unwrap(mutatorArguments[index])
+          } else if (property === "fill" && mutatorArguments.length > 0) {
+            mutatorArguments[0] = unwrap(mutatorArguments[0])
+          } else if (property === "sort" && typeof mutatorArguments[0] === "function") {
+            const compare = mutatorArguments[0] as (left: unknown, right: unknown) => number
+            mutatorArguments[0] = (left: unknown, right: unknown) => compare(wrap(left, record), wrap(right, record))
+          }
+
+          // Change detection only snapshots what the operation can touch:
+          // splice compares its removed and inserted items, fill its target
+          // range. Only reorderings (sort/reverse/copyWithin) need the full
+          // array, which they already traverse.
+          const previousLength = actual.length
+          const fillRange = property === "fill" ? relativeArrayRange(previousLength, mutatorArguments[1], mutatorArguments[2]) : undefined
+          const previous = property === "push" || property === "unshift" || property === "pop" || property === "shift" || property === "splice"
+            ? undefined
+            : fillRange
+              ? Array.prototype.slice.call(actual, fillRange.start, fillRange.end) as unknown[]
+              : Array.prototype.slice.call(actual) as unknown[]
+          const result = Reflect.apply(nativeMutator, actual, mutatorArguments)
+          const changed = property === "push" || property === "unshift"
+            ? mutatorArguments.length > 0
+            : property === "pop" || property === "shift"
+              ? previousLength > 0
+              : property === "splice"
+                ? !sameArraySnapshot(result as unknown[], mutatorArguments.slice(2))
+                : fillRange
+                  ? !sameArraySnapshot(previous ?? [], Array.prototype.slice.call(actual, fillRange.start, fillRange.end) as unknown[])
+                  : !sameArraySnapshot(previous ?? [], actual)
+
+          if (changed) {
+            const mutation: StateMutation = {
+              kind: "array",
+              target: actual,
+              method: String(property),
+              arguments: mutatorArguments,
+            }
+            if (property === "reverse" || property === "sort") {
+              notifyOwner(owner, "none", undefined, mutation)
+            } else if (property === "push" || property === "unshift") {
+              const additions = mutatorArguments.filter(value => reactiveContainer(unwrap(value)))
+              if (additions.length > 0) notifyOwnerAdditions(owner, additions, mutation)
+              else notifyOwner(owner, "none", undefined, mutation)
+            } else if (property === "pop" && reactiveContainer(unwrap(result))) {
+              notifyRootArrayRemoval(owner, result, mutation)
+            } else if ((property === "pop" || property === "shift") && !reactiveContainer(unwrap(result))) {
+              notifyOwner(owner, "none", undefined, mutation)
+            } else {
+              notifyOwner(owner, "reconcile", undefined, mutation)
+            }
+          }
+
+          if (property === "reverse" || property === "sort" || property === "copyWithin" || property === "fill") return this
+          if (property === "pop" || property === "shift") return wrap(result, record)
+          if (property === "splice" && Array.isArray(result)) return result.map(item => wrap(item, record))
+          return result
+        }
+
+        // Borrowed methods (`const push = first.value.push; push.call(second,
+        // ...)`) keep the fully generic Proxy path. This preserves JS method
+        // borrowing semantics without complicating the hot path above.
+        const batched = actualOwner ? ownerRecordSnapshot(actualOwner) : []
+        for (const affected of batched) beginBatch(affected)
+        let failed = false
+        let failure: unknown
+        let result: unknown
+        try {
+          result = Reflect.apply(nativeMutator, this, arguments_)
+        } catch (error) {
+          failed = true
+          failure = error
+        }
+        for (let index = batched.length - 1; index >= 0; index -= 1) {
+          try { endBatch(batched[index]) } catch (error) {
+            if (!failed) { failed = true; failure = error }
+          }
+        }
+        if (failed) throw failure
+        return result
+      }
+      this.cache.set(property, wrapper)
+      return wrapper
+    }
+    if (Array.isArray(target) && property === "map" && result === Array.prototype.map) {
+      const cached = this.cache.get(property)
+      if (cached) return cached
+      const wrapper = function(this: unknown, callback: unknown, thisArgument?: unknown) {
+        const actual = unwrap(this)
+        // Preserve ArraySpeciesCreate and borrowed-method semantics for
+        // exotic arrays. The fast path is intentionally only the ordinary
+        // State-array case produced by application data.
+        if (actual !== raw || !Array.isArray(actual) || typeof callback !== "function"
+          || Object.getPrototypeOf(actual) !== Array.prototype
+          || Object.prototype.hasOwnProperty.call(actual, "constructor")
+          || Array[Symbol.species] !== Array) {
+          return Reflect.apply(Array.prototype.map, this as object, [callback, thisArgument])
+        }
+        const length = actual.length
+        const mapped = new Array<unknown>(length)
+        for (let index = 0; index < length; index += 1) {
+          // Array.prototype.map checks presence at each step, then reads
+          // through the receiver. Preserve holes and getter semantics without
+          // allocating a descriptor and string key per ordinary data slot.
+          if (!(index in actual)) continue
+          const value = Reflect.get(actual, index, this as object)
+          mapped[index] = Reflect.apply(callback, thisArgument, [wrap(value, record), index, this])
+        }
+        return mapped
+      }
+      this.cache.set(property, wrapper)
+      return wrapper
+    }
+    return wrap(result, record)
+  }
+
+  set(target: object, property: PropertyKey, next: unknown): boolean {
+    const { record, owner } = this
+    const normalized = unwrap(next)
+    const descriptor = Reflect.getOwnPropertyDescriptor(target, property)
+    const previousLength = Array.isArray(target) ? target.length : undefined
+    const changed = !descriptor || !("value" in descriptor) || !Object.is(unwrap(descriptor.value), normalized)
+    const change = descriptor && "value" in descriptor
+      ? ownershipChange(descriptor.value, normalized)
+      : ownershipChange(undefined, normalized, false)
+    const previous = descriptor && "value" in descriptor ? unwrap(descriptor.value) : undefined
+    const updated = Reflect.set(target, property, normalized, target)
+    if (updated && changed) {
+      const mutation: StateMutation = { kind: "set", target, property, previous, value: normalized }
+      const index = Array.isArray(target) ? arrayIndex(property) : undefined
+      if (index !== undefined) {
+        if (previousLength !== undefined && index > previousLength) markRootArrayNotDense(owner)
+        notifyRootArraySlot(owner, previous, normalized, mutation)
+      } else if (Array.isArray(target) && property === "length") {
+        // Shrinking length deletes indexed entries internally without
+        // invoking this Proxy's delete trap. Reconcile ownership so proxies
+        // for truncated rows cannot continue notifying this State.
+        notifyOwner(owner, "reconcile", undefined, mutation)
+      } else {
+        notifyOwner(owner, change, change === "add" ? normalized : undefined, mutation)
+      }
+    }
+    return updated
+  }
+
+  deleteProperty(target: object, property: PropertyKey): boolean {
+    const { record, owner } = this
+    const descriptor = Reflect.getOwnPropertyDescriptor(target, property)
+    const existed = descriptor !== undefined
+    const deleted = Reflect.deleteProperty(target, property)
+    if (deleted && existed) {
+      if (Array.isArray(target) && arrayIndex(property) !== undefined) markRootArrayNotDense(owner)
+      const change = descriptor && "value" in descriptor && reactiveContainer(unwrap(descriptor.value)) ? "reconcile" : "none"
+      notifyOwner(owner, change, undefined, {
+        kind: "delete",
+        target,
+        property,
+        previous: descriptor && "value" in descriptor ? descriptor.value : undefined,
+      })
+    }
+    return deleted
+  }
+
+  defineProperty(target: object, property: PropertyKey, descriptor: PropertyDescriptor): boolean {
+    const { record, owner } = this
+    const previous = Reflect.getOwnPropertyDescriptor(target, property)
+    const normalized = "value" in descriptor ? { ...descriptor, value: unwrap(descriptor.value) } : descriptor
+    const defined = Reflect.defineProperty(target, property, normalized)
+    const current = Reflect.getOwnPropertyDescriptor(target, property)
+    if (defined && !samePropertyDescriptor(previous, current)) {
+      const previousValue = previous && "value" in previous ? previous.value : undefined
+      const currentValue = current && "value" in current ? current.value : undefined
+      const change = Array.isArray(target) && property === "length"
+        ? "reconcile"
+        : ownershipChange(previousValue, currentValue, Boolean(previous && "value" in previous))
+      notifyOwner(owner, change, change === "add" ? currentValue : undefined, {
+        kind: "define",
+        target,
+        property,
+        previous: previousValue,
+        value: currentValue,
+      })
+    }
+    return defined
+  }
+
+  setPrototypeOf(target: object, prototype: object | null): boolean {
+    const { record, owner } = this
+    const previous = Reflect.getPrototypeOf(target)
+    const updated = Reflect.setPrototypeOf(target, prototype)
+    if (updated && previous !== prototype) notifyOwner(owner, "reconcile", undefined, {
+      kind: "invalidate",
+      target,
+    })
+    return updated
+  }
+
+  preventExtensions(target: object): boolean {
+    const { record, owner } = this
+    const wasExtensible = Reflect.isExtensible(target)
+    const updated = Reflect.preventExtensions(target)
+    if (updated && wasExtensible) notifyOwner(owner, "reconcile", undefined, {
+      kind: "invalidate",
+      target,
+    })
+    return updated
+  }
 }
 
 /** Shallow State preserves the supplied reference and observes replacements
@@ -1299,9 +1476,13 @@ export function State<T>(initial: T, options?: { readonly shallow: boolean }): S
         ? replaceShallowRootArrayOwnership(record as StateRecord<unknown>, previous, rawNext)
         : undefined
       const preservedShallowOwnership = shallowReplacement !== undefined
-      if (!preservedShallowOwnership) detach(record as StateRecord<unknown>)
       record.current = wrap(rawNext, record as StateRecord<unknown>) as T
-      if (record.listeners.size && !preservedShallowOwnership) reconcile(record as StateRecord<unknown>)
+      if (record.listeners.size && !preservedShallowOwnership
+        && !replaceCountedOwnership(record as StateRecord<unknown>, previous, rawNext)) {
+        reconcile(record as StateRecord<unknown>)
+      } else if (!record.listeners.size && !preservedShallowOwnership) {
+        detach(record as StateRecord<unknown>)
+      }
       const localized = shallowReplacement?.localized
       notify(record as StateRecord<unknown>, localized
         ? {

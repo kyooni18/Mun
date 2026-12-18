@@ -17,7 +17,7 @@ import {
   viewElement,
   viewFragment,
 } from "./graph.js"
-import { compiledCollectionContent, compiledCollectionPlanOf, keyedCollectionChildKey, keyedCollectionView } from "./graph/nodes.js"
+import { compiledCollectionContent, collectionRowMemoOf, compiledCollectionPlanOf, keyedCollectionChildKey, keyedCollectionView } from "./graph/nodes.js"
 import { viewElementOwned } from "./graph/element-internal.js"
 import type { MunCustomElementAttributes, MunHtmlAttributes, MunHtmlTagName } from "./html.js"
 import { layoutLength } from "./layout.js"
@@ -762,6 +762,7 @@ const ForEachType = defineBuiltinView<ForEachProps<unknown>>(
       {
         indexIndependent: false,
         compiled,
+        ...collectionRowMemoOf(content),
         ...(stateSource ? { readItems: () => requireCollectionItems(stateSource.value) } : {}),
         onDuplicateKey: display => warnForEachIdentity(`ForEach contains duplicate key "${display}"; state identity is ambiguous.`),
       },

@@ -10,8 +10,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type RefObject,
-  type ReactNode,
-} from "react"
+  type ReactNode, version as reactVersion } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import {
   animationCSSStyle,
@@ -496,9 +495,11 @@ function applyProps(content: ReactNode, extra: Record<string, unknown>): ReactNo
     // .onHover + .onLongPressGesture); run the inner handler first, then the new one.
     const composed: Record<string, unknown> = {}
     for (const key of Object.keys(appliedExtra)) {
+      // Only handler names are read back: `current.key` is a React warning getter.
+      if (!/^on[A-Z]/.test(key)) continue
       const next = appliedExtra[key]
       const before = current[key]
-      if (typeof next === "function" && typeof before === "function" && before !== next && /^on[A-Z]/.test(key)) {
+      if (typeof next === "function" && typeof before === "function" && before !== next) {
         composed[key] = (...args: unknown[]) => { (before as (...values: unknown[]) => void)(...args); (next as (...values: unknown[]) => void)(...args) }
       }
     }
@@ -511,6 +512,16 @@ function applyProps(content: ReactNode, extra: Record<string, unknown>): ReactNo
     return cloneElement(element, props)
   }
   return createElement(Fragment, null, content)
+}
+
+// React 18 writes object props on custom elements as "[object Object]" (running
+// toString); React 19 and the other Mün renderers leave them unserialized.
+const stringifiesCustomElementObjects = Number.parseInt(reactVersion, 10) < 19
+
+function withoutObjectProps(props: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!props) return props
+  return Object.fromEntries(Object.entries(props).filter(([name, value]) =>
+    name === "style" || name === "ref" || name === "children" || value === null || typeof value !== "object"))
 }
 
 function normalizeElementProps(props: Record<string, unknown> | null): Record<string, unknown> | null {
@@ -1232,7 +1243,8 @@ function compileReactTemplate(value: CompiledTemplateValue): ReactTemplateFactor
 const renderer: MunRenderer<ReactNode> = {
   element(type, props, ...children) {
     const component = isForeignComponent(type) ? type.component : type
-    const normalizedProps = normalizeForeignProps(type, props, children)
+    let normalizedProps = normalizeForeignProps(type, props, children)
+    if (stringifiesCustomElementObjects && typeof component === "string" && component.includes("-")) normalizedProps = withoutObjectProps(normalizedProps)
     if (typeof component === "string" && isContinuousCornerStyle(normalizedProps?.style)) {
       return createElement(ContinuousCornerHost, { as: component, ...(normalizedProps ?? {}) } as ContinuousCornerHostProps, ...children)
     }

@@ -1,5 +1,18 @@
 # Mun rendering engine — performance audit
 
+## 2026-12-14 — check of the external v0.2.3 performance report
+
+Chromium, macOS, 5,000 rows, medians. Measured on a fresh build, not the report's prebuilt bundle.
+
+| Report claim | Result |
+|---|---|
+| Compiled full-array replacement is slower than generic (98 ms) | Not reproduced: 8.3 ms compiled, 12.0 ms generic before this pass |
+| Sparse Patch IR is the highest-return change | Rejected: one dirty slot costs 62 ns at 32 slots, 395 ns at 256 |
+| Array replacement is expensive | Confirmed, mostly State bookkeeping. Fixed in part: `state.single` 3.3 → 2.4 ms, `state.full` 7.4 → 4.9 ms, `mun.web.compiled.single` 3.1 → ~1.9 ms |
+| Generic path allocates candidate DOM | Confirmed and open: `benchmarks/nested-rows.mjs` updates one nested row in ~35 ms and creates 35,001 nodes (Vue `h()`: 3.6 ms, 0 nodes). Authored `.mun` behaves the same; the flat single-element rows in the main benchmark hide it |
+
+---
+
 ## Status after the 2026-10-26 fix pass
 
 Every finding below was reviewed against the code. The table shows what changed (commit), what was measured in a real Chromium browser, and what was deliberately left alone. Unit suites: 413 pass / 1 fail before and after (the failing `render Transactions feed the initial Web animation wrapper` test predates this work). New browser regression tests: `pnpm test:browser:layout` (`tests/layout-browser.test.mjs`).

@@ -110,6 +110,9 @@ export function combineDomRefs(previous: unknown, incoming: unknown): unknown {
   return combined
 }
 
+/** The DOM event type a handler prop listens to. */
+export function domEventName(key: string): string { return domEvent(key).name }
+
 function domEvent(key: string): { readonly name: string; readonly capture: boolean; readonly storageKey: string } {
   const raw = key.slice(2)
   const capture = raw.endsWith("Capture") && raw !== "GotPointerCapture" && raw !== "LostPointerCapture"
@@ -520,6 +523,8 @@ export function patchDomProps(
   motionPolicy?: DomStyleMotionPolicy,
   attributeMotionPolicy?: DomAttributeMotionPolicy,
 ): void {
+  // Patching a lazily hydrated row activates it with these props.
+  if (context.lazyHydratedRows) context.lazyHydratedRows.delete(element)
   rememberDomKey(element, next, context)
   const renderable = renderableDomProps(next)
   const previousStored = context.domProps.get(element)

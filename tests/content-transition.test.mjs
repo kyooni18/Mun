@@ -138,6 +138,8 @@ test("automatic replacement treats ordinal icon-pack layers as geometry and morp
   const unmount = mount(App(), container)
   const oldPath = container.querySelector("path")?.getAttribute("d")
   assert.ok(oldPath)
+  // The content transition runtime loads when a view first declares one.
+  await new Promise(resolve => setImmediate(resolve))
 
   symbol.value = second
   await flush()

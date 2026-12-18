@@ -685,6 +685,58 @@ test("State shallow array replacement preserves retained row ownership without r
   unsubscribe()
 })
 
+test("State nested replacement moves ownership only for changed rows", () => {
+  let ownKeysCalls = 0
+  const row = index => new Proxy({ count: index, tags: [index] }, {
+    ownKeys(value) { ownKeysCalls += 1; return Reflect.ownKeys(value) },
+  })
+  const state = State({ rows: Array.from({ length: 32 }, (_, index) => row(index)), selected: -1 })
+  let notifications = 0
+  const unsubscribe = subscribeState(state, () => { notifications += 1 })
+  const removed = state.value.rows[0]
+  const retained = state.value.rows[31]
+  const shared = state.value.rows[5]
+  ownKeysCalls = 0
+
+  // The removed row also stays reachable once, through a second reference.
+  state.value = { rows: [row(100), ...state.value.rows.slice(1)], selected: 5, alias: [shared] }
+  assert.equal(ownKeysCalls, 1, "only the new row is scanned")
+  notifications = 0
+  retained.count += 1
+  retained.tags.push(1)
+  assert.equal(notifications, 2)
+  notifications = 0
+  removed.count += 1
+  assert.equal(notifications, 0)
+
+  // Dropping one of two references keeps the row owned; dropping both releases it.
+  state.value = { rows: state.value.rows.filter(item => item.count !== 5), selected: -1, alias: state.value.alias }
+  notifications = 0
+  shared.count += 1
+  assert.equal(notifications, 1)
+  state.value = { rows: state.value.rows, selected: -1 }
+  notifications = 0
+  shared.count += 1
+  assert.equal(notifications, 0)
+
+  // Rows that only change position stay owned through the paired replacement.
+  const [head, second] = state.value.rows
+  state.value = { rows: [second, head, ...state.value.rows.slice(2)], selected: -1 }
+  notifications = 0
+  head.count += 1
+  second.tags.push(2)
+  assert.equal(notifications, 2)
+
+  // A nested proxy mutation falls back to a full reconcile and stays exact.
+  const added = { count: 7 }
+  state.value.rows.push(added)
+  state.value = { rows: state.value.rows.slice(1), selected: 1 }
+  notifications = 0
+  state.value.rows.at(-1).count += 1
+  assert.equal(notifications, 1)
+  unsubscribe()
+})
+
 test("compiler State array map helper preserves State semantics while avoiding row proxy reads", () => {
   const state = State([{ id: 0, value: "0" }, { id: 1, value: "1" }, { id: 2, value: "2" }])
   let notifications = 0
@@ -1951,5 +2003,21 @@ test("shallow State subscriptions never traverse their value", () => {
   const stop = subscribeState(state, () => {})
   assert.equal(state.value, value)
   state.value = null
+  stop()
+})
+
+test("a hole plus an extra key is not mistaken for a dense single-slot replacement", () => {
+  const rows = [{ value: 0 }, { value: 1 }]
+  const state = State(rows)
+  let notifications = 0
+  const stop = subscribeState(state, () => { notifications += 1 })
+  // Same own-key count as a dense two-row array: "0", "extra", "length".
+  const next = [rows[0]]
+  next.length = 2
+  next.extra = { value: 2 }
+  state.value = next
+  notifications = 0
+  state.value.extra.value = 3
+  assert.equal(notifications, 1)
   stop()
 })

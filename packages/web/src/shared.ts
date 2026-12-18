@@ -1,7 +1,7 @@
 import type { LazyMeasurementIndex } from "./lazy-index.js"
 import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "@mun-ui/core/corners"
-import { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
+import { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
 import { controlStyleProps } from "./control-styles.js"
 import { textLayoutStyle } from "./text-layout.js"
 import { symbolRenderingProps } from "./symbols.js"
@@ -671,6 +671,19 @@ export interface DomRenderContext {
   readonly eventListeners: WeakMap<Element, Map<string, EventListener>>
   eventTargetCount: number
   readonly domKeys: WeakMap<Node, string | number | undefined>
+  /** What each skippable collection row last rendered. Any other writer must drop the entry. */
+  /** Hydrated rows not yet activated (see lazy-rows.ts), and the events that activate them. */
+  lazyHydratedRows?: WeakMap<Element, import("./lazy-rows.js").LazyHydratedRow>
+  lazyRowEvents?: Set<string>
+  /** True while the first render of an empty container builds its detached tree. */
+  initialMount?: boolean
+  rowMemos: WeakMap<Node, { readonly item: unknown; readonly values: readonly unknown[] }>
+  /** Keys and memo values each split collection last computed, by owner and identity. */
+  readonly splitRows: Map<string, SplitCollectionRows>
+  /** The row nodes each split collection last patched, valid while `rowMemoGeneration` is unchanged. */
+  readonly splitNodes: Map<string, { readonly generation: number; readonly nodes: readonly Node[] }>
+  /** Bumped whenever remembered rows may have been written by anything but HostPatch. */
+  rowMemoGeneration: number
   /** Parents that have ever owned a keyed direct child in this mount. */
   readonly keyedParents: WeakSet<Node>
   hasDomKeys: boolean

@@ -429,7 +429,7 @@ function ensureImports(source: string, includeViewBuiltins = false): string {
     : []
   const required = [...new Set([...callableRequired, ...valueRequired, ...viewRequired])]
   let result = source
-  const internalRequired = ["compiledCollectionContent", "mapStateArrayData"].filter(name => new RegExp(`\\b${name}\\s*\\(`).test(source))
+  const internalRequired = ["compiledCollectionContent", "memoizedCollectionContent", "mapStateArrayData"].filter(name => new RegExp(`\\b${name}\\s*\\(`).test(source))
   if (required.length === 0 && internalRequired.length === 0) return result
   const imports = [...result.matchAll(/import\s*\{([^}]*)\}\s*from\s*(["'])(@mun-ui\/core\/compat|@mun-ui\/react)\2[\t ]*;?/g)]
   // Respect local named bindings from every entrypoint, including @mun-ui/core

@@ -119,6 +119,27 @@ event/action slots, and keyed collection templates. Those extensions must
 preserve the same rule: code the compiler cannot prove remains a normal Mün
 graph and is handled by the existing traversal.
 
+## Collection row memo and row shape
+
+For a `ForEach` row the compiler can prove is built only from `Element` calls,
+it wraps the row builder in `memoizedCollectionContent(content, inputs, shape)`.
+
+- `inputs(row, index)` returns every value the row reads apart from constants
+  and event handlers. The Web patcher skips a row whose item identity and input
+  values are unchanged, without building its View graph. Records are seeded at
+  mount and hydration, so the first update already skips.
+- `shape` is the row's static structure: tags, attribute names and, for each
+  value, either a constant or an index into `inputs`. SSR writes each row from
+  the shape and the values without constructing graph nodes. Event handlers are
+  not part of the shape because they are not serialized.
+
+The proof is conservative. Anything else in a row (a custom View, a modifier, a
+call, a spread, a State read the compiler cannot name) leaves the row on the
+ordinary path. A handler may only close over values the inputs cover, so a
+skipped row cannot keep a stale closure. `tests/web-host-patch.test.mjs` checks
+the skip, the invalidation, the rejections and byte parity between shape-written
+and graph-written SSR.
+
 ## Compute planning and Kernel IR
 
 The compiler now has one shared syntax-level effect analysis for data-oriented

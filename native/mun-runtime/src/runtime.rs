@@ -3036,7 +3036,11 @@ impl Runtime {
     }
 
     /// Map each active node id to its first match in DFS order.
-    fn index_active_nodes<'a>(&'a self, node: &'a UiNode, index: &mut HashMap<&'a str, &'a UiNode>) {
+    fn index_active_nodes<'a>(
+        &'a self,
+        node: &'a UiNode,
+        index: &mut HashMap<&'a str, &'a UiNode>,
+    ) {
         if !matches!(node, UiNode::Conditional { .. }) {
             index.entry(node.base().id.as_str()).or_insert(node);
         }

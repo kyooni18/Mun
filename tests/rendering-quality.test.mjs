@@ -131,6 +131,8 @@ test("live blur and canvas rendering share quality, pacing, freezing and restora
     )
     const container = b.owner.document.querySelector("main")
     dispose = mount(graph, container)
+    // The GPU island runtime loads on first use.
+    await new Promise(resolve => setImmediate(resolve))
     await initial(b)
     const controller = getRenderingQuality(b.owner)
     const blur = container.querySelector("[data-pb-amount]")

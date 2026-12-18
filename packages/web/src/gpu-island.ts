@@ -844,7 +844,12 @@ export async function createParticleFieldGPUIsland(
   }
 }
 
-const mountedParticleFields = new WeakMap<HTMLCanvasElement, () => void>()
+const mountedParticleFields = {
+  get: (canvas: HTMLCanvasElement) => mountedDisposers.get(canvas),
+  set: (canvas: HTMLCanvasElement, dispose: () => void) => { mountedDisposers.set(canvas, dispose); setGPUIslandCanvasDisposer(canvas, dispose) },
+  delete: (canvas: HTMLCanvasElement) => { mountedDisposers.delete(canvas); setGPUIslandCanvasDisposer(canvas, undefined) },
+}
+const mountedDisposers = new WeakMap<HTMLCanvasElement, () => void>()
 const sharedGpuDevices = new WeakMap<object, Promise<Readonly<{
   device: unknown
   format: string
@@ -1173,4 +1178,5 @@ export function mountParticleFieldGPUIslandCanvas(
 export function disposeParticleFieldGPUIslandCanvas(canvas: HTMLCanvasElement): void {
   mountedParticleFields.get(canvas)?.()
 }
+import { setGPUIslandCanvasDisposer } from "./gpu-island-registry.js"
 import type { GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
