@@ -1,0 +1,157 @@
+$ pnpm run build:workspace && node benchmarks/compare/run.mjs
+$ pnpm -r --filter "./packages/*" run build
+Scope: 13 of 15 workspace projects
+packages/execution build$ node scripts/build.mjs
+packages/desktop build$ tsc -p tsconfig.json
+packages/desktop build: Done
+packages/execution build: Done
+packages/animation build$ node scripts/build.mjs
+packages/core build$ tsc -p tsconfig.json
+packages/animation build: Done
+packages/core build: Done
+packages/react build$ rm -rf dist && tsc -p tsconfig.json
+packages/compiler build$ tsc -p tsconfig.json
+packages/progressive-blur build$ tsc -p tsconfig.json
+packages/vue build$ tsc -p tsconfig.json
+packages/progressive-blur build: Done
+packages/web build$ tsc -p tsconfig.json
+packages/vue build: Done
+packages/react build: Done
+packages/compiler build: Done
+packages/web build: Done
+packages/legacy-react build$ rm -rf dist && tsc -p tsconfig.json
+packages/vite build$ tsc -p tsconfig.json
+packages/vite build: Done
+packages/legacy-react build: Done
+packages/astro build$ tsc -p tsconfig.json
+packages/astro build: Done
+packages/create-mun build$ node --check bin/create-mun.mjs
+packages/create-mun build: Done
+done 100
+done 1000
+done 5000
+done 10000
+{
+  cpu: 'Apple M4 Pro',
+  cores: 12,
+  os: '27.3.0',
+  node: 'v26.15.0',
+  rounds: 11,
+  warmups: 3,
+  versions: {
+    vue: '3.5.44',
+    react: '19.3.1',
+    'react-dom': '19.3.1',
+    vite: '8.3.5',
+    'babel-plugin-react-compiler': '1.0.0'
+  },
+  browser: 'Chromium 156.0.8078.4 (headless)'
+}
+bundle {
+  mun: { entryGzip: 104558, bytes: 631422, gzip: 163390, chunks: 9 },
+  vue: { entryGzip: 28375, bytes: 92028, gzip: 28375, chunks: 1 }
+}
+
+100 rows (median ms; heapKB in KB)
+                           mun            vue
+            ssr           0.46           0.10
+          mount           1.70           1.10
+        hydrate           0.60           0.10
+         single           0.40           0.10
+          tenth           0.30           0.00
+           full           0.70           0.10
+         select           0.20           0.00
+         append           1.20           0.20
+        prepend           0.40           0.10
+         remove           0.30           0.00
+           swap           0.30           0.10
+        reverse           0.40           0.20
+          clear           0.40           0.10
+  single:steady           0.40           0.10
+   single:burst           0.30           0.10
+ single:focused           0.30           0.10
+  select:steady           0.40           0.20
+   select:burst           0.80           0.20
+ select:focused           0.60           0.20
+    full:steady           1.00           0.10
+     full:burst           0.90           0.10
+   full:focused           0.80           0.20
+         heapKB            578            264
+
+1000 rows (median ms; heapKB in KB)
+                           mun            vue
+            ssr           1.25           0.32
+          mount          11.40           9.00
+        hydrate           2.70           1.20
+         single           1.30           0.30
+          tenth           1.70           0.30
+           full           5.40           0.60
+         select           0.70           0.30
+         append           2.30           0.40
+        prepend           1.60           0.30
+         remove           1.50           0.30
+           swap           1.40           0.40
+        reverse           2.50           1.40
+          clear           2.30           1.20
+  single:steady           0.60           0.40
+   single:burst           0.80           0.40
+ single:focused           0.60           0.30
+  select:steady           0.70           0.80
+   select:burst           0.50           0.40
+ select:focused           0.50           0.60
+    full:steady           5.00           0.70
+     full:burst           6.10           0.90
+   full:focused           5.30           0.80
+         heapKB           1010           1208
+
+5000 rows (median ms; heapKB in KB)
+                           mun            vue
+            ssr           4.66           1.30
+          mount          54.40          44.80
+        hydrate          11.20           4.90
+         single           4.90           1.10
+          tenth           7.20           1.70
+           full          26.80           4.70
+         select           3.70           1.10
+         append           8.00           1.30
+        prepend           7.20           1.10
+         remove           7.00           1.20
+           swap           6.80           1.50
+        reverse          12.90           8.00
+          clear          12.50           6.40
+  single:steady           2.00           1.10
+   single:burst           2.70           1.10
+ single:focused           2.20           1.10
+  select:steady           1.20           1.10
+   select:burst           1.00           1.20
+ select:focused           1.00           1.10
+    full:steady          28.20           5.40
+     full:burst          35.20           6.70
+   full:focused          37.70           5.80
+         heapKB           2551           4925
+
+10000 rows (median ms; heapKB in KB)
+                           mun            vue
+            ssr          11.26           2.66
+          mount            101          87.00
+        hydrate          23.60          12.20
+         single           8.80           2.80
+          tenth          13.50           3.80
+           full          55.70           9.30
+         select           4.00           2.30
+         append          14.90           2.50
+        prepend          16.90           2.50
+         remove          16.40           2.50
+           swap          14.70           3.10
+        reverse          28.50          15.40
+          clear          24.30          11.80
+  single:steady           3.60           2.10
+   single:burst           5.60           2.20
+ single:focused           3.70           2.10
+  select:steady           1.60           2.00
+   select:burst           1.60           2.10
+ select:focused           1.70           2.50
+    full:steady          52.00          12.20
+     full:burst          62.60          14.50
+   full:focused          50.80          13.20
+         heapKB           4456           9587
