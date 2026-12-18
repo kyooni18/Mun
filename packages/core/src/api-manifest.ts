@@ -1,4 +1,5 @@
 import type { SemanticInitializerParameter, SemanticInitializerSymbol } from "./semantic.js"
+import { webAccessibilityTraits } from "./web-accessibility-traits.js"
 
 /**
  * The one SwiftUI parity contract for Mün.
@@ -469,11 +470,6 @@ const values = Object.freeze([
 const alignmentDefault = labeled("alignment", "string", false)
 
 /** A modifier implemented only by the legacy graph: its SDK signatures plus compat behavior. */
-/** Traits the web maps (see graph/accessibility-traits.ts); any other trait name is a compile error. */
-export const webAccessibilityTraits = Object.freeze({
-  add: Object.freeze(["isSelected", "isToggle", "isModal", "isHeader", "isLink", "isButton", "isSearchField"] as const),
-  remove: Object.freeze(["isSelected", "isToggle", "isModal"] as const),
-})
 
 /** Implicit members each web accessibility modifier accepts; any other is a compile error. */
 export const webAccessibilityMembers = Object.freeze({
@@ -1039,3 +1035,4 @@ export function swiftUIViewNames(): readonly string[] {
 export function swiftUINativeViewNames(): readonly string[] {
   return Object.entries(views as Readonly<Record<string, SwiftUIViewSpec>>).filter(([, spec]) => spec.initializers.some(initializer => initializer.native)).map(([name]) => name)
 }
+export { webAccessibilityTraits }

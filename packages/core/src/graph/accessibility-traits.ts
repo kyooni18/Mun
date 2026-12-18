@@ -10,7 +10,7 @@
  * `webAccessibilityTraits` in api-manifest.ts); a mapped trait on a host where
  * it means nothing (`.isSearchField` on a Button) logs one console warning.
  */
-import { webAccessibilityTraits } from "../api-manifest.js"
+import { webAccessibilityTraits } from "../web-accessibility-traits.js"
 
 type Host = "button" | "link" | "textInput" | "other"
 
