@@ -926,23 +926,33 @@ function glyphSpan(overlay: HTMLElement, spec: TextGlyphSpec): HTMLSpanElement {
     return span
   }
   const inner = overlay.ownerDocument.createElement("span")
-  // Show only this place's own ink. Negative letter-spacing lets a neighbour's
-  // glyph overhang into this window; unpainted neighbours keep the shaping but
-  // no longer leave a sliver of their edge at the clip boundary.
-  const ghost = (text: string) => {
-    const part = overlay.ownerDocument.createElement("span")
-    part.style.color = "transparent"
-    part.textContent = text
-    return part
+  const ownText = context.text.slice(context.before.length, context.text.length - context.after.length)
+  if (/[\p{L}\p{N}]/u.test(ownText)) {
+    // Show only this place's own ink. Negative letter-spacing lets a neighbour's
+    // glyph overhang into this window; unpainted neighbours keep the shaping but
+    // no longer leave a sliver of their edge at the clip boundary. No clip-path:
+    // a clip edge inside the blurred element showed as a hairline.
+    const ghost = (text: string) => {
+      const part = overlay.ownerDocument.createElement("span")
+      part.style.color = "transparent"
+      part.textContent = text
+      return part
+    }
+    const own = overlay.ownerDocument.createElement("span")
+    own.textContent = ownText
+    if (context.before) inner.appendChild(ghost(context.before))
+    inner.appendChild(own)
+    if (context.after) inner.appendChild(ghost(context.after))
+    inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;width:${context.rowWidth}px;white-space:pre`
+  } else {
+    // Punctuation such as a colon is raised by contextual shaping against its
+    // neighbouring digits (New York in WebKit). Splitting the row into inline
+    // elements shapes it alone, and it drops. Keep one unbroken text node and
+    // clip to the place instead; a colon has no overhanging ink to leak.
+    inner.textContent = context.text
+    const right = context.rowWidth - context.lead - context.width
+    inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;width:${context.rowWidth}px;white-space:pre;clip-path:inset(-200% ${right}px -200% ${context.lead}px)`
   }
-  const own = overlay.ownerDocument.createElement("span")
-  own.textContent = context.text.slice(context.before.length, context.text.length - context.after.length)
-  if (context.before) inner.appendChild(ghost(context.before))
-  inner.appendChild(own)
-  if (context.after) inner.appendChild(ghost(context.after))
-  // No clip-path: the transparent neighbours already hide everything but this
-  // place, and a clip edge inside the blurred element showed as a hairline.
-  inner.style.cssText = `position:absolute;left:${-context.lead}px;top:0;width:${context.rowWidth}px;white-space:pre`
   span.appendChild(inner)
   span.style.width = `${context.width}px`
   span.style.height = "100%"

@@ -38,16 +38,16 @@ const Measured = defineView("Measured", { initializers: [initializer("Measured()
 mount(VStack(Sidebar(), Measured()), document.getElementById("root"))
 `
 
-async function openPage(source, ready = "[data-mun-lazy-item]") {
+async function openPage(source, ready = "[data-mun-lazy-item]", engine = "chromium") {
   const { build } = await importEsbuild()
-  const { chromium } = await import("@playwright/test")
+  const playwright = await import("@playwright/test")
   const bundle = await build({ stdin: { contents: source, resolveDir: process.cwd(), loader: "js" }, bundle: true, format: "iife", write: false, logLevel: "silent" })
   const script = bundle.outputFiles[0].text
   const server = createServer((request, response) => {
     if (request.url === "/bundle.js") response.end(script)
     else response.end('<!doctype html><body style="margin:0"><div id="root"></div><script src="/bundle.js"></script></body>')
   }).listen(0)
-  const browser = await chromium.launch({ headless: true, ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
+  const browser = await playwright[engine].launch({ headless: true, ...(engine === "chromium" && process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
   const errors = []
   page.on("pageerror", error => errors.push(error))
@@ -357,6 +357,40 @@ test("rolling clock hands off individual places and reveals the live text on pag
         color: document.querySelector("#root").style.color }
     })
     assert.deepEqual(result, { visible: "1", upward: true, blur: "blur(5.25px)", shaped: "1:00", sharp: 3, layers: 0, color: "" })
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
+// WebKit shapes each inline element on its own. Splitting the row into spans
+// made New York draw a lone colon low; the rolling colon must match the live one.
+test("rolling clock keeps the colon where the live text draws it in WebKit", async () => {
+  const source = `
+    import { Animation, ContentTransition } from "${fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url))}"
+    import { playWebTextContentTransition } from "${fileURLToPath(new URL("../packages/web/dist/content-transition.js", import.meta.url))}"
+    const clock = document.querySelector("#root")
+    clock.style.cssText = "position:absolute;left:40px;top:40px;font:300 50.7px/1.05 ui-serif;letter-spacing:-0.01em;font-variant-numeric:tabular-nums;width:fit-content"
+    clock.textContent = "1:20"
+    window.roll = to => {
+      const from = clock.textContent, box = clock.getBoundingClientRect()
+      clock.textContent = to
+      return playWebTextContentTransition(clock, from, to, ContentTransition.numericText(), Animation.linear(5), box)
+    }
+  `
+  const { page, errors, close } = await openPage(source, "#root", "webkit")
+  try {
+    const rect = await page.evaluate(() => {
+      const node = document.querySelector("#root").firstChild
+      const range = document.createRange()
+      range.setStart(node, 1); range.setEnd(node, 2)
+      const box = range.getBoundingClientRect()
+      return { x: Math.floor(box.left), y: 30, width: Math.ceil(box.width), height: 90 }
+    })
+    const settled = await page.screenshot({ clip: rect })
+    await page.evaluate(() => window.roll("1:21"))
+    await page.waitForTimeout(400)
+    assert.equal(await page.evaluate(() => document.querySelectorAll("[data-mun-text-transition-layer]").length), 1)
+    const rolling = await page.screenshot({ clip: rect })
+    assert.ok(settled.equals(rolling), "the rolling colon is drawn where the live colon is")
     assert.deepEqual(errors, [])
   } finally { await close() }
 })
