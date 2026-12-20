@@ -394,3 +394,35 @@ test("rolling clock keeps the colon where the live text draws it in WebKit", asy
     assert.deepEqual(errors, [])
   } finally { await close() }
 })
+
+// The last engine tick lands near, not on, the target. The overlay must render
+// the exact final state (no transform, opacity or filter left on arriving
+// glyphs) before it hands back to the live text, or the swap visibly jumps.
+test("a finished text roll renders its exact final state before revealing the live text", async () => {
+  const source = `
+    import { Animation, ContentTransition } from "${fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url))}"
+    import { playWebTextContentTransition } from "${fileURLToPath(new URL("../packages/web/dist/content-transition.js", import.meta.url))}"
+    const label = document.querySelector("#root")
+    label.style.cssText = "position:absolute;left:40px;top:40px;font:600 48px/1.1 system-ui;width:fit-content"
+    label.textContent = "9"
+    window.roll = to => new Promise(resolve => {
+      const from = label.textContent, box = label.getBoundingClientRect()
+      label.textContent = to
+      new MutationObserver((records, observer) => {
+        for (const record of records) for (const node of record.removedNodes) {
+          if (!node.matches?.("[data-mun-text-transition-layer]")) continue
+          observer.disconnect()
+          resolve([...node.querySelectorAll('[data-mun-text-place="in"]')].map(place => [place.style.transform, place.style.opacity, place.style.filter].join("|")))
+        }
+      }).observe(document.body, { childList: true })
+      playWebTextContentTransition(label, from, to, ContentTransition.numericText(), Animation.easeOut(0.2), box)
+    })
+  `
+  const { page, errors, close } = await openPage(source, "#root")
+  try {
+    const arriving = await page.evaluate(() => window.roll("10"))
+    assert.ok(arriving.length > 0)
+    assert.deepEqual(arriving, arriving.map(() => "||"))
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})

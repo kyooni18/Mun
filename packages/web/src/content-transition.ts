@@ -1061,8 +1061,11 @@ function runTextTransition(
       // rasterizes it with the same subpixel policy as ordinary inline text.
       const lead = glyph.spec.context?.lead ?? glyph.spec.lead ?? 0
       glyph.span.style.transform = x === lead && y === 0 && scale === 1 ? "" : `translate(${x - lead}px, ${y}px)${scale === 1 ? "" : ` scale(${scale})`}`
-      if (glyph.fades || opacity !== 1) glyph.span.style.opacity = String(opacity)
-      if (glyph.blurs) glyph.span.style.filter = `blur(${blur}px)`
+      // A glyph at rest drops opacity and filter entirely: either one moves the
+      // text into its own layer, rasterized with different antialiasing than
+      // the live text, and the hand-back to it would visibly jump.
+      if (glyph.fades || opacity !== 1) glyph.span.style.opacity = opacity === 1 ? "" : String(opacity)
+      if (glyph.blurs) glyph.span.style.filter = blur === 0 ? "" : `blur(${blur}px)`
     }
   }
 
@@ -1074,7 +1077,10 @@ function runTextTransition(
   let anchored = false
   let done = false
   let handle: MotionHandle | undefined
+  let landing: number | undefined
   const end = () => {
+    if (landing !== undefined) element.ownerDocument.defaultView?.cancelAnimationFrame(landing)
+    landing = undefined
     if (done) return
     done = true
     element.ownerDocument.removeEventListener("visibilitychange", onVisibility)
@@ -1110,7 +1116,7 @@ function runTextTransition(
   const frame = () => {
     const raw = pendingRaw
     pendingRaw = undefined
-    if (done || raw === undefined) return
+    if (done || landing !== undefined || raw === undefined) return
     // Layout animations ticked after this one queue their writes behind
     // this microtask; apply them first so the read sees this frame.
     flushStyleWrites()
@@ -1122,7 +1128,7 @@ function runTextTransition(
     paint(raw, rect)
   }
   handle = munMotion.animate({ animation, onUpdate(raw) {
-    if (done) return
+    if (done || landing !== undefined) return
     // A frame delivered while animate() is still starting precedes this
     // pass's layout animations; it keeps the box measured at the call.
     if (!started) { paint(raw, anchor); return }
@@ -1141,7 +1147,18 @@ function runTextTransition(
     pendingRaw = 0
     queueMicrotask(frame)
   }
-  void handle.finished.then(end, end)
+  // The last engine tick lands near, not on, the target (a spring settles
+  // within a threshold, and frames rarely fall on the final instant). Paint
+  // the exact final state and let it render once before handing back to the
+  // live text, so the swap is pixel-identical instead of a last-frame jump.
+  const land = (status: unknown) => {
+    const view = element.ownerDocument.defaultView
+    if (done || landing !== undefined || status !== "finished" || !view || !element.isConnected) { end(); return }
+    pendingRaw = undefined
+    paint(1, element.isConnected ? hostFrame(element) ?? anchor : anchor)
+    landing = view.requestAnimationFrame(() => { landing = undefined; end() })
+  }
+  void handle.finished.then(land, end)
   return { finished: handle.finished, cancel: tracked.cancel }
 }
 
