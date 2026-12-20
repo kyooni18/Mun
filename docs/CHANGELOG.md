@@ -2,6 +2,9 @@
 
 ## 0.2.5
 
+- `@mun-ui/web` `.dropDestination`: the innermost destination owns a drag (events stop
+  propagating to outer destinations) and `isTargeted` changes only when the drag enters or
+  leaves the element, not when it crosses one of its children, so it no longer flickers.
 - A `//` or `/* */` comment directly above a non-async `func` in a class or `@Observable`
   model no longer turns the method into a trailing-closure call (the build failed with
   "',' expected" and no position). Same-line trailing comments are still not skipped there.

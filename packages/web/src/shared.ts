@@ -121,6 +121,8 @@ const booleanHtmlAttributes = new Set([
   "nomodule", "novalidate", "open", "playsinline", "readonly", "required", "reversed", "selected",
 ])
 
+/** dragenter minus dragleave per `.dropDestination` element, so its children do not toggle `isTargeted`. */
+const dragDepth = new WeakMap<object, number>()
 const enumeratedBooleanAttributes = new Set(["contenteditable", "draggable", "spellcheck", "translate"])
 
 // DOM createElement/setAttribute validate names against the XML Name production.
@@ -513,15 +515,31 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
       },
     }
     case "dropDestination": {
+      // SwiftUI semantics: the innermost destination under the pointer owns the drag (an outer one
+      // is neither targeted nor handed the drop), and moving over the destination's own children
+      // does not flicker `isTargeted` (enter/leave are counted per element).
       const action = modifier.arguments[1]
       const targeted = modifier.arguments[2]
       if (typeof action !== "function") return {}
+      const report = (value: boolean) => { if (typeof targeted === "function") targeted(value) }
+      type DragEventLike = { preventDefault?: () => void; stopPropagation?: () => void; currentTarget?: object | null }
+      const step = (event: DragEventLike, delta: number) => {
+        const element = event?.currentTarget
+        if (!element) { report(delta > 0); return }
+        const before = dragDepth.get(element) ?? 0
+        const after = Math.max(0, before + delta)
+        dragDepth.set(element, after)
+        if (before === 0 && after > 0) report(true)
+        if (before > 0 && after === 0) report(false)
+      }
       return {
-        onDragEnter(event: { preventDefault?: () => void }) { event?.preventDefault?.(); if (typeof targeted === "function") targeted(true) },
-        onDragOver(event: { preventDefault?: () => void }) { event?.preventDefault?.() },
-        onDragLeave() { if (typeof targeted === "function") targeted(false) },
-        onDrop(event: { preventDefault?: () => void; clientX?: number; clientY?: number; dataTransfer?: { getData?: (type: string) => string } }) {
-          event?.preventDefault?.(); if (typeof targeted === "function") targeted(false)
+        onDragEnter(event: DragEventLike) { event?.preventDefault?.(); event?.stopPropagation?.(); step(event, 1) },
+        onDragOver(event: DragEventLike) { event?.preventDefault?.(); event?.stopPropagation?.() },
+        onDragLeave(event: DragEventLike) { event?.stopPropagation?.(); step(event, -1) },
+        onDrop(event: DragEventLike & { clientX?: number; clientY?: number; dataTransfer?: { getData?: (type: string) => string } }) {
+          event?.preventDefault?.(); event?.stopPropagation?.()
+          if (event?.currentTarget) dragDepth.set(event.currentTarget, 0)
+          report(false)
           const raw = event?.dataTransfer?.getData?.("application/x-mun+json") || event?.dataTransfer?.getData?.("text/plain") || ""
           let item: unknown = raw
           try { item = JSON.parse(raw) } catch {}
