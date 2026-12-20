@@ -7,6 +7,33 @@ function parses(output, name = "Generated.ts") {
   assert.equal(ts.createSourceFile(name, output, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS).parseDiagnostics.length, 0)
 }
 
+test("a comment above a class method does not turn the method into a trailing-closure call", () => {
+  const source = `
+@Observable
+final class Store {
+  var state = 'none'
+  var count = 0
+
+  // Forgets the previous vault (the tokens move on).
+  func reset(next) {
+    this.state = next
+    this.count += 1
+  }
+
+  /* Block comments too. */
+  func bump() {
+    this.count += 1
+  }
+}
+export { Store }
+`
+  const output = transformMunSource(source, "Store.mun")
+  assert.doesNotMatch(output, /overloadClosure/)
+  assert.match(output, /reset\(next\) \{/)
+  assert.match(output, /bump\(\) \{/)
+  parses(output)
+})
+
 test("compiler never rewrites ordinary TypeScript methods or generators as Mun closures", () => {
   const source = `
 class Service {

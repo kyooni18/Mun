@@ -212,6 +212,30 @@ export function previousSignificantCharacter(source: string, index: number): str
 }
 
 /**
+ * The last code character before `index`, skipping whitespace, block comments and comments on
+ * their own lines. The member-position check below uses it, so a method with a doc comment
+ * (`// Resets the tabs.` then `reset(state) { ... }`) is still seen as a method declaration and
+ * not as a call with a trailing closure. A comment after code on the same line is not skipped.
+ */
+function previousCodeCharacter(source: string, index: number): string | undefined {
+  let cursor = index - 1
+  while (cursor >= 0) {
+    const character = source[cursor]
+    if (/\s/.test(character)) { cursor -= 1; continue }
+    if (character === "/" && source[cursor - 1] === "*") {
+      const open = source.lastIndexOf("/*", cursor - 2)
+      if (open < 0) return character
+      cursor = open - 1
+      continue
+    }
+    const lineStart = source.lastIndexOf("\n", cursor) + 1
+    if (source.slice(lineStart, cursor + 1).trimStart().startsWith("//")) { cursor = lineStart - 1; continue }
+    return character
+  }
+  return undefined
+}
+
+/**
  * Read only the immediately preceding identifier. Callers use this instead
  * of materializing `source.slice(0, index).trimEnd()` for every candidate in
  * a source-wide scan. The result is intentionally lexical and does not skip
@@ -340,7 +364,7 @@ function findBuilder(source: string, from = 0, uppercaseOnly = false): BuilderCa
     const atMemberLevel = frame !== undefined
       && parenDepth === frame.parenDepth
       && bracketDepth === frame.bracketDepth
-    const before = previousSignificantCharacter(source, start)
+    const before = previousCodeCharacter(source, start)
     const memberPrefix = source.slice(Math.max(0, start - 120), start)
     const followsMemberModifier = /\b(?:public|private|protected|static|abstract|override|async|get|set|readonly|declare|accessor)\s+$/.test(memberPrefix)
     if (atMemberLevel && (container === "class" || container === "object")

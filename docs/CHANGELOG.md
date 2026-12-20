@@ -2,6 +2,9 @@
 
 ## 0.2.5
 
+- A `//` or `/* */` comment directly above a non-async `func` in a class or `@Observable`
+  model no longer turns the method into a trailing-closure call (the build failed with
+  "',' expected" and no position). Same-line trailing comments are still not skipped there.
 - `.mun` built-ins resolve from one compiler registry shared with the language server.
   Lexical scoping lets declarations and imports shadow built-ins, only referenced
   built-ins are imported, and unknown, native-only or un-imported opt-in names are
