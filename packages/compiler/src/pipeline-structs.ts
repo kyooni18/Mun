@@ -498,7 +498,7 @@ export function lowerStructDefinition(
     fieldMetadata,
     `legacyHost: ${legacyHostPlanSource(plans)}`,
   ].filter((item): item is string => item !== undefined).join(", ")
-  return `defineView(${JSON.stringify(declaration.name)}, { ${definitionMetadata}, initializers: [${initializers.join(", ")}]${state}${dependencies}, body: (__munProps: any) => { const { ${fields.map(field => field.name).join(", ")} } = __munProps;${computed} return ${loweredBody} } })`
+  return `defineView(${JSON.stringify(declaration.name)}, { ${definitionMetadata}, initializers: [${initializers.join(", ")}]${state}${dependencies}, body: (__munProps: any) => { const { ${fields.map(field => field.name).join(", ")} } = __munProps;${computed} return ${withoutLeadingComments(loweredBody)} } })`
 }
 
 /**
@@ -627,4 +627,16 @@ export interface MunApiBindings {
   readonly namespaces: ReadonlySet<string>
   readonly blockedState: boolean
   readonly blockedView: boolean
+}
+
+// The body's view expression without the comments before it. `return // note` followed by the
+// expression on the next line would end the statement there (automatic semicolon insertion), so a
+// comment on the first line of `var body` made the view render nothing, without any error.
+function withoutLeadingComments(source: string): string {
+  let cursor = 0
+  for (;;) {
+    while (cursor < source.length && /\s/.test(source[cursor])) cursor += 1
+    if (source[cursor] === "/" && (source[cursor + 1] === "/" || source[cursor + 1] === "*")) { cursor = skipComment(source, cursor); continue }
+    return source.slice(cursor)
+  }
 }

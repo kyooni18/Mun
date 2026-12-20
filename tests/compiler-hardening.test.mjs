@@ -7,6 +7,25 @@ function parses(output, name = "Generated.ts") {
   assert.equal(ts.createSourceFile(name, output, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS).parseDiagnostics.length, 0)
 }
 
+test("a comment on the first line of a view body does not end the body's return", () => {
+  const source = `
+struct Layer: View {
+  var body: some View {
+    // Clicks stop here.
+    /* And block comments. */
+    Element('div', { className: 'layer' }) {
+      Element('div', { className: 'inner' }) {}
+    }
+  }
+}
+export { Layer }
+`
+  const output = transformMunSource(source, "Layer.mun")
+  assert.match(output, /return Element\('div', \{ className: 'layer' \}/)
+  assert.doesNotMatch(output, /return\s*\/[/*]/)
+  parses(output)
+})
+
 test("a comment above a class method does not turn the method into a trailing-closure call", () => {
   const source = `
 @Observable

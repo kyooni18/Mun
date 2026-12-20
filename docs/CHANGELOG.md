@@ -2,6 +2,10 @@
 
 ## 0.2.5
 
+- A comment on the first line of a struct's `var body` no longer makes the view render
+  nothing. The body was emitted as `return // comment` with the view on the next line, which
+  JavaScript ends at the comment (automatic semicolon insertion), with no error at build or run
+  time. Leading comments are now left out of the emitted `return`.
 - `@mun-ui/web` `.dropDestination`: the innermost destination owns a drag (events stop
   propagating to outer destinations) and `isTargeted` changes only when the drag enters or
   leaves the element, not when it crosses one of its children, so it no longer flickers.
