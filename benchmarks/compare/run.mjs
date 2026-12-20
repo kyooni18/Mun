@@ -14,7 +14,7 @@ const require = createRequire(resolve("package.json"))
 const { chromium } = require("@playwright/test")
 const list = (name, fallback) => (process.env[name] ?? fallback).split(",").map(v => v.trim()).filter(Boolean)
 const sizes = list("COMPARE_SIZES", "100,1000,5000,10000").map(Number)
-const frameworks = list("COMPARE_FRAMEWORKS", "dom,vue,react,react-compiler,mun,mun-direct,mun-vue,mun-react")
+const frameworks = list("COMPARE_FRAMEWORKS", "dom,vue,svelte,react,react-compiler,mun,mun-direct,mun-vue,mun-react")
 const rounds = Number(process.env.COMPARE_ROUNDS ?? 15)
 const warmups = Number(process.env.COMPARE_WARMUPS ?? 3)
 const operations = ["single", "tenth", "full", "select", "append", "prepend", "remove", "swap", "reverse", "clear"]
@@ -36,7 +36,7 @@ const stats = samples => {
 
 const results = {
   environment: { cpu: cpus()[0].model, cores: cpus().length, os: release(), node: process.version, rounds, warmups,
-    versions: Object.fromEntries(["vue", "react", "react-dom", "vite", "babel-plugin-react-compiler"].map(n => [n, (() => { try { return require(`${n}/package.json`).version } catch { return "n/a" } })()])) },
+    versions: Object.fromEntries(["vue", "svelte", "react", "react-dom", "vite", "babel-plugin-react-compiler"].map(n => [n, (() => { try { return require(`${n}/package.json`).version } catch { return "n/a" } })()])) },
   bundle: {}, ssr: {}, sizes: {},
 }
 
