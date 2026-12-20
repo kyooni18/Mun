@@ -1,0 +1,129 @@
+오후 5:51:22 [vite-plugin-svelte] The following Svelte compilerOptions are controlled by vite-plugin-svelte and essential to its functionality. User-specified values are ignored. Please remove them from your configuration: generate
+오후 5:51:22 [vite-plugin-svelte] The following Svelte compilerOptions are controlled by vite-plugin-svelte and essential to its functionality. User-specified values are ignored. Please remove them from your configuration: generate
+오후 5:51:23 [vite-plugin-svelte] The following Svelte compilerOptions are controlled by vite-plugin-svelte and essential to its functionality. User-specified values are ignored. Please remove them from your configuration: generate
+오후 5:51:23 [vite-plugin-svelte] benchmarks/compare/App.svelte:6:45 This reference only captures the initial value of `count`. Did you mean to reference it inside a `$derived(...)` instead?
+https://svelte.dev/e/state_referenced_locally
+4:   let { count }: { count: number } = $props()
+5:   // $state.raw, like Vue's shallowRef: every operation returns a new immutable model.
+6:   let model: Model = $state.raw(initialModel(count))
+                                                     ^
+7:   const remove = (id: number) => { model = { rows: model.rows.filter(row => row.id !== id), selected: model.selected } }
+8: </script>
+오후 5:51:23 [vite-plugin-svelte] The following Svelte compilerOptions are controlled by vite-plugin-svelte and essential to its functionality. User-specified values are ignored. Please remove them from your configuration: generate
+오후 5:51:24 [vite-plugin-svelte] The following Svelte compilerOptions are controlled by vite-plugin-svelte and essential to its functionality. User-specified values are ignored. Please remove them from your configuration: generate
+오후 5:51:24 [vite-plugin-svelte] The following Svelte compilerOptions are controlled by vite-plugin-svelte and essential to its functionality. User-specified values are ignored. Please remove them from your configuration: generate
+오후 5:51:25 [vite-plugin-svelte] The following Svelte compilerOptions are controlled by vite-plugin-svelte and essential to its functionality. User-specified values are ignored. Please remove them from your configuration: generate
+오후 5:51:25 [vite-plugin-svelte] benchmarks/compare/App.svelte:6:45 This reference only captures the initial value of `count`. Did you mean to reference it inside a `$derived(...)` instead?
+https://svelte.dev/e/state_referenced_locally
+4:   let { count }: { count: number } = $props()
+5:   // $state.raw, like Vue's shallowRef: every operation returns a new immutable model.
+6:   let model: Model = $state.raw(initialModel(count))
+                                                     ^
+7:   const remove = (id: number) => { model = { rows: model.rows.filter(row => row.id !== id), selected: model.selected } }
+8: </script>
+done 1000
+done 5000
+done 10000
+{
+  cpu: 'Apple M4 Pro',
+  cores: 12,
+  os: '27.4.0',
+  node: 'v26.15.1',
+  rounds: 15,
+  warmups: 3,
+  versions: {
+    vue: '3.5.44',
+    svelte: '5.61.1',
+    react: '19.3.1',
+    'react-dom': '19.3.1',
+    vite: '8.3.8',
+    'babel-plugin-react-compiler': 'n/a'
+  },
+  browser: 'Chromium 156.0.8078.4 (headless)'
+}
+bundle {
+  dom: { entryGzip: 966, bytes: 2501, gzip: 966, chunks: 1 },
+  vue: { entryGzip: 28375, bytes: 92028, gzip: 28375, chunks: 1 },
+  svelte: { entryGzip: 24837, bytes: 84656, gzip: 24837, chunks: 1 },
+  react: { entryGzip: 78914, bytes: 333972, gzip: 78914, chunks: 1 },
+  mun: { entryGzip: 115901, bytes: 678860, gzip: 177341, chunks: 9 },
+  'mun-direct': { entryGzip: 115664, bytes: 677674, gzip: 177104, chunks: 9 }
+}
+
+1000 rows (median ms; heapKB in KB)
+                           dom            vue         svelte          react            mun     mun-direct
+            ssr              —           0.31           0.10           0.70           0.94           2.73
+          mount           7.50           7.80           7.90           8.40          10.00          13.80
+        hydrate              —           1.10           1.10           1.50           2.60           8.10
+         single           0.20           0.30           0.40           0.30           1.10           3.90
+          tenth           0.20           0.30           0.40           0.40           1.50           3.90
+           full           0.60           0.60           0.60           1.00           4.80           4.40
+         select           0.20           0.20           0.40           0.30           0.60           3.50
+         append           0.20           0.40           0.50           0.40           2.20           4.90
+        prepend           0.20           0.30           0.30           0.40           1.50           4.50
+         remove           0.20           0.30           0.40           0.30           1.50           4.80
+           swap           1.30           0.40           0.40           2.40           1.30           4.40
+        reverse           1.20           1.40          13.20           2.30           2.40           5.40
+          clear           1.10           1.10           1.20           1.40           2.20           2.50
+  single:steady           0.10           0.50           0.30           0.30           0.70           3.30
+   single:burst           0.20           0.40           0.40           0.30           0.90           3.40
+ single:focused           0.10           0.40           0.30           0.30           0.60           3.30
+  select:steady           0.10           0.40           0.40           0.30           0.50           3.30
+   select:burst           0.20           0.50           0.40           0.30           0.40           3.30
+ select:focused           0.10           0.40           0.30           0.30           0.50           3.40
+    full:steady           0.50           0.60           0.60           1.10           4.60           4.20
+     full:burst           1.10           0.80           0.70           1.20           5.70           5.10
+   full:focused           0.50           0.60           0.50           1.10           4.70           4.00
+         heapKB            308           1208           1322           1393           1019           1283
+
+5000 rows (median ms; heapKB in KB)
+                           dom            vue         svelte          react            mun     mun-direct
+            ssr              —           1.21           0.40           2.87           4.08          11.92
+          mount          40.30          40.70          40.70          42.00          49.20          69.90
+        hydrate              —           4.70           5.20           6.50          10.20          43.60
+         single           0.60           1.10           1.50           1.20           4.60          20.40
+          tenth           1.20           1.60           1.90           1.60           6.40          19.20
+           full           3.90           4.10           3.10           5.10          24.70          23.00
+         select           0.60           1.00           1.40           1.10           2.20          16.20
+         append           0.70           1.20           1.50           1.20           7.10          22.70
+        prepend           0.50           1.10           1.40           1.60           6.40          23.50
+         remove           0.70           1.20           1.40           1.30           6.20          22.70
+           swap           6.30           1.40           1.60          35.20           6.30          21.90
+        reverse           6.30           7.30            307          36.20          12.00          27.40
+          clear           5.30           5.70           6.90           7.20          11.40          11.40
+  single:steady           0.50           1.20           1.00           0.80           1.60          14.50
+   single:burst           0.90           1.20           1.00           0.80           2.40          15.30
+ single:focused           0.50           1.10           0.90           0.80           1.60          14.30
+  select:steady           0.50           1.30           1.00           0.80           1.10          12.30
+   select:burst           1.00           1.40           1.10           0.80           1.10          12.10
+ select:focused           0.40           1.20           0.90           0.80           1.10          12.30
+    full:steady           3.90           4.50           3.30           5.90          22.80          22.50
+     full:burst           7.60           5.40           4.70           7.70          28.00          29.80
+   full:focused           4.10           5.20           3.70           6.80          24.10          24.20
+         heapKB            839           4925           5533           5458           2560           3808
+
+10000 rows (median ms; heapKB in KB)
+                           dom            vue         svelte          react            mun     mun-direct
+            ssr              —           2.47           0.78           7.14          10.16          24.56
+          mount          80.90          83.00          83.30          85.80            102            142
+        hydrate              —          10.90          11.80          13.70          22.90          95.30
+         single           1.10           2.60           3.20           2.10           8.40          38.50
+          tenth           2.10           3.70           4.30           3.40          15.60          40.40
+           full           8.00           9.20           6.60          11.10          51.90          45.40
+         select           1.10           2.60           3.20           2.20           6.40          33.40
+         append           1.10           2.70           3.60           2.30          16.70          46.60
+        prepend           1.10           2.70           3.50           4.70          19.50          49.40
+         remove           1.30           2.60           3.50           2.90          14.40          46.10
+           swap          13.20           5.40           3.90            127          14.40          45.90
+        reverse          13.60          15.30           1494            129          28.70          58.20
+          clear          11.50          12.20          14.10          15.00          23.70          22.40
+  single:steady           0.90           2.10           1.90           1.70           3.10          31.40
+   single:burst           1.70           2.20           2.20           2.00           4.50          34.20
+ single:focused           0.90           2.10           2.20           2.40           3.60          30.70
+  select:steady           1.10           2.50           2.00           1.90           1.90          29.30
+   select:burst           1.80           2.40           1.70           1.70           1.90          31.00
+ select:focused           1.00           2.40           1.70           1.70           1.90          31.10
+    full:steady           8.70          12.00           8.00          14.00          48.60          47.10
+     full:burst          17.70          14.30          10.60          16.80          58.50          57.30
+   full:focused           9.10          12.10           8.10          14.10          47.70          46.30
+         heapKB           1829           9587          10883          10539           4465           7077
