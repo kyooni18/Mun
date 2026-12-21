@@ -1,7 +1,7 @@
 import type { LazyMeasurementIndex } from "./lazy-index.js"
 import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "@mun-ui/core/corners"
-import { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
+import { ignoresSafeAreaStyle, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
 import { controlStyleProps } from "./control-styles.js"
 import { textLayoutStyle } from "./text-layout.js"
 import { symbolRenderingProps } from "./symbols.js"
@@ -342,6 +342,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "dynamicTypeSize": style = textLayoutStyle(modifier.name, value); break
     case "hidden": style = { visibility: "hidden" }; break
     case "allowsHitTesting": style = value === false ? { "pointer-events": "none" } : { "pointer-events": "auto" }; break
+    case "pointerStyle": { const cursor = pointerStyleCursor(value); style = cursor === undefined ? {} : { cursor }; break }
     case "preferredColorScheme": style = value === "light" || value === "dark" ? { "color-scheme": String(value) } : { "color-scheme": "normal" }; break
     case "controlSize": style = { "--mun-control-size": String(value) }; break
     case "buttonStyle": style = { "--mun-button-style": String(value) }; break

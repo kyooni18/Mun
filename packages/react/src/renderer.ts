@@ -41,7 +41,7 @@ import {
   type ViewHostNode,
   type ViewModifierNode,
 } from "@mun-ui/core/compat"
-import { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
+import { ignoresSafeAreaStyle, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
 import {
   keyedCollectionEntryKey,
   keyedCollectionEntries,
@@ -366,6 +366,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "disabled": result = value === true ? { disabled: true, inert: true, "aria-disabled": true } : { disabled: false, inert: false, "aria-disabled": false }; break
     case "hidden": result = { style: { visibility: "hidden" } }; break
     case "allowsHitTesting": result = { style: { pointerEvents: value === false ? "none" : "auto" } }; break
+    case "pointerStyle": { const cursor = pointerStyleCursor(value); result = cursor === undefined ? {} : { style: { cursor } }; break }
     case "onTapGesture": {
       const count = typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 1
       const action = modifier.arguments[1]

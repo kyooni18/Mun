@@ -2,6 +2,10 @@
 
 ## 0.2.5
 
+- `.pointerStyle(_:)` (SwiftUI, macOS 15): sets the pointer over a View in `@mun-ui/web`,
+  React and Vue output: `.horizontalText` → I-beam, `.link` → pointing hand, `.columnResize`,
+  `.rowResize`, `.grabIdle`/`.grabActive`, `.rectSelection`, `.zoomIn`/`.zoomOut`, `.verticalText`,
+  `.default` → arrow; nil leaves the container's pointer.
 - A comment on the first line of a struct's `var body` no longer makes the view render
   nothing. The body was emitted as `return // comment` with the view on the next line, which
   JavaScript ends at the comment (automatic semicolon insertion), with no error at build or run

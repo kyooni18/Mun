@@ -111,3 +111,20 @@ test("timingCurve sets a cubic-bezier and asymmetric keeps each side's animation
   assert.equal(t.descriptor.insertionAnimation, enter)
   assert.equal(t.descriptor.removalAnimation, leave)
 })
+
+test("pointerStyle sets the AppKit-equivalent cursor in every renderer; nil leaves the container's", async () => {
+  const cases = [
+    [`Text("A").pointerStyle(.horizontalText)`, "text"],
+    [`Text("A").pointerStyle(.link)`, "pointer"],
+    [`Text("A").pointerStyle(.columnResize)`, "col-resize"],
+    [`Text("A").pointerStyle(.grabActive)`, "grabbing"],
+    [`Text("A").pointerStyle(.default)`, "default"],
+    [`Text("A").pointerStyle(null)`, ""],
+  ]
+  for (const [source, cursor] of cases) {
+    for (const html of await outputs(compileExpression(source))) {
+      const text = [...new JSDOM(html).window.document.body.querySelectorAll("*")].find(element => element.children.length === 0 && element.textContent === "A")
+      assert.equal(text.style.cursor, cursor, `${source} → ${html}`)
+    }
+  }
+})

@@ -766,6 +766,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("onTapGesture", ["onTapGesture(count:perform:)"], "approximation", { lowering: { kind: "slots", labels: ["count", "perform"] } }),
   compatModifier("onLongPressGesture", ["onLongPressGesture(minimumDuration:maximumDistance:perform:onPressingChanged:)"], "approximation", { lowering: { kind: "slots", labels: ["minimumDuration", "maximumDistance", "perform", "onPressingChanged"] } }),
   compatModifier("onHover", ["onHover(perform:)"], "approximation", { lowering: { kind: "slots", labels: ["perform"] } }),
+  compatModifier("pointerStyle", ["pointerStyle(_:)"], "approximation", { note: "the CSS cursor: .horizontalText → text (I-beam), .verticalText, .link → pointer (pointing hand), .grabIdle/.grabActive → grab/grabbing, .columnResize/.rowResize, .rectSelection → crosshair, .zoomIn/.zoomOut, .default → the arrow; nil keeps the container's pointer. .frameResize and .image are not supported. Touch screens show no pointer." }),
   compatModifier("preferredColorScheme", ["preferredColorScheme(_:)"], "approximation"),
   compatModifier("controlSize", ["controlSize(_:)"], "approximation"),
   compatModifier("scrollDisabled", ["scrollDisabled(_:)"], "approximation"),

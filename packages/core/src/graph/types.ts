@@ -523,6 +523,8 @@ export interface Modifiers {
   disabled(value: boolean): ModifiableViewNode
   hidden(): ModifiableViewNode
   allowsHitTesting(value: boolean): ModifiableViewNode
+  /** SwiftUI `.pointerStyle(_:)`: `.horizontalText`, `.link`, `.columnResize`, `.grabIdle`, … or nil. */
+  pointerStyle(style: string | null | undefined): ModifiableViewNode
   onTapGesture(action: () => void): ModifiableViewNode
   onTapGesture(count: number, action: () => void): ModifiableViewNode
   onTapGesture(count: undefined, action: () => void): ModifiableViewNode

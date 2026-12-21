@@ -514,6 +514,8 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   accessibilityHasPopup(this: ViewNode, kind: unknown = true) { return applyModifier(this, "accessibilityHasPopup", [kind]) },
   accessibilityControls(this: ViewNode, identifier: string) { return applyModifier(this, "accessibilityControls", [identifier]) },
   help(this: ViewNode, text: string) { return applyModifier(this, "help", [text]) },
+  // Mün lowers every bare `.default` to Animation.default; here it means PointerStyle.default.
+  pointerStyle(this: ViewNode, style: unknown) { return applyModifier(this, "pointerStyle", [style === Animation.default ? "default" : style == null ? null : memberName(style) ?? style]) },
   // Text input semantics (web): see @mun-ui/web text-input.ts for the attribute tables.
   textContentType(this: ViewNode, value: string | null) { return applyModifier(this, "textContentType", [value]) },
   // Mün lowers every bare `.default` to Animation.default; here it means UIKeyboardType.default.
