@@ -36,3 +36,14 @@ test("range ForEach, two-axis ScrollView and segmented Picker compile and work",
   await flush()
   assert.match(root.textContent, /chose b/)
 })
+
+test("Slider takes a SwiftUI title as its accessible name", async () => {
+  const slider = (await loadMun(String.raw`struct S: View {
+  @State var fold = 0.3
+  var body: some View { Slider("Fold", value: $fold, in: 0...1, step: 0.01) }
+}
+export default S()`, "TitledSlider")).default
+  const html = renderToHTML(slider)
+  assert.match(html, /aria-label="Fold"/)
+  assert.match(html, /max="1"[^>]*step="0.01"/)
+})

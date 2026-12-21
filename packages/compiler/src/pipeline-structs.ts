@@ -508,7 +508,7 @@ export function lowerStructDefinition(
     fieldMetadata,
     `legacyHost: ${legacyHostPlanSource(plans)}`,
   ].filter((item): item is string => item !== undefined).join(", ")
-  return `defineView(${JSON.stringify(declaration.name)}, { ${definitionMetadata}, initializers: [${initializers.join(", ")}]${state}${dependencies}, body: (__munProps: any) => { const { ${fields.map(field => field.name).join(", ")} } = __munProps;${computed} return ${withoutLeadingComments(loweredBody)} } })`
+  return `defineView(${JSON.stringify(declaration.name)}, { ${definitionMetadata}, initializers: [${initializers.join(", ")}]${state}${dependencies}, body: (__munProps: any) => { const { ${fields.map(field => field.name).join(", ")} } = __munProps;${computed} return ${closeLineComment(withoutLeadingComments(loweredBody))} } })`
 }
 
 /**
@@ -529,8 +529,8 @@ export function lowerComputedProperties(
     // A comment above an indented first statement must not turn the body into one expression.
     const statements = /^(?:return|const|let|var|if|for|while|switch|guard|throw)\b/m.test(source.slice(skipTrivia(source, 0)))
     const value = statements
-      ? `(() => {${lowerRange(source, registry)}})()`
-      : `(${lowerRange(lowerNamedMunCalls(source, registry), registry)})`
+      ? `(() => {${closeLineComment(lowerRange(source, registry))}})()`
+      : `(${closeLineComment(lowerRange(lowerNamedMunCalls(source, registry), registry))})`
     return [property.name, members(lowerBoolToggle(lowerStructStateAccess(value, storageNames)))] as const
   }))
   const ordered: string[] = []
@@ -638,6 +638,12 @@ export interface MunApiBindings {
   readonly namespaces: ReadonlySet<string>
   readonly blockedState: boolean
   readonly blockedView: boolean
+}
+
+// Generated code continues on the same line, so a trailing `// note` needs its line break back.
+function closeLineComment(source: string): string {
+  const lineStart = source.lastIndexOf("\n") + 1
+  return source.indexOf("//", lineStart) >= 0 ? `${source}\n` : source
 }
 
 // The body's view expression without the comments before it. `return // note` followed by the

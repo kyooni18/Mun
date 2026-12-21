@@ -426,3 +426,28 @@ test("a finished text roll renders its exact final state before revealing the li
     assert.deepEqual(errors, [])
   } finally { await close() }
 })
+
+const controlEntry = `
+import { Binding, Rectangle, Slider, State, VStack, ZStack } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const stack = name => ZStack(Rectangle().frame({ width: 100, height: 100 }).style({ transform: "translateZ(200px)" }).className(name))
+mount(VStack(
+  Slider(Binding(State(0.3)), { min: 0, max: 1, step: 0.01 }),
+  VStack(stack("deep").style({ transformStyle: "preserve-3d" })).style({ perspective: "400px" }),
+  VStack(stack("flat")).style({ perspective: "400px" }),
+), document.getElementById("root"))
+`
+
+// jsdom neither rounds a range value to its step nor computes 3D boxes.
+test("a fractional Slider keeps its initial value and a preserve-3d ZStack keeps its layers' depth", async () => {
+  const { page, errors, close } = await openPage(controlEntry, ".deep")
+  try {
+    assert.equal(await page.locator("input[type=range]").inputValue(), "0.3")
+    const width = name => page.locator(name).evaluate(element => Math.round(element.getBoundingClientRect().width))
+    assert.equal(await width(".deep"), 200)
+    assert.equal(await width(".flat"), 100)
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})

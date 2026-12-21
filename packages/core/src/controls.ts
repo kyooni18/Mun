@@ -255,7 +255,7 @@ export const SecureField = defineBuiltinView<TextFieldProps>(
 ) as TypedViewConstructor<TextFieldProps, SecureFieldCall>
 
 export interface SliderOptions { readonly min?: number; readonly max?: number; readonly step?: number }
-export interface SliderProps extends SliderOptions { readonly value: BindingRef<number> }
+export interface SliderProps extends SliderOptions { readonly value: BindingRef<number>; readonly label?: string }
 interface SliderCall { (value: BindingRef<number>, options?: SliderOptions): ModifiableViewNode }
 
 export const Slider = defineBuiltinView<SliderProps>(
@@ -286,8 +286,22 @@ export const Slider = defineBuiltinView<SliderProps>(
       { ...initializerKinds.value(true, "in", undefined, "array", false, "range"), labelRequired: true },
       { ...initializerKinds.value(false, "step", undefined, "number"), labelRequired: true },
     ],
+  ), initializer(
+    // SwiftUI never draws a slider's label on iOS; it names the control for assistive technology.
+    "Slider(_ title, value:, in:?, step:?)",
+    args => args.length >= 2 && args.length <= 4 && typeof args[0] === "string" && isBinding(args[1]) && (args[2] === undefined || arrayCheck(args[2]) === true) && (args[3] === undefined || typeof args[3] === "number"),
+    args => {
+      const range = args[2] as { min?: number; max?: number } | undefined
+      return { value: args[1] as BindingRef<number>, label: args[0] as string, min: range?.min, max: range?.max, step: args[3] as number | undefined }
+    },
+    [
+      initializerKinds.value(true, undefined, undefined, "string", false, "label"),
+      { ...initializerKinds.binding(true, "value", "number"), labelRequired: true },
+      { ...initializerKinds.value(false, "in", undefined, "array", false, "range"), labelRequired: true },
+      { ...initializerKinds.value(false, "step", undefined, "number"), labelRequired: true },
+    ],
   )],
-  ({ value, min = 0, max = 1, step }) => {
+  ({ value, label, min = 0, max = 1, step }) => {
     const normalizedMin = Number.isFinite(min) ? min : 0
     const finiteMax = Number.isFinite(max) ? max : 1
     const normalizedMax = Math.max(normalizedMin, finiteMax)
@@ -295,6 +309,7 @@ export const Slider = defineBuiltinView<SliderProps>(
     const normalizedStep = step !== undefined && Number.isFinite(step) && step > 0 ? step : undefined
     return viewElement("input", {
       "data-mun": "Slider",
+      ...(label === undefined ? {} : { "aria-label": label }),
       type: "range",
       value: normalizedValue,
       min: normalizedMin,

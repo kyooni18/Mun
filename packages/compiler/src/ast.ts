@@ -174,9 +174,8 @@ function findMatching(source: string, openIndex: number, open: Delimiter): numbe
   throw syntaxError(`Unclosed ${open} block in Mün source`, openIndex)
 }
 
-function lineBreakBoundary(source: string, index: number): boolean {
-  let previousIndex = index - 1
-  while (previousIndex >= 0 && /\s/.test(source[previousIndex])) previousIndex -= 1
+/** `previousIndex` is the last code character before the line break, so a comment's text never decides. */
+function lineBreakBoundary(source: string, index: number, previousIndex: number): boolean {
   const previous = previousIndex >= 0 ? source[previousIndex] : undefined
   const nextIndex = skipTrivia(source, index + 1)
   const next = source[nextIndex]
@@ -190,26 +189,45 @@ function lineBreakBoundary(source: string, index: number): boolean {
 function splitTopLevel(source: string, separators: string, baseOffset: number): Slice[] {
   const parts: Slice[] = []
   let start = 0
+  // First and last code characters of the current part. Comments around a part are not
+  // part of it: a `// note` line would become its own statement and, once the statements
+  // are joined on one line, comment out everything after it.
+  let first = -1
+  let last = -1
   const stack: string[] = []
+  const push = (end: number): void => {
+    if (first < 0) return
+    // `//` inside raw HTML text is content (`<p>http://...</p>`), so keep that part whole.
+    const html = source[first] === "<"
+    const from = html ? start : first
+    const to = html ? end : last + 1
+    parts.push({ source: source.slice(from, to), start: baseOffset + from, end: baseOffset + to })
+  }
+  const code = (from: number, to: number): void => {
+    if (first < 0) first = from
+    last = to
+  }
   for (let cursor = 0; cursor < source.length; cursor += 1) {
     const character = source[cursor]
     const next = source[cursor + 1]
-    if (character === "\"" || character === "'") { cursor = skipQuoted(source, cursor) - 1; continue }
-    if (character === "`") { cursor = skipTemplate(source, cursor) - 1; continue }
+    const from = cursor
+    if (character === "\"" || character === "'") { cursor = skipQuoted(source, cursor) - 1; code(from, cursor); continue }
+    if (character === "`") { cursor = skipTemplate(source, cursor) - 1; code(from, cursor); continue }
     if (character === "/" && (next === "/" || next === "*")) { cursor = skipComment(source, cursor) - 1; continue }
-    if (character === "/" && regexCanStart(source, cursor)) { cursor = skipRegex(source, cursor) - 1; continue }
+    if (character === "/" && regexCanStart(source, cursor)) { cursor = skipRegex(source, cursor) - 1; code(from, cursor); continue }
     if (character === "(" || character === "{" || character === "[") stack.push(character)
     else if (character === ")" || character === "}" || character === "]") {
       if (stack.length > 0) stack.pop()
     }
-    const boundary = stack.length === 0 && (separators.includes(character) || (character === "\n" && lineBreakBoundary(source, cursor)))
+    const boundary = stack.length === 0 && (separators.includes(character) || (character === "\n" && lineBreakBoundary(source, cursor, last)))
     if (boundary) {
-      parts.push({ source: source.slice(start, cursor), start: baseOffset + start, end: baseOffset + cursor })
+      push(cursor)
       start = cursor + 1
-    }
+      first = -1
+    } else if (!/\s/.test(character)) code(cursor, cursor)
   }
-  parts.push({ source: source.slice(start), start: baseOffset + start, end: baseOffset + source.length })
-  return parts.filter(part => part.source.trim().length > 0)
+  push(source.length)
+  return parts
 }
 
 function trimSlice(slice: Slice): Slice {

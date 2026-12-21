@@ -267,6 +267,16 @@ function applyAttributeValue(element: Element, key: string, value: unknown): voi
   setAttribute(element, name, String(value))
 }
 
+/**
+ * A range input clamps and rounds `value` against the `min`, `max` and `step` it has at that
+ * moment, so a value written before them (0.3 while step is still 1) is lost. Write it again
+ * once every attribute is in place.
+ */
+function settleRangeValue(element: Element, props: Record<string, unknown>): void {
+  if (props.type !== "range" || props.value === undefined || props.value === null) return
+  setDomProperty(element, "value", String(props.value))
+}
+
 function rememberDomKey(element: Element, props: Record<string, unknown> | null | undefined, context: DomRenderContext): void {
   const nextKey = typeof props?.key === "string" || typeof props?.key === "number" ? props.key : undefined
   if (nextKey === undefined) return
@@ -428,6 +438,7 @@ function applyDomPropsNow(
     if (key === "ref") continue
     applyAttributeValue(element, key, value)
   }
+  settleRangeValue(element, renderable)
   if (remember) rememberDomProps(element, props, context)
 }
 
@@ -653,6 +664,7 @@ export function patchDomProps(
     cancelDomAttributeAnimation(element, attributeName)
     applyAttributeValue(element, key, value)
   }
+  if (renderable && ["type", "min", "max", "step", "value"].some(key => !Object.is(previous[key], renderable[key]))) settleRangeValue(element, renderable)
   if (!renderable || nextKeys.length === 0) {
     context.domProps.delete(element)
     context.refElements.delete(element)

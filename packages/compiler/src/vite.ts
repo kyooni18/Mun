@@ -90,6 +90,31 @@ if (import.meta.hot) import.meta.hot.accept(() => __munHotUpdated())
 `
 }
 
+/**
+ * Give a compiler error the `loc` and `frame` that Vite's overlay and terminal print, and put
+ * the position in the message. An offset outside the authored file belongs to generated code.
+ */
+function locateError(error: unknown, source: string, id: string): unknown {
+  if (!(error instanceof Error)) return error
+  const located = error as Error & { offset?: unknown; id?: string; loc?: object; frame?: string }
+  if (located.loc || typeof located.offset !== "number" || located.offset < 0 || located.offset > source.length) return error
+  const before = source.slice(0, located.offset).split("\n")
+  const line = before.length
+  const column = before[line - 1].length
+  const lines = source.split("\n")
+  const from = Math.max(0, line - 3)
+  const width = String(line + 2).length
+  located.id = id
+  located.loc = { file: id, line, column }
+  located.frame = lines.slice(from, line + 2).flatMap((text, index) => {
+    const number = from + index + 1
+    const row = `${String(number).padStart(width)} | ${text}`
+    return number === line ? [row, `${" ".repeat(width)} | ${" ".repeat(column)}^`] : [row]
+  }).join("\n")
+  located.message = `${located.message} (${line}:${column + 1})`
+  return located
+}
+
 export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
   const cache = new Map<string, { source: string; result: MunTransformResult | null }>()
   const maximumCacheEntries = 128
@@ -192,7 +217,12 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
       // Types are a convenience for the editor and tsc; never fail the build on them.
       try { writeMunDeclarations(fileName, source) } catch (error) { console.warn(`[mun] ${munDeclarationPath(fileName)}: ${error instanceof Error ? error.message : String(error)}`) }
     }
-    const lowered = isVue && !isVueScript ? vueSource : transformMunSource(source, fileName)
+    let lowered: string
+    try {
+      lowered = isVue && !isVueScript ? vueSource : transformMunSource(source, fileName)
+    } catch (error) {
+      throw locateError(error, source, fileName)
+    }
     const emitted = !isVue && /\.mun$/i.test(fileName)
       ? emitCanonicalMunJavaScript(lowered, fileName)
       : lowered

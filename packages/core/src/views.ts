@@ -234,7 +234,9 @@ export const ZStack = defineBuiltinView<ZStackProps>(
     // A layer framed to take the offered size (`.frame(maxWidth: .infinity)`) gets a cell
     // that spans the stack on that axis, as SwiftUI proposes the stack's size to it;
     // otherwise its 100% frame resolved against a shrink-wrapped cell and drew nothing.
-    style: { gridArea: "1 / 1", display: "grid", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
+    // The cell joins the stack's own 3D space: a stack styled `transform-style: preserve-3d`
+    // would otherwise have every layer flattened by its cell. Inheriting keeps flat stacks flat.
+    style: { gridArea: "1 / 1", display: "grid", transformStyle: "inherit", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
   }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [child])]))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>

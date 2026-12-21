@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import ts from "typescript"
-import { compileMunFile, compileMunUiProgram, diagnoseMunSource, transformMunSource } from "../packages/compiler/dist/index.js"
+import { compileMunFile, compileMunUiProgram, createMunVitePlugin, diagnoseMunSource, transformMunSource } from "../packages/compiler/dist/index.js"
 
 function parses(output, name = "Generated.ts") {
   assert.equal(ts.createSourceFile(name, output, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS).parseDiagnostics.length, 0)
@@ -552,4 +552,34 @@ struct Help: View {
 export { Help }
 `
   parses(transformMunSource(source, "Help.mun"))
+})
+
+test("line comments between, beside and after sibling views never swallow a view", () => {
+  const body = lines => transformMunSource(`struct Note: View {
+  var body: some View {
+    ${lines.join("\n    ")}
+  }
+}
+export { Note }
+`, "Note.mun")
+  for (const lines of [
+    ["VStack {", "Text(\"a\").bold()", "// first; second", "Text(\"b\")", "}"],
+    ["VStack {", "Text(\"a\") // ends with a period.", "Text(\"b\")", "// last", "}"],
+    ["VStack { Text(\"a\"); Text(\"b\") } // after the body"],
+  ]) {
+    const output = body(lines)
+    parses(output)
+    assert.match(output, /Text\("a"\)[^]*Text\("b"\)/)
+    assert.doesNotMatch(output, /\/\/[^\n]*Text\("b"\)/)
+  }
+})
+
+test("the Vite plugin reports where a .mun syntax error is", () => {
+  const source = "struct Bad: View {\n  var body: some View {\n    Text(\"b\" \"c\")\n  }\n}\nexport { Bad }\n"
+  assert.throws(() => createMunVitePlugin().transform(source, "/app/Bad.mun"), error => {
+    assert.deepEqual(error.loc, { file: "/app/Bad.mun", line: 3, column: 13 })
+    assert.match(error.message, /\(3:14\)$/)
+    assert.match(error.frame, /3 \|     Text\("b" "c"\)\n/)
+    return true
+  })
 })
