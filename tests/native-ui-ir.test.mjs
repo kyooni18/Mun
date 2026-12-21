@@ -251,7 +251,7 @@ export default App()`
 
   assert.throws(
     () => compileMunUiProgram(dynamicScale, "dynamic-transition-scale.mun"),
-    /AnyTransition\.scale\(scale:anchor:\) does not match a supported signature/,
+    /AnyTransition\.scale\(scale:anchor:\) needs literal arguments: 'scale:' is computed/,
   )
 
   const dynamicDistance = `import { Rectangle, State, Transition } from "@mun-ui/core"
@@ -265,7 +265,7 @@ export default App()`
 
   assert.throws(
     () => compileMunUiProgram(dynamicDistance, "dynamic-transition-distance.mun"),
-    /AnyTransition\.move\(edge:\) does not match a supported signature/,
+    /AnyTransition\.move\(edge:\) needs literal arguments: 'edge:' is computed/,
   )
 })
 
