@@ -14,7 +14,7 @@ function matchesDefault(value: unknown, fallback: StoredValue): value is StoredV
 
 /** Share one instance across the view trees that use the same preferences. */
 export class AppStorageStore {
-  readonly #bindings = new Map<string, { readonly fallback: StoredValue; readonly binding: BindingRef<StoredValue> }>()
+  readonly #bindings = new Map<string, { readonly fallback: StoredValue; readonly binding: BindingRef<StoredValue>; readonly reload: () => void }>()
 
   constructor(private readonly adapter: AppStorageAdapter) {}
 
@@ -29,8 +29,11 @@ export class AppStorageStore {
       }
       return existing.binding
     }
-    const stored = this.adapter.read(key)
-    const state = State<StoredValue>(matchesDefault(stored, fallback) ? stored : fallback)
+    const read = () => {
+      const stored = this.adapter.read(key)
+      return matchesDefault(stored, fallback) ? stored : fallback
+    }
+    const state = State<StoredValue>(read())
     const binding = Binding(
       () => state.value,
       value => {
@@ -39,8 +42,12 @@ export class AppStorageStore {
         state.value = value
       },
     )
-    this.#bindings.set(key, { fallback, binding })
+    this.#bindings.set(key, { fallback, binding, reload: () => { state.value = read() } })
     return binding
+  }
+  /** Reread active keys after the adapter's source changes externally, without writing back. */
+  reload(): void {
+    for (const { reload } of this.#bindings.values()) reload()
   }
 }
 
