@@ -1,7 +1,7 @@
 // Split from pipeline.ts without behavior change.
 import * as ts from "typescript"
 import { parseMunStructs } from "./ast.js"
-import { matching, skipComment, skipString, splitTopLevel, syntaxError, topLevelColon } from "./scanner.js"
+import { matching, skipComment, skipString, skipTrivia, splitTopLevel, syntaxError, topLevelColon } from "./scanner.js"
 import { resolveSemanticCall, type SemanticArgument, type SemanticInitializerSymbol, type SemanticViewTypeSymbol } from "@mun-ui/core/compat"
 import { lowerBoolToggle, lowerCollectionMembers, lowerStructStateAccess, lowerSwiftInterpolation } from "./struct-state.js"
 import { lowerLabeledCalls, lowerParameters, lowerSwiftKeyPaths } from "./observable.js"
@@ -526,7 +526,8 @@ export function lowerComputedProperties(
   if (properties.length === 0) return ""
   const lowered = new Map(properties.map(property => {
     const source = prepare(property.bodySource).trim()
-    const statements = /^(?:return|const|let|var|if|for|while|switch|guard|throw)\b/m.test(source)
+    // A comment above an indented first statement must not turn the body into one expression.
+    const statements = /^(?:return|const|let|var|if|for|while|switch|guard|throw)\b/m.test(source.slice(skipTrivia(source, 0)))
     const value = statements
       ? `(() => {${lowerRange(source, registry)}})()`
       : `(${lowerRange(lowerNamedMunCalls(source, registry), registry)})`

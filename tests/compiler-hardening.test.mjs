@@ -538,3 +538,18 @@ test("a computed property without a type is rejected instead of becoming an init
   assert.throws(() => compileMunFile(source, "V.mun"), /Computed property 'total' needs a type/)
   assert.doesNotThrow(() => compileMunFile(source.replace("var total {", "var total: Int {"), "V.mun"))
 })
+
+test("a comment above a computed property's first statement keeps it a statement body", () => {
+  const source = `
+struct Help: View {
+  var help: any {
+    // Why this text.
+    if (this.name !== null) return this.name
+    return 'Open'
+  }
+  var body: some View { Text(help) }
+}
+export { Help }
+`
+  parses(transformMunSource(source, "Help.mun"))
+})
