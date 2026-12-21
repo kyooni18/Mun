@@ -109,6 +109,16 @@ function stackInitializers(name: string, optionsParameter: ReturnType<typeof ini
 /** A stack hugs its content unless a child can accept the offered width. */
 const fillViewNames = new Set(["Color", "Rectangle", "Circle", "Capsule", "RoundedRectangle"])
 
+/** `.position(x:y:)` is absolute already, and measures from outside its (empty) ZStack cell. */
+function isPositioned(child: ViewValue): boolean {
+  let node: unknown = child
+  for (let depth = 0; depth < 32 && isViewNode(node) && node.kind === "modified"; depth += 1) {
+    if (node.modifiers.some(modifier => modifier.name === "position")) return true
+    node = node.content
+  }
+  return false
+}
+
 /** Whether a ZStack child is a fill View with no frame of its own. */
 function fillsOfferedSpace(child: ViewValue): boolean {
   let node: unknown = child
@@ -273,7 +283,11 @@ export const ZStack = defineBuiltinView<ZStackProps>(
     // otherwise its 100% frame resolved against a shrink-wrapped cell and drew nothing.
     // The cell joins the stack's own 3D space: a stack styled `transform-style: preserve-3d`
     // would otherwise have every layer flattened by its cell. Inheriting keeps flat stacks flat.
-    style: { gridArea: "1 / 1", display: "grid", transformStyle: "inherit", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
+    // Layers paint back to front in authored order. CSS paints anything that makes a stacking
+    // context (a shape's corner clip, opacity, an offset) above plain siblings that come after
+    // it, so a Text over a RoundedRectangle vanished. A positioned cell takes its place in tree
+    // order; `z-index` stays auto, because a stacking context here would trap a layer's `.zIndex`.
+    style: { gridArea: "1 / 1", display: "grid", ...(isPositioned(child) ? {} : { position: "relative" }), transformStyle: "inherit", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
   }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [child])]))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>

@@ -451,3 +451,28 @@ test("a fractional Slider keeps its initial value and a preserve-3d ZStack keeps
     await close()
   }
 })
+
+const paintOrderEntry = `
+import { Rectangle, ZStack } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const back = () => Rectangle().fill("rgb(0, 0, 255)").frame({ width: 40, height: 40 }).opacity(0.99)
+const front = () => Rectangle().fill("rgb(255, 0, 0)").frame({ width: 40, height: 40 })
+document.body.style.margin = "0"
+mount(ZStack(back(), front()), document.getElementById("root"))
+`
+
+// Opacity (like a corner clip or a transform) makes a stacking context, which CSS paints above plain siblings.
+test("a ZStack paints a plain layer over an earlier translucent one", async () => {
+  const { page, errors, close } = await openPage(paintOrderEntry, '[data-mun="Rectangle"]')
+  try {
+    const shot = await page.screenshot({ clip: { x: 0, y: 0, width: 40, height: 40 } })
+    const pixel = await page.evaluate(async source => {
+      const image = new Image(); image.src = source; await image.decode()
+      const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height
+      const context = canvas.getContext("2d"); context.drawImage(image, 0, 0)
+      return [...context.getImageData(image.width / 2, image.height / 2, 1, 1).data]
+    }, `data:image/png;base64,${shot.toString("base64")}`)
+    assert.ok(pixel[0] > 200 && pixel[2] < 60, `the front layer should show: ${pixel}`)
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})

@@ -296,6 +296,8 @@ struct RectDrawBatch {
 #[derive(Clone, Copy, Debug)]
 struct PreparedTextBatch {
     slot: usize,
+    /// Vertices of the rects painted before this text.
+    rects_end: u32,
     plan: TextTransformPlan,
     scissor: ScissorRect,
 }
@@ -644,7 +646,7 @@ impl GpuRenderer {
         let physical_width = surface_width as f32;
         let physical_height = surface_height as f32;
 
-        let (vertices, rect_batches, culled_rects) = scene_geometry(
+        let (vertices, rect_batches, culled_rects, rect_vertices) = scene_geometry(
             scene,
             presentation,
             surface_width,
@@ -755,6 +757,43 @@ impl GpuRenderer {
             }
         }
 
+        // Where each text paints, to tell whether a later rect covers it.
+        let extents = scene
+            .texts
+            .iter()
+            .map(|text| {
+                let (width, height) = self
+                    .text_buffers
+                    .get(&text.id)
+                    .map_or((0.0, 0.0), |cached| (cached.width, cached.height));
+                // Alignment places glyphs anywhere in the wrap width.
+                let width = width.max(text.wrap_width.unwrap_or(0.0));
+                transformed_extent(
+                    presentation.transform_for(&text.id),
+                    text.x,
+                    text.y,
+                    width,
+                    height,
+                )
+            })
+            .collect::<Vec<_>>();
+        let covers = |rect: usize, texts: std::ops::Range<usize>| {
+            let item = &scene.rects[rect];
+            if item.color.0[3] <= 0.0 && scene.gradient_for(&item.id).is_none() {
+                return false;
+            }
+            let rect = transformed_extent(
+                presentation.transform_for(&item.id),
+                item.rect.x,
+                item.rect.y,
+                item.rect.width,
+                item.rect.height,
+            );
+            extents[texts].iter().any(|text| {
+                rect[0] < text[2] && text[0] < rect[2] && rect[1] < text[3] && text[1] < rect[3]
+            })
+        };
+
         let mut groups = Vec::new();
         let mut start = 0;
         while start < scene.texts.len() {
@@ -784,6 +823,10 @@ impl GpuRenderer {
                         surface_height,
                         scale_factor,
                     ) != Some(scissor)
+                    // One batch paints at its last text's place in the scene,
+                    // so it must not hold a text that a rect in between covers.
+                    || (scene.texts[end - 1].rects_below..next.rects_below)
+                        .any(|rect| covers(rect, start..end))
                 {
                     break;
                 }
@@ -874,6 +917,7 @@ impl GpuRenderer {
             }
             prepared_batches.push(PreparedTextBatch {
                 slot,
+                rects_end: rect_vertices[scene.texts[end - 1].rects_below],
                 plan,
                 scissor,
             });
@@ -956,21 +1000,38 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
 
-            if !rect_batches.is_empty() {
+            // Rects and texts interleave in scene order: before each text batch,
+            // draw the rects painted before it that are still pending.
+            let mut drawn = 0;
+            let mut next_batch = 0;
+            let mut draw_rects = |pass: &mut wgpu::RenderPass<'_>, end: u32| {
+                if drawn >= end {
+                    return;
+                }
+                pass.set_viewport(0.0, 0.0, physical_width, physical_height, 0.0, 1.0);
                 pass.set_pipeline(&self.rect_pipeline);
                 pass.set_vertex_buffer(0, self.rect_vertex_buffer.slice(..));
-                for batch in rect_batches {
-                    pass.set_scissor_rect(
-                        batch.scissor.x,
-                        batch.scissor.y,
-                        batch.scissor.width,
-                        batch.scissor.height,
-                    );
-                    pass.draw(batch.start..batch.end, 0..1);
+                while let Some(batch) = rect_batches.get(next_batch) {
+                    let (from, to) = (batch.start.max(drawn), batch.end.min(end));
+                    if from < to {
+                        pass.set_scissor_rect(
+                            batch.scissor.x,
+                            batch.scissor.y,
+                            batch.scissor.width,
+                            batch.scissor.height,
+                        );
+                        pass.draw(from..to, 0..1);
+                    }
+                    if batch.end > end {
+                        break;
+                    }
+                    next_batch += 1;
                 }
-            }
+                drawn = end;
+            };
 
             for prepared in prepared_batches {
+                draw_rects(&mut pass, prepared.rects_end);
                 let batch = &self.text_batches[prepared.slot];
                 pass.set_scissor_rect(
                     prepared.scissor.x,
@@ -993,6 +1054,7 @@ impl GpuRenderer {
                     eprintln!("Mün renderer: text realization failed: {error}");
                 }
             }
+            draw_rects(&mut pass, vertices.len() as u32);
         }
 
         self.queue.submit(Some(encoder.finish()));
@@ -1184,13 +1246,16 @@ fn scene_geometry(
     surface_height: u32,
     scale: f32,
     cull: bool,
-) -> (Vec<Vertex>, Vec<RectDrawBatch>, usize) {
+) -> (Vec<Vertex>, Vec<RectDrawBatch>, usize, Vec<u32>) {
     let width = surface_width.max(1) as f32;
     let height = surface_height.max(1) as f32;
     let mut vertices = Vec::with_capacity(scene.rects.len() * 6);
     let mut batches: Vec<RectDrawBatch> = Vec::new();
     let mut culled = 0;
+    // `rect_vertices[i]..rect_vertices[i + 1]` are the vertices of rect `i`.
+    let mut rect_vertices = Vec::with_capacity(scene.rects.len() + 1);
     for item in &scene.rects {
+        rect_vertices.push(vertices.len() as u32);
         let Some(scissor) = scissor_for_clip(
             presentation.clip_for(&item.id),
             surface_width,
@@ -1276,7 +1341,21 @@ fn scene_geometry(
             scissor,
         });
     }
-    (vertices, batches, culled)
+    rect_vertices.push(vertices.len() as u32);
+    (vertices, batches, culled, rect_vertices)
+}
+
+/// Left, top, right and bottom of a primitive after its presentation transform.
+fn transformed_extent(
+    transform: SceneTransform,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+) -> [f32; 4] {
+    let (x0, y0) = transform.transform_point(x, y);
+    let (x1, y1) = transform.transform_point(x + width, y + height);
+    [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]
 }
 
 /// Whether a primitive's transformed logical extent (`x` is `None` when the
@@ -1517,7 +1596,7 @@ mod tests {
         presentation.bind_clip("a", clip);
         presentation.bind_clip("b", clip);
 
-        let (vertices, batches, _) = scene_geometry(&scene, &presentation, 100, 80, 2.0, false);
+        let (vertices, batches, ..) = scene_geometry(&scene, &presentation, 100, 80, 2.0, false);
         assert_eq!(vertices.len(), 12);
         assert_eq!(batches.len(), 1);
         assert_eq!(batches[0].start, 0);

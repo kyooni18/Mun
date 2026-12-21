@@ -366,6 +366,10 @@ pub struct SceneText {
     pub wrap_width: Option<f32>,
     pub color: Color,
     pub style: SceneTextStyle,
+    /// How many of the scene's `rects` were painted before this text. Rects
+    /// and texts are separate lists; this is what orders them against each
+    /// other, so a later shape can cover an earlier text.
+    pub rects_below: usize,
 }
 
 /// Typography beyond size: weight/slant/family, line limit and alignment

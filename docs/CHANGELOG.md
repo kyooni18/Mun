@@ -13,6 +13,12 @@
   fail with "'(' expected", although the same statement worked in a view builder.
 - Native: `==`/`!=` compare numbers by value. A computed `1` never equalled a literal `1`
   (`n += 1` stores 1.0), so `if n === 1` silently took the other branch.
+- Native: Text and shapes paint in authored order. All text used to be drawn after all shapes,
+  so a `Rectangle` later in a `ZStack` never covered the text beneath it.
+- Web: a `ZStack` paints its layers in authored order. A layer with a corner clip, opacity or
+  transform used to cover plain layers after it (a `Text` over a `RoundedRectangle` vanished).
+- Native: a computed argument such as `Font.system(size: big ? 24 : 13)` is reported as such
+  instead of "does not match a supported signature".
 
 ## 0.2.5
 

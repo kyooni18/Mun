@@ -159,3 +159,25 @@ fn caret_selection_and_preedit_reach_the_framebuffer_at_shaped_positions() {
         "the binding shows the in-progress composition"
     );
 }
+
+/// A black sheet over one text and under another, as in a ZStack.
+const COVERED: &str = r##"{"version":1,"sourceLanguage":"mun","entry":"Pixels","states":[],"root":{"kind":"window","id":"window","title":"Pixels","child":{"kind":"overlay","id":"stack","layout":{"width":{"kind":"literal","value":320},"height":{"kind":"literal","value":120}},"children":[{"kind":"text","id":"under","value":{"kind":"literal","value":"MMMMMMMM"}},{"kind":"panel","id":"sheet","layout":{"width":{"kind":"literal","value":320},"height":{"kind":"literal","value":120}},"visual":{"background":"#000000"}}OVER]}}}"##;
+
+/// Rects and texts are separate scene lists, but later siblings still paint
+/// over earlier ones whichever kind they are.
+#[test]
+fn a_later_shape_covers_an_earlier_text() {
+    let brightest = |over: &str| {
+        let program = COVERED.replace("OVER", over);
+        let mut session = OffscreenSession::new(&program, 320.0, 120.0, 1.0).unwrap();
+        session.render().unwrap();
+        let rgba = session.rgba().unwrap();
+        rgba.chunks(4).map(|pixel| pixel[0]).max().unwrap()
+    };
+    assert_eq!(brightest(""), 0, "the sheet hides the text under it");
+    let over = r#",{"kind":"text","id":"over","value":{"kind":"literal","value":"M"}}"#;
+    assert!(
+        brightest(over) > 150,
+        "a text after the sheet stays visible"
+    );
+}
