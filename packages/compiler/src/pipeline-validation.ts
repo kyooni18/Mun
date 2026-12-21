@@ -229,6 +229,8 @@ export function validateKnownTypeScriptCalls(
   visit(file)
 }
 
+const presentationModifiers: ReadonlySet<string> = new Set(["sheet", "alert", "confirmationDialog"])
+
 export function closureRoleForKnownCall(
   call: MunCallExpression,
   context: { readonly position: "argument" | "trailing"; readonly argumentIndex?: number; readonly label?: string },
@@ -238,6 +240,8 @@ export function closureRoleForKnownCall(
   // Element has no initializer symbols, but its trailing closure is always its
   // children: lower it as a ViewBuilder so Swift `if cond { }` works there too.
   if (call.callee === "Element" && context.position === "trailing") return "viewBuilder"
+  // Presentation modifiers take view content, `if` included.
+  if (presentationModifiers.has(call.callee) && context.position === "trailing") return "viewBuilder"
   // This helper is also called while lowering the argument list of a call
   // whose trailing closure has already been split off by the scanner. Such a
   // synthetic prefix can be incomplete (notably Button(action:) before its

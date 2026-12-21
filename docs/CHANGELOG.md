@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `.confirmationDialog(_:isPresented:titleVisibility:actions:message:)`, `.sheet(item:)`,
+  `@Environment(\.dismiss)` inside a sheet and `.keyboardShortcut(.defaultAction / .cancelAction)`.
+- Alerts follow SwiftUI: Return presses the default button, Escape the cancel button, focus starts
+  on a TextField, the default or the cancel button, a click outside no longer dismisses, a click on
+  a TextField or padding inside no longer dismisses, and an alert without actions has "OK". Alerts
+  now have the macOS alert look (`--mun-alert-width`, `--mun-alert-accent`, `--mun-tint`).
+- A sheet with a cancel button is not dismissed from outside; no sheet closes on a click in its
+  own padding.
+- `.alert(…) { actions } message: { … }` compiles, and `Text` in a message is shown (it was dropped).
+- `if` inside `.sheet`, `.alert` and `.confirmationDialog` content no longer yields an empty dialog.
+- `Button(role: .cancel)` carries `data-mun-role="cancel"`.
 - `.onKeyPress(_:action:)` and `.onKeyPress(_:phases:action:)` in `@mun-ui/web` and native.
   Handlers hear their whole window; the innermost one wins, and a focused control keeps
   the keys it uses itself (typing, a radio group's arrows).

@@ -16,7 +16,7 @@ import { memberName } from "./semantic-tags.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
 import { isViewNode, viewElement, viewFragment } from "./nodes.js"
-import { withAlert, withSheet } from "./presentation-dialogs.js"
+import { withAlert, withConfirmationDialog, withSheet } from "./presentation-dialogs.js"
 import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewGraphChild, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
@@ -412,6 +412,13 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   sheet(this: ViewNode, ...args: unknown[]) { return withSheet(this, args) },
   /** `.alert(_:isPresented:) { actions }`. */
   alert(this: ViewNode, ...args: unknown[]) { return withAlert(this, args) },
+  /** `.confirmationDialog(_:isPresented:titleVisibility:) { actions }`, with an optional message builder. */
+  confirmationDialog(this: ViewNode, ...args: unknown[]) { return withConfirmationDialog(this, args) },
+  /** `.keyboardShortcut(.defaultAction / .cancelAction)`: Return or Escape in the enclosing dialog presses this button. */
+  keyboardShortcut(this: ViewNode, shortcut: unknown) {
+    if (shortcut !== "defaultAction" && shortcut !== "cancelAction") throw new TypeError(".keyboardShortcut supports .defaultAction and .cancelAction")
+    return applyModifier(this, "keyboardShortcut", [shortcut])
+  },
   /** `.tag(_:)` labels a Picker row; it has no effect outside Picker content. */
   tag(this: ViewNode, value: string | number) { return applyModifier(this, "tag", [value]) },
   opacity(this: ViewNode, value: number) { return applyModifier(this, "opacity", [value]) },

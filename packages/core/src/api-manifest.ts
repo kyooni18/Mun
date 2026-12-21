@@ -699,8 +699,10 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   },
   compatModifier("scaleEffect", ["scaleEffect(_:anchor:)", "scaleEffect(x:y:anchor:)"], "approximation", { animatable: true, lowering: { kind: "hybrid", objectLabels: ["x", "y"], orderedLabels: ["anchor"] } }),
   compatModifier("rotationEffect", ["rotationEffect(_:anchor:)"], "approximation", { animatable: true, lowering: { kind: "ordered", labels: ["anchor"] } }),
-  compatModifier("sheet", ["sheet(isPresented:onDismiss:content:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "onDismiss"] } }),
+  compatModifier("sheet", ["sheet(isPresented:onDismiss:content:)", "sheet(item:onDismiss:content:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "item", "onDismiss"] } }),
   compatModifier("alert", ["alert(_:isPresented:actions:)", "alert(_:isPresented:actions:message:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "actions", "message"] } }),
+  compatModifier("confirmationDialog", ["confirmationDialog(_:isPresented:titleVisibility:actions:)", "confirmationDialog(_:isPresented:titleVisibility:actions:message:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "titleVisibility", "actions", "message"] } }),
+  compatModifier("keyboardShortcut", ["keyboardShortcut(_:)"], "approximation", { note: "only .defaultAction and .cancelAction, which press the Button from its enclosing dialog" }),
   compatModifier("mask", ["mask(_:)"], "approximation", { deprecated: "use mask(alignment:_:)." }),
   compatModifier("aspectRatio", ["aspectRatio(_:contentMode:)"], "approximation", { lowering: { kind: "slots", labels: [null, "contentMode"] } }),
   compatModifier("scaledToFit", ["scaledToFit()"], "approximation"),
@@ -911,7 +913,6 @@ const unsupported = Object.freeze({
   ],
   modifiers: [
     { name: "popover", reason: "presentation is not yet a runtime semantic" },
-    { name: "confirmationDialog", reason: "presentation is not yet a runtime semantic" },
     { name: "toolbar", reason: "toolbars need the window/navigation model first" },
     { name: "navigationTitle", reason: "navigation is not yet a runtime semantic" },
     { name: "navigationDestination", reason: "navigation is not yet a runtime semantic" },
@@ -926,7 +927,6 @@ const unsupported = Object.freeze({
     { name: "searchable", reason: "no search field semantics" },
     { name: "refreshable", reason: "no asynchronous work model" },
     { name: "contextMenu", reason: "no menu presentation semantics" },
-    { name: "keyboardShortcut", reason: "no command routing for shortcuts" },
   ],
   /** SDK overloads of implemented APIs that Mün deliberately leaves out. */
   overloads: {

@@ -349,6 +349,23 @@ function lowerBuilder(call: BuilderCall, source: string, registry: InitializerSy
   return `${call.name}(${lowerArguments(call.argumentSource, call.name, registry)})`
 }
 
+/** Swift's second trailing closure: `.alert(…) { actions } message: { … }`. */
+const secondTrailingClosures: ReadonlyMap<string, string> = new Map([["alert", "message"], ["confirmationDialog", "message"]])
+
+function lowerSecondTrailingClosure(call: BuilderCall, source: string, code: string, registry: InitializerSymbolRegistry): { code: string; end: number } {
+  const label = secondTrailingClosures.get(call.name)
+  const unchanged = { code, end: call.end }
+  if (!label || previousSignificantCharacter(source, call.start) !== ".") return unchanged
+  const at = skipTrivia(source, call.end)
+  if (!source.startsWith(label, at)) return unchanged
+  const colon = skipTrivia(source, at + label.length)
+  const brace = source[colon] === ":" ? skipTrivia(source, colon + 1) : -1
+  if (source[brace] !== "{") return unchanged
+  const close = matching(source, brace, "{", "}")
+  const closure = lowerViewBuilderClosure(source.slice(brace + 1, close), undefined, registry)
+  return { code: `${code.trimEnd().replace(/\)$/, "")}, ${closure})`, end: close + 1 }
+}
+
 export function lowerRange(source: string, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): string {
   let output = ""
   let cursor = 0
@@ -365,8 +382,9 @@ export function lowerRange(source: string, registry: InitializerSymbolRegistry =
       continue
     }
     output += lowerShorthand(source.slice(cursor, call!.start))
-    output += lowerBuilder(call!, source, registry)
-    cursor = call!.end
+    const lowered = lowerSecondTrailingClosure(call!, source, lowerBuilder(call!, source, registry), registry)
+    output += lowered.code
+    cursor = lowered.end
   }
   output += lowerShorthand(source.slice(cursor))
   return output

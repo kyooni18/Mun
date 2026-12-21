@@ -498,6 +498,8 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
           const target = event.target as { localName?: string; type?: string; form?: unknown } | null | undefined
           if (target?.localName !== "input" || target.form) return
           if (/^(?:button|submit|reset|checkbox|radio|file|image|color|range)$/.test(String(target.type ?? "text"))) return
+          // Consumed: a dialog's default button must not also fire.
+          ;(event as { preventDefault?: () => void }).preventDefault?.()
           value()
         },
       }
@@ -568,6 +570,7 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "accessibilityHeading": return {}
     case "accessibilityContainer": return value === "note" || value === "group" ? { role: value } : {}
     case "accessibilityLiveRegion": return { role: value === "assertive" ? "alert" : value === "polite" ? "status" : null }
+    case "keyboardShortcut": return { "data-mun-action": value === "cancelAction" ? "cancel" : "default" }
     case "accessibilitySortPriority": return { "data-accessibility-sort-priority": String(finite(value, 0)) }
     case "accessibilityElement": return { role: value === "contain" ? "group" : undefined, "data-accessibility-children": String(value ?? "ignore") }
     case "accessibilityAction": return typeof modifier.arguments[1] === "function" ? { "data-accessibility-action": String(value), onClick: modifier.arguments[1] } : {}

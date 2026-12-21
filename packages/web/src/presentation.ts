@@ -34,7 +34,45 @@ function focusElement(element: Element | null): void {
 function focusableElements(element: HTMLElement): HTMLElement[] {
   return [...element.querySelectorAll<HTMLElement>(
     'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
-  )].filter(candidate => candidate.isConnected && candidate.getAttribute("aria-hidden") !== "true")
+  )].filter(candidate => candidate.isConnected && candidate.getAttribute("aria-hidden") !== "true"
+    && !(candidate.hasAttribute("data-mun-implicit") && cancelButton(element) !== candidate))
+}
+
+/** Buttons belonging to this dialog itself, not to one presented inside it. */
+function ownButtons(element: HTMLElement, selector: string): HTMLButtonElement[] {
+  return [...element.querySelectorAll<HTMLButtonElement>(selector)].filter(button => button.closest("dialog") === element)
+}
+
+/** `.keyboardShortcut(.cancelAction)` or `Button(role: .cancel)`; an explicit one wins over the implicit one. */
+function cancelButton(element: HTMLElement): HTMLButtonElement | undefined {
+  const buttons = ownButtons(element, 'button[data-mun-action="cancel"],button[data-mun-role="cancel"]')
+  return buttons.find(button => !button.hasAttribute("data-mun-implicit")) ?? buttons[0]
+}
+
+/** `.keyboardShortcut(.defaultAction)`, else an alert's first button without a role. */
+function defaultButton(element: HTMLElement): HTMLButtonElement | undefined {
+  return ownButtons(element, 'button[data-mun-action="default"]')[0]
+    ?? (element.getAttribute("data-mun") === "Alert" ? ownButtons(element, '[data-mun="AlertActions"]>button:not([data-mun-role])')[0] : undefined)
+}
+
+/** Where focus starts in an alert: its field, else the button Return should press, never a destructive one. */
+function preferredAlertFocus(element: HTMLElement): HTMLElement | undefined {
+  return element.querySelector<HTMLElement>("[autofocus]")
+    ?? element.querySelector<HTMLInputElement>('input:not([disabled]):not([type="checkbox"]):not([type="radio"]):not([type="button"]),textarea:not([disabled])')
+    ?? defaultButton(element)
+    ?? cancelButton(element)
+}
+
+/** A click on the dimmed area around the dialog, not on its own padding. */
+function isOutside(element: HTMLElement, event: MouseEvent): boolean {
+  if (event.target !== element) return false
+  const box = element.getBoundingClientRect()
+  if (box.width === 0 && box.height === 0) return true
+  return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
+}
+
+function isComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229
 }
 
 function closePresentationElement(element: HTMLElement, kind: "modal" | "popover"): void {
@@ -75,9 +113,24 @@ export function activateWebPresentation(element: HTMLElement): void {
   const state = stateFor(document)
   const kind = element.getAttribute("data-mun-presentation") === "popover" ? "popover" : "modal"
   const restoreFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : null
+  const isAlert = element.getAttribute("data-mun") === "Alert"
   const onPointer = (event: Event) => {
-    if (event.target !== element) return
-    if (kind === "modal") closePresentationElement(element, kind)
+    // Alerts wait for a button or Escape; so does a sheet that offers Cancel.
+    if (kind !== "modal" || isAlert || !isOutside(element, event as MouseEvent)) return
+    if (!cancelButton(element)) closePresentationElement(element, kind)
+  }
+  // Bubbling, so a control inside (a TextField's onSubmit) can take Return first.
+  const onReturn = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || event.defaultPrevented || event.repeat || isComposing(event)) return
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+    const target = event.target as HTMLElement
+    if (target.closest?.("dialog") !== element) return
+    // A focused button or link keeps its own activation.
+    if (target.closest?.('button,a[href],textarea,select,[contenteditable="true"]')) return
+    const button = defaultButton(element)
+    if (!button) return
+    event.preventDefault()
+    if (!button.disabled) button.click()
   }
   const onClose = () => disposeWebPresentation(element)
   const onToggle = (event: Event) => {
@@ -88,8 +141,11 @@ export function activateWebPresentation(element: HTMLElement): void {
     const current = stateFor(document).entries.at(-1)
     if (current?.element !== element) return
     if (event.key === "Escape") {
+      if (isComposing(event)) return
       event.preventDefault()
-      closePresentationElement(element, kind)
+      const cancel = kind === "modal" ? cancelButton(element) : undefined
+      if (cancel) cancel.click()
+      else closePresentationElement(element, kind)
       return
     }
     if (event.key !== "Tab" || kind !== "modal") return
@@ -109,6 +165,7 @@ export function activateWebPresentation(element: HTMLElement): void {
     }
   }
   element.addEventListener("click", onPointer)
+  element.addEventListener("keydown", onReturn)
   element.addEventListener("close", onClose, { once: true })
   element.addEventListener("toggle", onToggle, { once: true })
   document.addEventListener("keydown", onKeydown, true)
@@ -118,6 +175,7 @@ export function activateWebPresentation(element: HTMLElement): void {
     kind,
     cleanup: () => {
       element.removeEventListener("click", onPointer)
+      element.removeEventListener("keydown", onReturn)
       element.removeEventListener("close", onClose)
       element.removeEventListener("toggle", onToggle)
       document.removeEventListener("keydown", onKeydown, true)
@@ -143,7 +201,13 @@ export function activateWebPresentation(element: HTMLElement): void {
     try { popover.showPopover?.() } catch { /* unsupported/synthetic document */ }
   }
 
-  if (kind === "modal" && !element.contains(document.activeElement)) {
+  // showModal() focuses the first control in tree order, so an alert's
+  // preference is applied afterwards.
+  const preferred = isAlert ? preferredAlertFocus(element) : undefined
+  if (preferred) {
+    focusElement(preferred)
+    if (preferred.localName === "input") (preferred as HTMLInputElement).select?.()
+  } else if (kind === "modal" && !element.contains(document.activeElement)) {
     const first = focusableElements(element)[0]
     if (first) focusElement(first)
     else {

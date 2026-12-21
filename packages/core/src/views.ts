@@ -550,7 +550,7 @@ function roleAction(role: ButtonRole | undefined, action: ButtonAction): (event?
 
 function buttonProps(role: ButtonRole | undefined): Record<string, unknown> {
   const type = role === "submit" || role === "reset" ? role : "button"
-  return role === "destructive" ? { type, "data-mun-role": role } : { type }
+  return role === "destructive" || role === "cancel" ? { type, "data-mun-role": role } : { type }
 }
 
 /**

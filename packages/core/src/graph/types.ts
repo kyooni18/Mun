@@ -474,7 +474,11 @@ export interface Modifiers {
   overlay(content: () => ViewGraphValue): ModifiableViewNode
   overlay(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   sheet(isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, content: ViewBuilderClosure): ModifiableViewNode
+  sheet<Item>(item: BindingRef<Item | null> | { readonly item: BindingRef<Item | null> }, content: (item: Item) => ViewGraphValue): ModifiableViewNode
   alert(title: string, isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, actions?: ViewBuilderClosure, message?: ViewBuilderClosure): ModifiableViewNode
+  confirmationDialog(title: string, isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, actions: ViewBuilderClosure, message?: ViewBuilderClosure): ModifiableViewNode
+  confirmationDialog(title: string, isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, titleVisibility: "automatic" | "visible" | "hidden", actions: ViewBuilderClosure, message?: ViewBuilderClosure): ModifiableViewNode
+  keyboardShortcut(shortcut: "defaultAction" | "cancelAction"): ModifiableViewNode
   tag(value: string | number): ModifiableViewNode
   opacity(value: number): ModifiableViewNode
   aspectRatio(ratio: number | Size | null, contentMode: ContentMode): ModifiableViewNode

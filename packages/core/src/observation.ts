@@ -104,6 +104,8 @@ const defaultEnvironmentValues: Record<string, () => unknown> = {
   colorScheme: systemColorScheme,
   locale: () => (globalThis as { navigator?: { language?: string } }).navigator?.language ?? "en-US",
   isEnabled: () => true,
+  // Outside a presentation there is nothing to dismiss.
+  dismiss: () => () => {},
 }
 
 function keyName(key: unknown): string {

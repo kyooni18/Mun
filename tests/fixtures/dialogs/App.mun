@@ -1,0 +1,62 @@
+// Alerts, confirmation dialogs and sheets: tests/dialogs-browser.test.mjs.
+struct App: View {
+  @State var log: String = "none"
+  @State var unsaved: Bool = false
+  @State var deleting: Bool = false
+  @State var renaming: Bool = false
+  @State var name: String = "old"
+  @State var moving: String? = null
+
+  var body: some View {
+    VStack {
+      Text("log \(log)")
+      Button("Save") { unsaved = true }
+        .alert("Not saved", isPresented: $unsaved) {
+          Button("Try Again") { log = "retry" }
+          Button("Discard", role: .destructive) { log = "discard" }
+          Button("Cancel", role: .cancel) { log = "cancel" }
+        } message: {
+          Text("Changes are lost.")
+        }
+      Button("Remove") { deleting = true }
+        .confirmationDialog("Delete it?", isPresented: $deleting, titleVisibility: .visible) {
+          Button("Delete", role: .destructive) { log = "delete" }
+        } message: {
+          Text("It cannot be undone.")
+        }
+      Button("Name it") { renaming = true }
+        .alert("Rename", isPresented: $renaming) {
+          TextField("Name", text: $name)
+          Button("Rename") { log = "renamed \(name)" }
+          Button("Cancel", role: .cancel) {}
+        }
+      Button("Move it") { moving = "a.md" }
+        .sheet(item: $moving) { item in
+          MoveSheet(name: item, onMove: { path in log = "moved \(path)" })
+        }
+    }
+  }
+}
+
+struct MoveSheet: View {
+  let name: String
+  let onMove: (String) -> Void
+  @Environment(\.dismiss) var dismiss
+  @State var path: String = ""
+
+  var body: some View {
+    VStack {
+      Text("Moving \(name)")
+      TextField("Path", text: $path)
+      Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+      Button("Move") {
+        dismiss()
+        onMove(path)
+      }
+      .keyboardShortcut(.defaultAction)
+      .disabled(path === "")
+    }
+  }
+}
+
+export default App()

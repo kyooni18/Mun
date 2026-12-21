@@ -153,6 +153,26 @@ export const controlStylesCSS = [
   // A semantic host tag (.accessibilityHeading, .accessibilityContainer) keeps the
   // look of the stack or Text it replaced: browser defaults are reset at zero
   // specificity, so modifiers and author CSS still win.
+  // Alerts and confirmation dialogs look like the macOS alert. The attribute
+  // selector keeps buttons above an app's plain `button{}` reset.
+  'dialog[data-mun="Alert"]{box-sizing:border-box;width:var(--mun-alert-width,260px);max-width:calc(100vw - 32px);margin:auto;padding:16px;border:1px solid rgba(128,128,128,.28);border-radius:12px;background:Canvas;color:CanvasText;box-shadow:0 18px 50px rgba(0,0,0,.3);text-align:center}',
+  'dialog[data-mun="Alert"]::backdrop{background:rgba(0,0,0,.2)}',
+  'dialog[data-mun="Alert"]>p{margin:0 0 6px;font-size:11px;line-height:1.35}',
+  'dialog[data-mun="Alert"]>p>*{display:block}',
+  'dialog[data-mun="Alert"]>p:first-child{font-size:13px;font-weight:700}',
+  'dialog[data-mun="Alert"]>[data-mun="AlertActions"]{display:flex;flex-direction:column;gap:6px;margin-top:12px}',
+  'dialog[data-mun="Alert"] [data-mun="AlertActions"]>:not(button){order:-1;box-sizing:border-box;width:100%;text-align:start}',
+  'dialog[data-mun="Alert"] [data-mun="AlertActions"]>button{order:1;box-sizing:border-box;width:100%;min-height:28px;padding:4px 10px;border:0;border-radius:7px;background:rgba(128,128,128,.2);color:var(--mun-tint,CanvasText);font:inherit;font-size:13px;cursor:default}',
+  'dialog[data-mun="Alert"] [data-mun="AlertActions"]>button:not([data-mun-role]),dialog[data-mun="Alert"] [data-mun="AlertActions"]>button[data-mun-action="default"]{order:0}',
+  'dialog[data-mun="Alert"] [data-mun="AlertActions"]>button[data-mun-role="cancel"]{order:2}',
+  'dialog[data-mun="Alert"] [data-mun="AlertActions"]>button[data-mun-action="default"]{background:var(--mun-alert-accent,AccentColor);color:#fff}',
+  'dialog[data-mun="Alert"] [data-mun="AlertActions"]>button:disabled{opacity:.45}',
+  // Two buttons sit side by side, Cancel on the leading edge.
+  'dialog[data-mun="Alert"]>[data-mun="AlertActions"]:has(>button:nth-of-type(2)):not(:has(>button:nth-of-type(3))){flex-direction:row;flex-wrap:wrap}',
+  'dialog[data-mun="Alert"]>[data-mun="AlertActions"]:has(>button:nth-of-type(2)):not(:has(>button:nth-of-type(3)))>button{flex:1;width:auto}',
+  'dialog[data-mun="Alert"]>[data-mun="AlertActions"]:has(>button:nth-of-type(2)):not(:has(>button:nth-of-type(3)))>button[data-mun-role="cancel"]{order:-1}',
+  // An explicit Cancel replaces the one a confirmation dialog adds itself.
+  'dialog[data-mun="Alert"] [data-mun="AlertActions"]:has(>[data-mun-role="cancel"]:not([data-mun-implicit]))>button[data-mun-implicit]{display:none}',
   ':where([data-mun-tag]){margin:0;padding:0;font:inherit;color:inherit;border:0;quotes:none}',
   ':where([data-mun-tag="span"]){display:inline}',
   ':where([data-mun-tag="div"]){display:block}',
@@ -163,7 +183,7 @@ const installed = new WeakSet<Document>()
 // Runs for every element until a control style first appears, so keep the
 // marker names precomputed instead of rebuilding them per call.
 // Markers set by Views themselves (a Button role, a semantic host tag) also need the sheet.
-const styleAttributes = [...Object.keys(supportedStyles).map(attribute), "data-mun-role", "data-mun-tag"]
+const styleAttributes = [...Object.keys(supportedStyles).map(attribute), "data-mun-role", "data-mun-tag", "data-mun-presentation"]
 function hasStyleAttribute(element: Element): boolean {
   if (!element.hasAttributes()) return false
   for (const name of styleAttributes) if (element.hasAttribute(name)) return true

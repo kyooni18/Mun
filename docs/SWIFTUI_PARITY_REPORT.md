@@ -12,7 +12,7 @@ Snapshot: 5785 reference symbols of 107536 public symbols (sha256 761859433b7a�
 | Surface | Native semantic parity | Deliberate divergence | Compatibility-only | Unsupported (listed) |
 | --- | --- | --- | --- | --- |
 | View initializers | 19 | 7 | 6 | 29 Views |
-| Modifier overloads | 30 | 3 | 105 | 17 modifiers |
+| Modifier overloads | 30 | 3 | 109 | 15 modifiers |
 | Value members | 48 | 24 | 4 | — |
 
 Native lowering implements 26 View overloads, 33 modifier overloads and 72 value members; `pnpm check:swiftui-manifest` proves these sets equal the native claims above.
@@ -93,7 +93,7 @@ Native lowering implements 26 View overloads, 33 modifier overloads and 72 value
 | View | `.multilineTextAlignment(_:)` | source-contract parity | native semantic parity | web approximation |  |
 | View | `.allowsHitTesting(_:)` | source-contract subset | native semantic parity | web approximation | Native: a Boolean literal, and false only on content without controls. |
 
-Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; rejected by canonical `.mun`): `.matchedGeometryEffect`, `.scaleEffect`, `.rotationEffect`, `.sheet`, `.alert`, `.mask`, `.aspectRatio`, `.scaledToFit`, `.scaledToFill`, `.fixedSize`, `.position`, `.zIndex`, `.clipShape`, `.clipped`, `.resizable`, `.border`, `.stroke`, `.shadow`, `.blur`, `.brightness`, `.contrast`, `.saturation`, `.grayscale`, `.hueRotation`, `.colorInvert`, `.colorMultiply`, `.blendMode`, `.compositingGroup`, `.drawingGroup`, `.luminanceToAlpha`, `.tint`, `.fontDesign`, `.fontWidth`, `.underline`, `.strikethrough`, `.monospaced`, `.monospacedDigit`, `.kerning`, `.tracking`, `.baselineOffset`, `.lineSpacing`, `.minimumScaleFactor`, `.truncationMode`, `.textCase`, `.allowsTightening`, `.hidden`, `.onTapGesture`, `.onLongPressGesture`, `.onHover`, `.pointerStyle`, `.preferredColorScheme`, `.controlSize`, `.scrollDisabled`, `.scrollIndicators`, `.scrollBounceBehavior`, `.scrollClipDisabled`, `.scrollDismissesKeyboard`, `.accessibilityHint`, `.accessibilityValue`, `.accessibilityHidden`, `.accessibilityIdentifier`, `.accessibilityHeading`, `.accessibilitySortPriority`, `.accessibilityAddTraits`, `.accessibilityRemoveTraits`, `.help`, `.textContentType`, `.autocorrectionDisabled`, `.submitLabel`, `.ignoresSafeArea`, `.safeAreaPadding`, `.gridCellColumns`, `.gridCellUnsizedAxes`, `.gridCellAnchor`, `.gridColumnAlignment`, `.transformEffect`, `.projectionEffect`, `.rotation3DEffect`, `.backgroundStyle`, `.dynamicTypeSize`, `.focusable`, `.buttonStyle`, `.toggleStyle`, `.textFieldStyle`, `.textEditorStyle`, `.listStyle`, `.labelStyle`, `.progressViewStyle`, `.listRowInsets`, `.listRowBackground`, `.listRowSeparator`, `.listSectionSeparator`, `.symbolRenderingMode`, `.symbolVariant`, `.draggable`, `.dropDestination`, `.accessibilityElement`, `.accessibilityAction`, `.margin`, `.gap`, `.fontSize`, `.foreground`, `.style`, `.className`, `.withProps`, `.keyed`, `.elementRef`, `.modifier`, `.continuousCorners`, `.accessibilityContainer`, `.accessibilityLiveRegion`, `.accessibilityExpanded`, `.accessibilityHasPopup`, `.accessibilityControls`, `.keyboardType`, `.textInputAutocapitalization`, `.fieldName`, `.keyframeAnimation`.
+Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; rejected by canonical `.mun`): `.matchedGeometryEffect`, `.scaleEffect`, `.rotationEffect`, `.sheet`, `.alert`, `.confirmationDialog`, `.keyboardShortcut`, `.mask`, `.aspectRatio`, `.scaledToFit`, `.scaledToFill`, `.fixedSize`, `.position`, `.zIndex`, `.clipShape`, `.clipped`, `.resizable`, `.border`, `.stroke`, `.shadow`, `.blur`, `.brightness`, `.contrast`, `.saturation`, `.grayscale`, `.hueRotation`, `.colorInvert`, `.colorMultiply`, `.blendMode`, `.compositingGroup`, `.drawingGroup`, `.luminanceToAlpha`, `.tint`, `.fontDesign`, `.fontWidth`, `.underline`, `.strikethrough`, `.monospaced`, `.monospacedDigit`, `.kerning`, `.tracking`, `.baselineOffset`, `.lineSpacing`, `.minimumScaleFactor`, `.truncationMode`, `.textCase`, `.allowsTightening`, `.hidden`, `.onTapGesture`, `.onLongPressGesture`, `.onHover`, `.pointerStyle`, `.preferredColorScheme`, `.controlSize`, `.scrollDisabled`, `.scrollIndicators`, `.scrollBounceBehavior`, `.scrollClipDisabled`, `.scrollDismissesKeyboard`, `.accessibilityHint`, `.accessibilityValue`, `.accessibilityHidden`, `.accessibilityIdentifier`, `.accessibilityHeading`, `.accessibilitySortPriority`, `.accessibilityAddTraits`, `.accessibilityRemoveTraits`, `.help`, `.textContentType`, `.autocorrectionDisabled`, `.submitLabel`, `.ignoresSafeArea`, `.safeAreaPadding`, `.gridCellColumns`, `.gridCellUnsizedAxes`, `.gridCellAnchor`, `.gridColumnAlignment`, `.transformEffect`, `.projectionEffect`, `.rotation3DEffect`, `.backgroundStyle`, `.dynamicTypeSize`, `.focusable`, `.buttonStyle`, `.toggleStyle`, `.textFieldStyle`, `.textEditorStyle`, `.listStyle`, `.labelStyle`, `.progressViewStyle`, `.listRowInsets`, `.listRowBackground`, `.listRowSeparator`, `.listSectionSeparator`, `.symbolRenderingMode`, `.symbolVariant`, `.draggable`, `.dropDestination`, `.accessibilityElement`, `.accessibilityAction`, `.margin`, `.gap`, `.fontSize`, `.foreground`, `.style`, `.className`, `.withProps`, `.keyed`, `.elementRef`, `.modifier`, `.continuousCorners`, `.accessibilityContainer`, `.accessibilityLiveRegion`, `.accessibilityExpanded`, `.accessibilityHasPopup`, `.accessibilityControls`, `.keyboardType`, `.textInputAutocapitalization`, `.fieldName`, `.keyframeAnimation`.
 
 ## Values
 
@@ -226,7 +226,6 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 | AnyView | Mün Views are lowered statically |
 | EmptyView | use an empty if branch |
 | .popover | presentation is not yet a runtime semantic |
-| .confirmationDialog | presentation is not yet a runtime semantic |
 | .toolbar | toolbars need the window/navigation model first |
 | .navigationTitle | navigation is not yet a runtime semantic |
 | .navigationDestination | navigation is not yet a runtime semantic |
@@ -241,7 +240,6 @@ Compatibility-only modifiers (legacy graph for `.mun.ts`, React, Vue and DOM; re
 | .searchable | no search field semantics |
 | .refreshable | no asynchronous work model |
 | .contextMenu | no menu presentation semantics |
-| .keyboardShortcut | no command routing for shortcuts |
 
 Unsupported overloads of supported APIs (each is diagnosed by name):
 
