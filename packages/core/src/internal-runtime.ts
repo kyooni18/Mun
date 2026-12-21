@@ -22,6 +22,7 @@ export { mapStateArrayData, reactiveIdentity, reactiveMutationVersion } from "./
 export { collectionCount, collectionIsEmpty } from "./collection-members.js"
 export { withFocusedScene, type FocusedSceneContext } from "./focused-scene.js"
 export { sameEnvironment } from "./observation.js"
+export { appStorageBinding } from "./app-storage.js"
 export { snapshotStateArrayForSubscription } from "./state-internal.js"
 export type {
   CompiledPatchIR,

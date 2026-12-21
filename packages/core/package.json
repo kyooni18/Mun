@@ -25,6 +25,10 @@
       "types": "./dist/form.d.ts",
       "import": "./dist/form.js"
     },
+    "./app-storage": {
+      "types": "./dist/app-storage.d.ts",
+      "import": "./dist/app-storage.js"
+    },
     "./router": {
       "types": "./dist/router.d.ts",
       "import": "./dist/router.js"

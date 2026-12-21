@@ -533,6 +533,8 @@ export interface MunStructComputedProperty {
 export interface MunStructField {
   readonly name: string
   readonly kind: "stored" | "state" | "binding"
+  /** Source of the string literal passed to @AppStorage. */
+  readonly appStorageKey?: string
   /** Swift access level as written; `private`/`fileprivate` members are not memberwise-initializable. */
   readonly access?: "private" | "fileprivate" | "internal" | "public"
   readonly type?: string
@@ -762,9 +764,9 @@ function parseStructMembers(body: string, baseOffset: number): { fields: MunStru
   // inside the type span instead of truncating the type and inventing a
   // default value such as `> void`.
   // `@State private var`, `private @State var`, `private let` …
-  const fieldPattern = /(?:^|[;\n])\s*(?:(private|fileprivate|internal|public)\s+)?(?:(@State|@Binding)\s+)?(?:(private|fileprivate|internal|public)\s+)?(?:let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*((?:(?:=>)|[^=\n;])+))?(?:\s*=(?!>)\s*([^\n;]+))?/g
+  const fieldPattern = /(?:^|[;\n])\s*(?:(private|fileprivate|internal|public)\s+)?(?:(@State|@Binding|@AppStorage\s*\(([^\n]*?)\))\s+)?(?:(private|fileprivate|internal|public)\s+)?(?:let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*((?:(?:=>)|[^=\n;])+))?(?:\s*=(?!>)\s*([^\n;]+))?/g
   for (const match of maskedBody.matchAll(fieldPattern)) {
-    const [, accessBefore, wrapper, accessAfter, name, type, initializerSource] = match
+    const [, accessBefore, wrapper, keySource, accessAfter, name, type, initializerSource] = match
     if (name === "body") continue
     if (accessBefore && accessAfter) throw new SyntaxError(`Member '${name}' declares its access level twice`)
     const access = (accessBefore ?? accessAfter) as MunStructField["access"]
@@ -775,7 +777,15 @@ function parseStructMembers(body: string, baseOffset: number): { fields: MunStru
     const initializer = initializerStart === undefined
       ? undefined
       : body.slice(initializerStart, initializerEnd(maskedBody, initializerStart)).trim()
-    fields.push({ name, kind: wrapper === "@State" ? "state" : wrapper === "@Binding" ? "binding" : "stored", ...(access ? { access } : {}), type: type?.trim(), initializer, range: { start, end: start + name.length } })
+    const appStorageKey = keySource?.trim()
+    if (appStorageKey !== undefined) {
+      if (!/^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/.test(appStorageKey)) {
+        throw syntaxError("@AppStorage requires a string literal key", start)
+      }
+      if (!initializer) throw syntaxError("@AppStorage requires a default value", start)
+    }
+    const kind = wrapper === "@State" || appStorageKey !== undefined ? "state" : wrapper === "@Binding" ? "binding" : "stored"
+    fields.push({ name, kind, ...(appStorageKey !== undefined ? { appStorageKey } : {}), ...(access ? { access } : {}), type: type?.trim(), initializer, range: { start, end: start + name.length } })
   }
   let cursor = 0
   while (true) {

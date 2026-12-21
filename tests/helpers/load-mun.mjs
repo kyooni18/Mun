@@ -4,6 +4,7 @@ import { compileMunFile } from "../../packages/compiler/dist/index.js"
 const dist = path => new URL(`../../packages/${path}`, import.meta.url).href
 const specifiers = {
   "@mun-ui/core/compat": dist("core/dist/compat.js"),
+  "@mun-ui/core/internal/runtime": dist("core/dist/internal-runtime.js"),
   "@mun-ui/core/router": dist("core/dist/router.js"),
   "@mun-ui/core/form": dist("core/dist/form.js"),
   "@mun-ui/core/query": dist("core/dist/query.js"),

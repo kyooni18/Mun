@@ -441,13 +441,19 @@ export function lowerStructDefinition(
   stateProof?: StructStateProofContext,
   swiftMembers = false,
 ): string {
-  const fields: StructField[] = declaration.fields.map(field => ({
+  const appStorageFields = declaration.fields.filter(field => field.appStorageKey !== undefined)
+  const fields: StructField[] = declaration.fields.filter(field => field.appStorageKey === undefined).map(field => ({
     name: field.name,
     kind: field.kind === "state" ? "state" : field.kind === "binding" ? "binding" : "value",
     type: field.type,
     defaultValue: field.initializer,
   }))
   const plans = structInitializerPlans(declaration)
+  for (const field of appStorageFields) {
+    if (plans.some(plan => plan.assignments.has(field.name))) {
+      throw syntaxError(`Initialize @AppStorage '${field.name}' at its declaration`, field.range.start)
+    }
+  }
   const initializers = plans.map((plan, index) => delegatedStructInitializer(declaration.name, plan, fields, plans, index))
   const stateFields = fields.filter(field => field.kind === "state")
   const stateEntries = stateFields.map(field => `${field.name}: ${field.defaultValue !== undefined && /^State\s*\(/.test(field.defaultValue) ? field.defaultValue : `State(${field.defaultValue ?? "undefined"})`}`).join(", ")
@@ -470,7 +476,10 @@ export function lowerStructDefinition(
   // call such as Button(action: ..., label: { ... }) is consumed by the
   // builder pass and can reach TypeScript as `Button(action, ..., label, ...)`.
   const stateNames = new Set(stateFields.map(field => field.name))
-  const storageNames = new Set(fields.filter(field => field.kind !== "value").map(field => field.name))
+  const storageNames = new Set([
+    ...fields.filter(field => field.kind !== "value").map(field => field.name),
+    ...appStorageFields.map(field => field.name),
+  ])
   const methodNames = new Set((declaration.methods ?? []).map(method => method.name))
   // Swift-only member syntax becomes ordinary call syntax before builder lowering.
   const prepare = (source: string): string => lowerLabeledCalls(lowerLifecycleModifiers(lowerSwiftInterpolation(source)), methodNames)
@@ -479,12 +488,13 @@ export function lowerStructDefinition(
   const members = (source: string): string => swiftMembers ? lowerCollectionMembers(source) : source
   const loweredBody = members(lowerBoolToggle(lowerStructStateAccess(lowerRange(lowerNamedMunCalls(prepare(bodySource), registry), registry), storageNames)))
   const environment = (declaration.environment ?? []).map(value => ` const ${value.name} = ${value.wrapper === "FocusedValue" ? "focusedValue" : "environmentValue"}(${lowerSwiftKeyPaths(value.key)});`).join("")
+  const appStorage = appStorageFields.map(field => ` const ${field.name} = appStorageBinding(${field.appStorageKey}, (${field.initializer}));`).join("")
   // Methods are function declarations, so computed properties and each other may call them in any order.
   const methods = (declaration.methods ?? []).map(method => {
     const lowered = lowerStructStateAccess(`${method.asynchronous ? "async " : ""}function ${method.name}(${lowerParameters(method.parametersSource)})${method.returnType ? `: ${method.asynchronous ? `Promise<${method.returnType}>` : method.returnType}` : ""} {${lowerRange(prepare(method.bodySource), registry)}}`, storageNames)
     return ` ${members(lowerBoolToggle(lowered))}`
   }).join("")
-  const computed = environment + methods + lowerComputedProperties(declaration.computed ?? [], storageNames, registry, prepare, members)
+  const computed = environment + appStorage + methods + lowerComputedProperties(declaration.computed ?? [], storageNames, registry, prepare, members)
   const bodyExpression = stateFields.length > 0 && stateProof ? parsedCompilerExpression(loweredBody) : undefined
   const dependenciesComplete = bodyExpression && stateProof && computed === ""
     ? hasCompleteStaticStateDependencies(bodyExpression, stateNames, stateNames, stateProof.values, stateProof.namespaces)

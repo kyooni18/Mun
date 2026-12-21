@@ -527,6 +527,8 @@ export class UiLowerer {
     instancePath: UiStateIdentityPath,
   ): void {
     const fields = declaration.fields.filter(field => field.kind === "state")
+    const appStorage = fields.find(field => field.appStorageKey !== undefined)
+    if (appStorage) throw new SyntaxError("@AppStorage is unavailable in packed UI IR")
     if (fields.length === 0) return
     if (!instancePath) {
       throw new SyntaxError(
