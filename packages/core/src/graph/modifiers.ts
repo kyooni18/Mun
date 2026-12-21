@@ -1,4 +1,5 @@
 import { applyEnvironment } from "../observation.js"
+import { focusedSceneValueView } from "../focused-scene.js"
 import { lifecycleView, type TaskSignal } from "../lifecycle.js"
 import { Animation } from "../animation.js"
 import type { FrameOptions } from "../layout.js"
@@ -344,6 +345,7 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
     else applyEnvironment(this, (keyOrObject as object | null)?.constructor, keyOrObject)
     return decorate(this)
   },
+  focusedSceneValue(this: ViewNode, key: string, value: unknown) { return focusedSceneValueView(this, key, value) },
   gap(this: ViewNode, value: Length) { return applyModifier(this, "gap", [value]) },
   frame(this: ViewNode, authored: FrameOptions = {}) {
     // JavaScript callers write SwiftUI's `.infinity` as the number Infinity.

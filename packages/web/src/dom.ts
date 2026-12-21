@@ -30,6 +30,7 @@ import {
   keyedCollectionEntries,
   reactiveIdentity,
   sameEnvironment,
+  withFocusedScene,
   renderViewNodeAt,
   type KeyedCollectionEntry,
   type KeyedCollectionViewNode,
@@ -37,6 +38,8 @@ import {
   type GPUIslandViewNode,
   type StateMutation, viewTypeIdentity } from "@mun-ui/core/internal/runtime"
 import { compositorMotionPropertyMask, layoutMotionPropertyMask, motionPropertyBit, paintMotionPropertyMask } from "@mun-ui/core/internal/motion-abi"
+import { sceneForMount } from "./focused-scene.js"
+import type { FocusedSceneContext } from "@mun-ui/core/internal/runtime"
 import { renderToHTML } from "./ssr.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
 import { installLazyRowActivation, rowGraphMatchesShape } from "./lazy-rows.js"
@@ -1165,7 +1168,7 @@ function appendElementChildren(element: Element, tag: string, children: readonly
   }
 }
 
-function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
+function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContext): MunRenderer<Node> {
   const runtime = runtimeFor(context)
   const renderFragment = (children: readonly Node[]): Node => {
     const fragment = context.document.createDocumentFragment()
@@ -1581,6 +1584,8 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     return content
   }
 
+  const renderInScene = <T>(render: () => T): T => scene ? withFocusedScene(scene, render) : render()
+
   const materializeView = (
     node: ViewHostNode,
     render: (props?: Record<string, unknown>) => Node,
@@ -1611,7 +1616,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
       context.states.set(key, entry)
     }
     const resolvedProps = { ...node.props, ...entry.value }
-    if (!runtime) return render(resolvedProps)
+    if (!runtime) return renderInScene(() => render(resolvedProps))
 
     const parentKey = runtime.stack.at(-1)
     if (!force || runtime.boundaryRootKey !== key) {
@@ -1700,7 +1705,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
     let output: Node
     try {
       output = withRenderTransaction(boundary.pendingTransaction, () => collectStateReads(
-        () => {
+        () => renderInScene(() => {
           // A locally-updated, modifier-free View whose body is one ordinary
           // host element containing a stable keyed text-row set can patch the
           // bound live nodes directly. Evaluate the graph once, validate the
@@ -1744,7 +1749,7 @@ function createDomRenderer(context: DomRenderContext): MunRenderer<Node> {
           }
           discardOrderedTextRows(boundary)
           return render(resolvedProps)
-        },
+        }),
         dependency => {
           observedDependencies.add(dependency)
           if (!(declared && node.dependenciesComplete === true)) dependencies.add(dependency)
@@ -2219,7 +2224,8 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       suppressCollectionDirect: false,
     }
     domViewRuntimes.set(context, viewRuntime)
-    const renderer = createDomRenderer(context)
+    const scene = sceneForMount(container)
+    const renderer = createDomRenderer(context, scene)
     let activeRefs = new Map<Element, { readonly reference: unknown; readonly cleanup: () => void }>()
     let geometryScheduled = false
     let lazyMeasureScheduled = false
@@ -2428,6 +2434,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         if (!desired.has(element)) previous.cleanup()
       }
       activeRefs = next
+      scene.commit()
     }
     let geometryReadersRendered = false
     // Readers re-measure when their box resizes, not only after a render.
@@ -2863,10 +2870,10 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           let candidatePatch: CompiledPatchValues | undefined
           if (program && sparseDirty && plan.evaluatePatch) {
             const scratch = instance.patchScratch ?? (instance.patchScratch = new Array(program.locations.length))
-            plan.evaluatePatch(boundary.resolvedProps, sparseDirty, scratch)
+            withFocusedScene(scene, () => plan.evaluatePatch!(boundary.resolvedProps, sparseDirty, scratch))
             candidatePatch = { dirty: sparseDirty, values: scratch }
           } else {
-            evaluation = plan.evaluate(boundary.resolvedProps)
+            evaluation = withFocusedScene(scene, () => plan.evaluate(boundary.resolvedProps))
             if (!evaluation || typeof evaluation !== "object" || !Array.isArray(evaluation.slots)
               || evaluation.slots.length !== template.slotCount) return false
 
@@ -3326,6 +3333,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       viewRuntime.transitionLayer = undefined
       activeRefs.forEach(entry => cleanup(entry.cleanup))
       activeRefs.clear()
+      cleanup(() => scene.commit())
       cleanup(() => lazyItemObserver?.disconnect())
       lazyItemObserver = undefined
       observedLazyItems.clear()

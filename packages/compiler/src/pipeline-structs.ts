@@ -478,7 +478,7 @@ export function lowerStructDefinition(
   // `dependencies: props => [props.count]` must keep its property reads.
   const members = (source: string): string => swiftMembers ? lowerCollectionMembers(source) : source
   const loweredBody = members(lowerBoolToggle(lowerStructStateAccess(lowerRange(lowerNamedMunCalls(prepare(bodySource), registry), registry), storageNames)))
-  const environment = (declaration.environment ?? []).map(value => ` const ${value.name} = environmentValue(${lowerSwiftKeyPaths(value.key)});`).join("")
+  const environment = (declaration.environment ?? []).map(value => ` const ${value.name} = ${value.wrapper === "FocusedValue" ? "focusedValue" : "environmentValue"}(${lowerSwiftKeyPaths(value.key)});`).join("")
   // Methods are function declarations, so computed properties and each other may call them in any order.
   const methods = (declaration.methods ?? []).map(method => {
     const lowered = lowerStructStateAccess(`${method.asynchronous ? "async " : ""}function ${method.name}(${lowerParameters(method.parametersSource)})${method.returnType ? `: ${method.asynchronous ? `Promise<${method.returnType}>` : method.returnType}` : ""} {${lowerRange(prepare(method.bodySource), registry)}}`, storageNames)

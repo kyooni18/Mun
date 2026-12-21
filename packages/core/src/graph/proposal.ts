@@ -47,9 +47,9 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
   } else {
     return false
   }
-  // Lifecycle hosts (.onAppear/.onDisappear/.task) render `display: contents`: the
+  // Lifecycle and scene value hosts render `display: contents`: the
   // wrapped View is laid out as if the host were not there.
-  if (name === "Lifecycle") return recurse(content as ViewValue, parentAxis)
+  if (name === "Lifecycle" || name === "FocusedSceneValue") return recurse(content as ViewValue, parentAxis)
   if (name === "Spacer") return parentAxis === main
   if (name === "ScrollView" || name === "GeometryReader") return true
   if (name === "TextField" || name === "Layout") return dimension === "width"

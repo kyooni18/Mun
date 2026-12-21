@@ -36,7 +36,7 @@ const internalRuntimeModule = "@mun-ui/core/internal/runtime"
 /** Value types with static members (`Color.red`, `Animation.spring()`). */
 const builtinValues = ["Color", "Font", "LinearGradient", "Animation", "Transition", "ContentTransition", "SymbolEffect", "Transaction", "VectorSymbol", "FileManager", "Workspace", "ProposedViewSize"] as const
 /** Language-level functions: property-wrapper storage, builders and transactions. */
-const builtinFunctions = ["State", "Binding", "Observable", "Element", "withAnimation", "withTransaction", "environmentValue", "CGSize", "CGPoint", "CGRect"] as const
+const builtinFunctions = ["State", "Binding", "Observable", "Element", "withAnimation", "withTransaction", "environmentValue", "focusedValue", "CGSize", "CGPoint", "CGRect"] as const
 /** Type names erased by lowering; known to editors, never imported. */
 const builtinTypes = ["View", "String", "Bool", "Int", "Double", "Float", "Character", "Void", "Never"] as const
 /** Runtime helpers the lowering emits. Users never write them, but they resolve the same way. */

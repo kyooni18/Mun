@@ -517,6 +517,7 @@ export interface MunStructMethod {
 
 export interface MunStructEnvironmentValue {
   readonly name: string
+  readonly wrapper?: "FocusedValue"
   /** The wrapper argument as written, e.g. `\\.colorScheme` or `Model.self`. */
   readonly key: string
   readonly range: MunSourceRange
@@ -881,8 +882,8 @@ function parseStructDeclaration(source: string, header: RegExpExecArray, brace: 
   const methods = findStructMethods(maskInitializerBodies(maskNestedStructs(bodySource)), brace + 1)
   const computed = findComputedProperties(maskRanges(maskInitializerBodies(maskNestedStructs(bodySource)), methods), brace + 1)
   const memberSource = maskRanges(maskInitializerBodies(maskNestedStructs(bodySource)), [...methods, ...computed, { start: bodyExpression.declarationStart, close: bodyExpression.close }])
-  const environment = [...memberSource.matchAll(/(^|[;\n])[ \t]*@Environment\s*\(([^()\n]*)\)\s*(?:(?:private|fileprivate|internal|public)\s+)?var\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*[^=\n;]+)?/g)]
-    .map(match => ({ name: match[3], key: match[2].trim(), start: (match.index ?? 0) + match[1].length, close: (match.index ?? 0) + match[0].length - 1 }))
+  const environment = [...memberSource.matchAll(/(^|[;\n])[ \t]*@(Environment|FocusedValue)\s*\(([^()\n]*)\)\s*(?:(?:private|fileprivate|internal|public)\s+)?var\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*[^=\n;]+)?/g)]
+    .map(match => ({ name: match[4], key: match[3].trim(), wrapper: match[2] === "FocusedValue" ? "FocusedValue" as const : undefined, start: (match.index ?? 0) + match[1].length, close: (match.index ?? 0) + match[0].length - 1 }))
   const members = parseStructMembers(maskRanges(bodySource, [...methods, ...computed, ...environment]).slice(0, bodyExpression.declarationStart), brace + 1)
   return {
     kind: "struct",
@@ -919,6 +920,7 @@ function parseStructDeclaration(source: string, header: RegExpExecArray, brace: 
       environment: environment.map(value => ({
         name: value.name,
         key: value.key,
+        ...(value.wrapper ? { wrapper: value.wrapper } : {}),
         range: { start: brace + 1 + value.start, end: brace + 1 + value.close + 1 },
       })),
     } : {}),

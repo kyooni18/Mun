@@ -430,6 +430,7 @@ export interface Modifiers {
   /** SwiftUI `.environment(model)` or `.environment(\\.key, value)` for this View and its descendants. */
   environment(object: object): ModifiableViewNode
   environment(key: string | Function, value: unknown): ModifiableViewNode
+  focusedSceneValue(key: string, value: unknown): ModifiableViewNode
   onAppear(action: () => unknown): ModifiableViewNode
   onDisappear(action: () => unknown): ModifiableViewNode
   task(action: (signal: TaskSignal) => unknown, id?: unknown): ModifiableViewNode

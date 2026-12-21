@@ -81,6 +81,7 @@ test("compatibility graph is explicit and renderer adapters consume it", () => {
 test("Web and compiler surfaces expose semantic IR routes without redefining core", () => {
   assert.deepEqual(Object.keys(web).sort(), [
     "controlStylesCSS",
+    "focusedSceneValues",
     "mount",
     "readStatePayload",
     "registerMotionProperty",
