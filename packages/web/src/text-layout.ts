@@ -130,8 +130,11 @@ function update(layout: Layout): void {
       return
     }
     const padding = (Number.parseFloat(css.paddingLeft) || 0) + (Number.parseFloat(css.paddingRight) || 0)
-    const width = el.clientWidth - padding
-    if (width <= 0) return
+    const box = el.clientWidth - padding
+    if (box <= 0) return
+    // clientWidth is rounded to whole pixels: text that exactly fits must not
+    // be cut because its fraction was rounded away.
+    const width = box + 0.5
     measure = el.ownerDocument.createElement("span")
     measure.style.cssText = "position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none;white-space:pre;contain:layout style paint"
     for (const property of ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-variant", "font-kerning", "font-feature-settings", "font-variation-settings", "letter-spacing", "word-spacing", "text-transform", "direction"]) {

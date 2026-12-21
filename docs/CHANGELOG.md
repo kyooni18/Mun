@@ -2,6 +2,17 @@
 
 ## 0.2.5
 
+- Comments may stand anywhere between, beside or after sibling views in a `.mun` view builder.
+  A `// note` line used to become a statement of its own and comment out the view after it
+  ("',' expected"), and one after the last view of `body` commented out the closing braces.
+- The Vite plugin reports a `.mun` syntax error with its line, column and a code frame.
+- `Slider("Title", value:in:step:)`: SwiftUI's titled form. The title is the accessible name
+  and is not drawn, as on iOS.
+- `@mun-ui/web` Slider shows a fractional initial value. `value` was written before `max` and
+  `step`, so the browser rounded 0.3 to 0.
+- ZStack layers share the stack's 3D space when it is styled `transform-style: preserve-3d`;
+  the cell around each layer used to flatten them. Other stacks stay flat.
+- Web: `truncationMode(.head/.middle)` no longer cuts text that exactly fits its box (whole-pixel `clientWidth` rounding).
 - A `Button` is as flexible as its label, as in SwiftUI: a label framed with
   `maxWidth: .infinity` (or an HStack holding a Spacer) makes the button take the offered
   width, so its hover fill and click area span the row. Other labels still hug.

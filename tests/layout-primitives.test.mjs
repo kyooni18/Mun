@@ -6,6 +6,7 @@ import { createSSRApp } from "vue"
 import { renderToString } from "@vue/server-renderer"
 import { Button, Capsule, Divider, Element, Grid, Group, HStack, LazyGrid, LazyVStack, RoundedRectangle, SafeArea, ScrollView, Spacer, Text, VStack, ZStack, defineView, initializer, namedArguments } from "../packages/core/dist/compat.js"
 import { continuousCornerPath } from "../packages/core/dist/corners.js"
+import { syncTextLayout } from "../packages/web/dist/text-layout.js"
 import { render as renderReact } from "../packages/react/dist/index.js"
 import { render as renderVue } from "../packages/vue/dist/index.js"
 import { mount as mountWeb, renderToHTML } from "../packages/web/dist/index.js"
@@ -364,4 +365,14 @@ test("onAppear does not hide a layer's request for the offered size", () => {
   const stack = html.match(/<div data-mun="ZStack" style="([^"]*)"/)[1]
   assert.match(stack, /height:\s*100%/)
   assert.match(stack, /width:\s*100%/)
+})
+
+test("head truncation leaves text that fits a whole-pixel-rounded box alone", () => {
+  const dom = new JSDOM('<span style="white-space:nowrap">Folder</span>')
+  const element = dom.window.document.querySelector("span")
+  Object.defineProperty(element, "clientWidth", { get: () => 33 })
+  dom.window.Element.prototype.getBoundingClientRect = function () { return { width: this.textContent.length * 5.57 } }
+  dom.window.requestAnimationFrame = callback => { callback(); return 1 }
+  syncTextLayout(element, { "--mun-truncation-mode": "head" })
+  assert.equal(element.textContent, "Folder")
 })
