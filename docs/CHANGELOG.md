@@ -2,6 +2,12 @@
 
 ## 0.2.5
 
+- A `Button` is as flexible as its label, as in SwiftUI: a label framed with
+  `maxWidth: .infinity` (or an HStack holding a Spacer) makes the button take the offered
+  width, so its hover fill and click area span the row. Other labels still hug.
+- `Divider()` in `@mun-ui/web`, React and Vue is now a hairline that follows the stack's axis
+  (vertical in an HStack) instead of a raw `<hr>` with browser margins. `--mun-separator`
+  sets its colour.
 - `.pointerStyle(_:)` (SwiftUI, macOS 15): sets the pointer over a View in `@mun-ui/web`,
   React and Vue output: `.horizontalText` → I-beam, `.link` → pointing hand, `.columnResize`,
   `.rowResize`, `.grabIdle`/`.grabActive`, `.rectSelection`, `.zoomIn`/`.zoomOut`, `.verticalText`,

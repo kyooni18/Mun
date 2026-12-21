@@ -51,6 +51,8 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
   // wrapped View is laid out as if the host were not there.
   if (name === "Lifecycle" || name === "FocusedSceneValue") return recurse(content as ViewValue, parentAxis)
   if (name === "Spacer") return parentAxis === main
+  // Only a Button whose label is flexible carries the name (see `Button`).
+  if (name === "Button" && value.kind === "element") return frameOption(value.props?.style, dimension) === "100%"
   if (name === "ScrollView" || name === "GeometryReader") return true
   if (name === "TextField" || name === "Layout") return dimension === "width"
   if (name === "Group" || name === "Section") {

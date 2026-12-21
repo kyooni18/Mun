@@ -4,7 +4,7 @@ import { JSDOM } from "jsdom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createSSRApp } from "vue"
 import { renderToString } from "@vue/server-renderer"
-import { Capsule, Divider, Element, Grid, Group, HStack, LazyGrid, LazyVStack, RoundedRectangle, SafeArea, ScrollView, Spacer, Text, VStack, ZStack, defineView, initializer } from "../packages/core/dist/compat.js"
+import { Button, Capsule, Divider, Element, Grid, Group, HStack, LazyGrid, LazyVStack, RoundedRectangle, SafeArea, ScrollView, Spacer, Text, VStack, ZStack, defineView, initializer, namedArguments } from "../packages/core/dist/compat.js"
 import { continuousCornerPath } from "../packages/core/dist/corners.js"
 import { render as renderReact } from "../packages/react/dist/index.js"
 import { render as renderVue } from "../packages/vue/dist/index.js"
@@ -116,7 +116,23 @@ test("Group, ZStack, Element, and Divider compose without React elements in core
   )))
   assert.match(html, /A.*B/)
   assert.match(html, /data-mun="ZStack"/)
-  assert.match(html, /<section id="native"><hr data-mun="Divider"\/?><\/section>/)
+  assert.match(html, /<section id="native"><hr data-mun="Divider" style="[^"]*align-self:stretch[^"]*"\/?><\/section>/)
+})
+
+test("a Button is as flexible as its label and Divider is a hairline on either axis", () => {
+  const filling = Button(namedArguments({ action: () => {}, label: () => [Text("Row").frame({ maxWidth: "infinity" })] }))
+  const hugging = Button("Save", () => {})
+  const dom = new JSDOM(renderToHTML(VStack({ alignment: "leading" }, filling, hugging, Divider().padding("horizontal", 10))))
+  const [first, second] = dom.window.document.querySelectorAll("button")
+  assert.equal(first.style.width, "100%")
+  assert.equal(second.style.width, "")
+  assert.equal(dom.window.document.querySelector('[data-mun="VStack"]').style.width, "100%")
+  const line = dom.window.document.querySelector("hr").style
+  assert.equal(line.alignSelf, "stretch")
+  assert.equal(line.minWidth, "1px")
+  assert.equal(line.minHeight, "1px")
+  assert.equal(line.paddingLeft, "10px")
+  dom.window.close()
 })
 
 test("layout semantics stay aligned across React, Vue, and Web renderers", async () => {

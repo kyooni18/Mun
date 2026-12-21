@@ -398,7 +398,27 @@ export const Spacer = defineBuiltinView<SpacerProps>(
   ({ minLength }) => viewElement("div", { "data-mun": "Spacer", style: { flexGrow: 1, flexShrink: 0, flexBasis: layoutLength(minLength) } }),
 ) as TypedViewConstructor<SpacerProps, SpacerCall>
 
-export const Divider = defineBuiltinView("Divider", [initializer("Divider()", args => args.length === 0)], () => viewElement("hr", { "data-mun": "Divider" }))
+/**
+ * A hairline across the stack's cross axis: horizontal in a VStack, vertical in
+ * an HStack. Stretching with a 1px minimum on both axes follows either parent
+ * without knowing it; `.padding` stays clear because the line paints only the
+ * content box. `--mun-separator` themes the colour.
+ */
+export const Divider = defineBuiltinView("Divider", [initializer("Divider()", args => args.length === 0)], () => viewElement("hr", {
+  "data-mun": "Divider",
+  style: {
+    boxSizing: "content-box",
+    alignSelf: "stretch",
+    flex: "none",
+    minWidth: "1px",
+    minHeight: "1px",
+    margin: 0,
+    padding: 0,
+    border: "none",
+    background: "var(--mun-separator, color-mix(in srgb, CanvasText 16%, transparent))",
+    backgroundClip: "content-box",
+  },
+}))
 
 export const Group = defineBuiltinView<{ content: ViewValue[] }>(
   "Group",
@@ -494,6 +514,18 @@ function buttonProps(role: ButtonRole | undefined): Record<string, unknown> {
   return role === "destructive" ? { type, "data-mun-role": role } : { type }
 }
 
+/**
+ * A Button is as flexible as its label, as in SwiftUI: a label framed with
+ * `maxWidth: .infinity` (or a row with a Spacer) makes the whole button take
+ * the offered width, so its hover fill and click area span it. Other labels hug.
+ */
+function buttonFill(label: ViewValue[]): Record<string, unknown> {
+  const fills = (dimension: "width" | "height") => label.some(child => acceptsProposal(child, dimension, "overlay", false))
+  const width = fills("width")
+  const height = fills("height")
+  return width || height ? { "data-mun": "Button", style: { ...(width ? { width: "100%" } : {}), ...(height ? { height: "100%" } : {}) } } : {}
+}
+
 export const Button = defineBuiltinView<ButtonProps>(
   "Button",
   [
@@ -529,7 +561,7 @@ export const Button = defineBuiltinView<ButtonProps>(
       ],
     ),
   ],
-  ({ label, action, role }) => viewElement("button", { ...buttonProps(role), onClick: roleAction(role, action) }, label),
+  ({ label, action, role }) => viewElement("button", { ...buttonProps(role), ...buttonFill(label), onClick: roleAction(role, action) }, label),
 ) as TypedViewConstructor<ButtonProps, ButtonCall>
 
 type CollectionKey = string | number
