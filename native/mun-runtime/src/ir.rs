@@ -43,6 +43,9 @@ pub enum UiExpression {
         then_value: Box<UiExpression>,
         otherwise: Box<UiExpression>,
     },
+    /// Field of the input event being handled; only meaningful in its action.
+    #[serde(rename = "event")]
+    Event { path: Vec<String> },
     /// Current item (or field path inside it) of the enclosing `forEach`.
     #[serde(rename = "item")]
     Item {
@@ -533,6 +536,17 @@ pub enum UiAction {
         #[serde(default)]
         transaction: Option<UiTransaction>,
     },
+    /// The condition sees the mutations of earlier actions in the transaction.
+    #[serde(rename = "conditional")]
+    Conditional {
+        condition: UiExpression,
+        #[serde(rename = "then")]
+        then_action: Box<UiAction>,
+        #[serde(default)]
+        otherwise: Option<Box<UiAction>>,
+        #[serde(default)]
+        transaction: Option<UiTransaction>,
+    },
     /// Call an operating-system service exposed by the host (file system,
     /// workspace). With `state`, the result value is stored into that state.
     #[serde(rename = "host")]
@@ -555,6 +569,7 @@ impl UiAction {
             | Self::SetState { transaction, .. }
             | Self::Collection { transaction, .. }
             | Self::Sequence { transaction, .. }
+            | Self::Conditional { transaction, .. }
             | Self::Host { transaction, .. } => transaction.as_ref(),
         }
     }
@@ -580,6 +595,33 @@ pub struct NodeBase {
     /// (an active conditional branch, a materialized collection item).
     #[serde(default)]
     pub lifecycle: Option<UiLifecycle>,
+    /// Key and pointer handlers of a View that is not itself a control.
+    #[serde(default)]
+    pub events: Option<UiEvents>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UiEvents {
+    #[serde(default)]
+    pub key_press: Vec<UiKeyPressHandler>,
+    #[serde(default)]
+    pub hover: Option<UiAction>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct UiKeyPressHandler {
+    pub key: String,
+    pub phases: Vec<UiKeyPressPhase>,
+    pub action: UiAction,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum UiKeyPressPhase {
+    Down,
+    Repeat,
+    Up,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

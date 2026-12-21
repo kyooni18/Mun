@@ -669,6 +669,19 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
     name: "onDisappear",
     signatures: [{ signature: "onDisappear(perform:)", parameters: [perform("perform", false)], contract: "subset", subset: "The action body is a native state action.", native: "parity", web: "approximation" }],
   },
+  {
+    kind: "modifier",
+    name: "onKeyPress",
+    signatures: [
+      { signature: "onKeyPress(_:action:)", parameters: [positional("key", "string"), perform("action")], contract: "subset", subset: "One named key or one character. The View needs no focus: the handler runs when no focused control uses the key, always counts as handled and receives no KeyPress value.", native: "parity", web: "approximation" },
+      { signature: "onKeyPress(_:phases:action:)", parameters: [positional("key", "string"), labeled("phases"), perform("action")], contract: "subset", subset: "As onKeyPress(_:action:); phases is .down, .repeat, .up or an array of them.", native: "parity", web: "approximation" },
+    ],
+  },
+  {
+    kind: "modifier",
+    name: "onContinuousHover",
+    signatures: [{ signature: "onContinuousHover(coordinateSpace:perform:)", parameters: [labeled("coordinateSpace", undefined, false), perform("perform")], contract: "subset", subset: "Local coordinate space. The phase is a record, not an enum: phase.isActive, and phase.location.x / phase.location.y, which keep the last position once the pointer has left.", native: "parity", web: "approximation" }],
+  },
   // Compatibility-graph-only modifiers. Their SDK signatures are verified;
   // native Semantic UI IR does not implement them, and canonical `.mun`
   // reports them as unsupported.
@@ -762,7 +775,12 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("textCase", ["textCase(_:)"], "approximation"),
   compatModifier("allowsTightening", ["allowsTightening(_:)"], "approximation"),
   compatModifier("hidden", ["hidden()"], "approximation"),
-  compatModifier("allowsHitTesting", ["allowsHitTesting(_:)"], "approximation"),
+  {
+    kind: "modifier",
+    name: "allowsHitTesting",
+    signatures: [{ signature: "allowsHitTesting(_:)", parameters: [positional("enabled", "boolean")], contract: "subset", subset: "Native: a Boolean literal, and false only on content without controls.", native: "parity", web: "approximation" }],
+    compat: { signatures: ["allowsHitTesting(_:)"] },
+  },
   compatModifier("onTapGesture", ["onTapGesture(count:perform:)"], "approximation", { lowering: { kind: "slots", labels: ["count", "perform"] } }),
   compatModifier("onLongPressGesture", ["onLongPressGesture(minimumDuration:maximumDistance:perform:onPressingChanged:)"], "approximation", { lowering: { kind: "slots", labels: ["minimumDuration", "maximumDistance", "perform", "onPressingChanged"] } }),
   compatModifier("onHover", ["onHover(perform:)"], "approximation", { lowering: { kind: "slots", labels: ["perform"] } }),

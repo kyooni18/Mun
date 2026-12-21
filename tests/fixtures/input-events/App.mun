@@ -1,0 +1,45 @@
+// Compiled for both targets: tests/input-events.test.mjs (native IR),
+// tests/input-events-browser.test.mjs (web) and
+// native/mun-runtime/tests/input_events.rs (the committed native IR).
+struct App: View {
+  @State var steps: Int = 0
+  @State var held: Bool = false
+  @State var inner: Int = 0
+  @State var x: Double = 0
+  @State var y: Double = 0
+  @State var over: Bool = false
+  @State var note: String = ""
+
+  var body: some View {
+    Window("Input events", width: 400, height: 300) {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("steps \(steps) held \(held) inner \(inner)").onKeyPress("i") { inner += 1 }
+        TextField("Note", text: $note).frame(width: 200)
+        Button("Press") { if steps > 0 { steps = 0 } else { steps = 10 } }
+        ZStack(alignment: .topLeading) {
+          Rectangle().fill(Color("#DDDDDD")).frame(width: 200, height: 100)
+          Rectangle().fill(Color("#333333")).frame(width: 10, height: 10).offset(x: x, y: y).allowsHitTesting(false)
+        }
+        .frame(width: 200, height: 100)
+        .onContinuousHover { phase in
+          over = phase.isActive
+          if phase.isActive {
+            x = phase.location.x
+            y = phase.location.y
+          }
+        }
+        Text("hover \(over) \(x) \(y)")
+      }
+      .onKeyPress(.rightArrow) {
+        held = true
+        if steps >= 12 { steps = 0 }
+        else if steps === 1 { steps += 10 }
+        else { steps += 1 }
+      }
+      .onKeyPress(.rightArrow, phases: .up) { held = false }
+      .onKeyPress("i") { steps = 99 }
+    }
+  }
+}
+
+export default App()

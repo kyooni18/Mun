@@ -159,7 +159,7 @@ fn expression_states(expression: &UiExpression, output: &mut HashSet<String>) {
             expression_states(collection, output);
             expression_states(value, output);
         }
-        UiExpression::Literal { .. } | UiExpression::Item { .. } => {}
+        UiExpression::Literal { .. } | UiExpression::Item { .. } | UiExpression::Event { .. } => {}
     }
 }
 
@@ -196,6 +196,10 @@ pub fn value_at_path<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value>
         .try_fold(value, |current, field| current.as_object()?.get(field))
 }
 
+/// Reserved state-map entry holding the input event while its action runs.
+/// `$` cannot start an authored state id, so it never collides.
+pub(crate) const EVENT_STATE: &str = "$event";
+
 /// Pure expression evaluation over a state map.
 pub(crate) fn evaluate(expression: &UiExpression, state: &HashMap<String, Value>) -> Value {
     match expression {
@@ -230,6 +234,11 @@ pub(crate) fn evaluate(expression: &UiExpression, state: &HashMap<String, Value>
         // Materialization substitutes every item reference; one surviving here
         // is outside any forEach and has no value.
         UiExpression::Item { .. } => Value::Null,
+        UiExpression::Event { path } => state
+            .get(EVENT_STATE)
+            .and_then(|event| value_at_path(event, path))
+            .cloned()
+            .unwrap_or(Value::Null),
         UiExpression::Record { fields } => Value::Object(
             fields
                 .iter()
@@ -466,7 +475,7 @@ impl Expander<'_, '_> {
         let boxed =
             |this: &mut Self, value: &UiExpression| Box::new(this.expression(value, scopes));
         match expression {
-            UiExpression::Literal { .. } => expression.clone(),
+            UiExpression::Literal { .. } | UiExpression::Event { .. } => expression.clone(),
             UiExpression::State { state } => UiExpression::State {
                 state: self.rename_state(state, scopes),
             },
@@ -597,6 +606,19 @@ impl Expander<'_, '_> {
                     .collect(),
                 transaction: transaction.clone(),
             },
+            UiAction::Conditional {
+                condition,
+                then_action,
+                otherwise,
+                transaction,
+            } => UiAction::Conditional {
+                condition: self.expression(condition, scopes),
+                then_action: Box::new(self.action(then_action, scopes)),
+                otherwise: otherwise
+                    .as_ref()
+                    .map(|action| Box::new(self.action(action, scopes))),
+                transaction: transaction.clone(),
+            },
             UiAction::Host {
                 service,
                 operation,
@@ -657,6 +679,15 @@ impl Expander<'_, '_> {
                 .map(|action| self.action(&action, scopes));
             lifecycle.disappear = lifecycle
                 .disappear
+                .take()
+                .map(|action| self.action(&action, scopes));
+        }
+        if let Some(events) = &mut output.events {
+            for handler in &mut events.key_press {
+                handler.action = self.action(&handler.action, scopes);
+            }
+            events.hover = events
+                .hover
                 .take()
                 .map(|action| self.action(&action, scopes));
         }

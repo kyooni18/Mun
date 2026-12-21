@@ -1,0 +1,545 @@
+{
+  "version": 1,
+  "sourceLanguage": "mun",
+  "entry": "App",
+  "states": [
+    {
+      "name": "@component/entry/App/steps",
+      "initial": 0
+    },
+    {
+      "name": "@component/entry/App/held",
+      "initial": false
+    },
+    {
+      "name": "@component/entry/App/inner",
+      "initial": 0
+    },
+    {
+      "name": "@component/entry/App/x",
+      "initial": 0
+    },
+    {
+      "name": "@component/entry/App/y",
+      "initial": 0
+    },
+    {
+      "name": "@component/entry/App/over",
+      "initial": false
+    },
+    {
+      "name": "@component/entry/App/note",
+      "initial": ""
+    }
+  ],
+  "root": {
+    "kind": "window",
+    "id": "@node/entry/App/body/child/#0/kind/window",
+    "title": "Input events",
+    "layout": {
+      "width": {
+        "kind": "literal",
+        "value": 400
+      },
+      "height": {
+        "kind": "literal",
+        "value": 300
+      }
+    },
+    "accessibility": {
+      "role": "window",
+      "label": "Input events"
+    },
+    "child": {
+      "kind": "column",
+      "id": "@node/entry/App/body/child/#0/content/child/#0/kind/column",
+      "layout": {
+        "spacing": 0,
+        "alignment": "leading"
+      },
+      "accessibility": {
+        "role": "group"
+      },
+      "children": [
+        {
+          "kind": "text",
+          "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#0/kind/text",
+          "value": {
+            "kind": "binary",
+            "operator": "add",
+            "left": {
+              "kind": "binary",
+              "operator": "add",
+              "left": {
+                "kind": "binary",
+                "operator": "add",
+                "left": {
+                  "kind": "binary",
+                  "operator": "add",
+                  "left": {
+                    "kind": "binary",
+                    "operator": "add",
+                    "left": {
+                      "kind": "literal",
+                      "value": "steps "
+                    },
+                    "right": {
+                      "kind": "stringify",
+                      "value": {
+                        "kind": "state",
+                        "state": "@component/entry/App/steps"
+                      }
+                    }
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "value": " held "
+                  }
+                },
+                "right": {
+                  "kind": "stringify",
+                  "value": {
+                    "kind": "state",
+                    "state": "@component/entry/App/held"
+                  }
+                }
+              },
+              "right": {
+                "kind": "literal",
+                "value": " inner "
+              }
+            },
+            "right": {
+              "kind": "stringify",
+              "value": {
+                "kind": "state",
+                "state": "@component/entry/App/inner"
+              }
+            }
+          },
+          "accessibility": {
+            "role": "text"
+          },
+          "events": {
+            "keyPress": [
+              {
+                "key": "i",
+                "phases": [
+                  "down",
+                  "repeat"
+                ],
+                "action": {
+                  "kind": "set-state",
+                  "state": "@component/entry/App/inner",
+                  "value": {
+                    "kind": "binary",
+                    "operator": "add",
+                    "left": {
+                      "kind": "state",
+                      "state": "@component/entry/App/inner"
+                    },
+                    "right": {
+                      "kind": "literal",
+                      "value": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "textField",
+          "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#1/kind/textField",
+          "state": "@component/entry/App/note",
+          "placeholder": "Note",
+          "layout": {
+            "maxWidth": "infinity",
+            "width": {
+              "kind": "literal",
+              "value": 200
+            }
+          },
+          "accessibility": {
+            "role": "textField",
+            "label": "Note"
+          }
+        },
+        {
+          "kind": "action",
+          "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#2/kind/action",
+          "label": "Press",
+          "action": {
+            "kind": "conditional",
+            "condition": {
+              "kind": "binary",
+              "operator": "greater",
+              "left": {
+                "kind": "state",
+                "state": "@component/entry/App/steps"
+              },
+              "right": {
+                "kind": "literal",
+                "value": 0
+              }
+            },
+            "then": {
+              "kind": "set-state",
+              "state": "@component/entry/App/steps",
+              "value": {
+                "kind": "literal",
+                "value": 0
+              }
+            },
+            "otherwise": {
+              "kind": "set-state",
+              "state": "@component/entry/App/steps",
+              "value": {
+                "kind": "literal",
+                "value": 10
+              }
+            }
+          },
+          "accessibility": {
+            "role": "button",
+            "label": "Press"
+          }
+        },
+        {
+          "kind": "overlay",
+          "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#3/kind/overlay~1",
+          "children": [
+            {
+              "kind": "overlay",
+              "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#3/kind/overlay",
+              "alignment": "topLeading",
+              "accessibility": {
+                "role": "group"
+              },
+              "children": [
+                {
+                  "kind": "panel",
+                  "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#3/content/child/#0/kind/panel",
+                  "shape": "rectangle",
+                  "layout": {
+                    "maxWidth": "infinity",
+                    "maxHeight": "infinity",
+                    "width": {
+                      "kind": "literal",
+                      "value": 200
+                    },
+                    "height": {
+                      "kind": "literal",
+                      "value": 100
+                    }
+                  },
+                  "visual": {
+                    "foreground": {
+                      "kind": "solid",
+                      "color": "#DDDDDD"
+                    }
+                  }
+                },
+                {
+                  "kind": "panel",
+                  "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#3/content/child/#1/kind/panel",
+                  "shape": "rectangle",
+                  "layout": {
+                    "maxWidth": "infinity",
+                    "maxHeight": "infinity",
+                    "width": {
+                      "kind": "literal",
+                      "value": 10
+                    },
+                    "height": {
+                      "kind": "literal",
+                      "value": 10
+                    }
+                  },
+                  "visual": {
+                    "foreground": {
+                      "kind": "solid",
+                      "color": "#333333"
+                    },
+                    "translationX": {
+                      "kind": "state",
+                      "state": "@component/entry/App/x"
+                    },
+                    "translationY": {
+                      "kind": "state",
+                      "state": "@component/entry/App/y"
+                    }
+                  },
+                  "motion": [
+                    {
+                      "property": "translationX",
+                      "propertyMask": 2,
+                      "value": {
+                        "kind": "state",
+                        "state": "@component/entry/App/x"
+                      }
+                    },
+                    {
+                      "property": "translationY",
+                      "propertyMask": 4,
+                      "value": {
+                        "kind": "state",
+                        "state": "@component/entry/App/y"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "layout": {
+            "width": {
+              "kind": "literal",
+              "value": 200
+            },
+            "height": {
+              "kind": "literal",
+              "value": 100
+            }
+          },
+          "events": {
+            "hover": {
+              "kind": "sequence",
+              "actions": [
+                {
+                  "kind": "set-state",
+                  "state": "@component/entry/App/over",
+                  "value": {
+                    "kind": "event",
+                    "path": [
+                      "isActive"
+                    ]
+                  }
+                },
+                {
+                  "kind": "conditional",
+                  "condition": {
+                    "kind": "event",
+                    "path": [
+                      "isActive"
+                    ]
+                  },
+                  "then": {
+                    "kind": "sequence",
+                    "actions": [
+                      {
+                        "kind": "set-state",
+                        "state": "@component/entry/App/x",
+                        "value": {
+                          "kind": "event",
+                          "path": [
+                            "location",
+                            "x"
+                          ]
+                        }
+                      },
+                      {
+                        "kind": "set-state",
+                        "state": "@component/entry/App/y",
+                        "value": {
+                          "kind": "event",
+                          "path": [
+                            "location",
+                            "y"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "text",
+          "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#4/kind/text",
+          "value": {
+            "kind": "binary",
+            "operator": "add",
+            "left": {
+              "kind": "binary",
+              "operator": "add",
+              "left": {
+                "kind": "binary",
+                "operator": "add",
+                "left": {
+                  "kind": "binary",
+                  "operator": "add",
+                  "left": {
+                    "kind": "binary",
+                    "operator": "add",
+                    "left": {
+                      "kind": "literal",
+                      "value": "hover "
+                    },
+                    "right": {
+                      "kind": "stringify",
+                      "value": {
+                        "kind": "state",
+                        "state": "@component/entry/App/over"
+                      }
+                    }
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "value": " "
+                  }
+                },
+                "right": {
+                  "kind": "stringify",
+                  "value": {
+                    "kind": "state",
+                    "state": "@component/entry/App/x"
+                  }
+                }
+              },
+              "right": {
+                "kind": "literal",
+                "value": " "
+              }
+            },
+            "right": {
+              "kind": "stringify",
+              "value": {
+                "kind": "state",
+                "state": "@component/entry/App/y"
+              }
+            }
+          },
+          "accessibility": {
+            "role": "text"
+          }
+        }
+      ],
+      "events": {
+        "keyPress": [
+          {
+            "key": "rightArrow",
+            "phases": [
+              "down",
+              "repeat"
+            ],
+            "action": {
+              "kind": "sequence",
+              "actions": [
+                {
+                  "kind": "set-state",
+                  "state": "@component/entry/App/held",
+                  "value": {
+                    "kind": "literal",
+                    "value": true
+                  }
+                },
+                {
+                  "kind": "conditional",
+                  "condition": {
+                    "kind": "binary",
+                    "operator": "greaterOrEqual",
+                    "left": {
+                      "kind": "state",
+                      "state": "@component/entry/App/steps"
+                    },
+                    "right": {
+                      "kind": "literal",
+                      "value": 12
+                    }
+                  },
+                  "then": {
+                    "kind": "set-state",
+                    "state": "@component/entry/App/steps",
+                    "value": {
+                      "kind": "literal",
+                      "value": 0
+                    }
+                  },
+                  "otherwise": {
+                    "kind": "conditional",
+                    "condition": {
+                      "kind": "binary",
+                      "operator": "equal",
+                      "left": {
+                        "kind": "state",
+                        "state": "@component/entry/App/steps"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": 1
+                      }
+                    },
+                    "then": {
+                      "kind": "set-state",
+                      "state": "@component/entry/App/steps",
+                      "value": {
+                        "kind": "binary",
+                        "operator": "add",
+                        "left": {
+                          "kind": "state",
+                          "state": "@component/entry/App/steps"
+                        },
+                        "right": {
+                          "kind": "literal",
+                          "value": 10
+                        }
+                      }
+                    },
+                    "otherwise": {
+                      "kind": "set-state",
+                      "state": "@component/entry/App/steps",
+                      "value": {
+                        "kind": "binary",
+                        "operator": "add",
+                        "left": {
+                          "kind": "state",
+                          "state": "@component/entry/App/steps"
+                        },
+                        "right": {
+                          "kind": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "key": "rightArrow",
+            "phases": [
+              "up"
+            ],
+            "action": {
+              "kind": "set-state",
+              "state": "@component/entry/App/held",
+              "value": {
+                "kind": "literal",
+                "value": false
+              }
+            }
+          },
+          {
+            "key": "i",
+            "phases": [
+              "down",
+              "repeat"
+            ],
+            "action": {
+              "kind": "set-state",
+              "state": "@component/entry/App/steps",
+              "value": {
+                "kind": "literal",
+                "value": 99
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

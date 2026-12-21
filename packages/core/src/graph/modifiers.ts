@@ -1,6 +1,7 @@
 import { applyEnvironment } from "../observation.js"
 import { focusedSceneValueView } from "../focused-scene.js"
 import { lifecycleView, type TaskSignal } from "../lifecycle.js"
+import { continuousHoverView, keyPressView, type HoverPhase, type KeyPressPhase } from "../input-events.js"
 import { Animation } from "../animation.js"
 import type { FrameOptions } from "../layout.js"
 import { Transition } from "../transition.js"
@@ -339,6 +340,9 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   onChange(this: ViewNode, value: unknown, action: (oldValue: unknown, newValue: unknown) => unknown, initial = false) {
     return lifecycleView(this, { kind: "change", value, action, initial })
   },
+  /** Runs when no focused control uses the key; the View itself needs no focus. */
+  onKeyPress(this: ViewNode, key: string, action: () => unknown, phases?: KeyPressPhase | readonly KeyPressPhase[]) { return keyPressView(this, key, action, phases) },
+  onContinuousHover(this: ViewNode, action: (phase: HoverPhase) => unknown) { return continuousHoverView(this, action) },
   /** `.environment(model)` keys an observable object by its class; `.environment(\\.key, value)` sets a key path. */
   environment(this: ViewNode, keyOrObject: unknown, ...value: unknown[]) {
     if (value.length > 0) applyEnvironment(this, keyOrObject, value[0])

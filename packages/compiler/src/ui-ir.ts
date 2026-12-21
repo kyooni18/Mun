@@ -1067,6 +1067,13 @@ function stampAction(action: MunUiAction, lowerer: UiLowerer): MunUiAction {
   if (action.kind === "sequence") {
     return { ...action, actions: action.actions.map(item => stampAction(item, lowerer)) }
   }
+  if (action.kind === "conditional") {
+    return {
+      ...action,
+      then: stampAction(action.then, lowerer),
+      ...(action.otherwise ? { otherwise: stampAction(action.otherwise, lowerer) } : {}),
+    }
+  }
   return action
 }
 

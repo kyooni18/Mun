@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `.onKeyPress(_:action:)` and `.onKeyPress(_:phases:action:)` in `@mun-ui/web` and native.
+  Handlers hear their whole window; the innermost one wins, and a focused control keeps
+  the keys it uses itself (typing, a radio group's arrows).
+- `.onContinuousHover { phase in }` in both: `phase.isActive` and `phase.location.x/y`,
+  local to the View. The last location is kept when the pointer leaves. Only `.local`.
+- `Window(_:width:height:)` renders in `@mun-ui/web`, so a native entry also mounts in a page.
+- Native actions accept `if / else if / else`, and `.allowsHitTesting(_:)` with a literal.
+- Web: Swift's `if condition { }` without parentheses works inside action closures. It used to
+  fail with "'(' expected", although the same statement worked in a view builder.
+- Native: `==`/`!=` compare numbers by value. A computed `1` never equalled a literal `1`
+  (`n += 1` stores 1.0), so `if n === 1` silently took the other branch.
+
 ## 0.2.5
 
 - Comments may stand anywhere between, beside or after sibling views in a `.mun` view builder.

@@ -5,7 +5,7 @@ import { Animation, type MunMotionExecutionPlan, type MunUiAction, type MunUiBin
 import { parseMunBuilder, type MunArgument, type MunCallExpression } from "./ast.js"
 import { parseMunType, runtimeTypeName, type MunType } from "./value-types.js"
 import { lowerAnimationValue, lowerTransitionValue } from "./native-values.js"
-import { splitStatements, splitTopLevel } from "./scanner.js"
+import { matching, skipComment, skipString, splitStatements, splitTopLevel } from "./scanner.js"
 import { argumentSource } from "./ui-ir-nodes.js"
 import { type UiBindings, type ComponentSemanticArgument } from "./ui-ir.js"
 
@@ -306,7 +306,7 @@ export function lowerValueExpression(source: string, bindings: UiBindings = empt
       const lowered = name === "value" && baseBinding?.kind !== "item"
         ? undefined
         : lowerValueExpression(base.getText(), bindings)
-      if (lowered?.kind === "item") return { ...lowered, path: [...lowered.path, name] }
+      if (lowered?.kind === "item" || lowered?.kind === "event") return { ...lowered, path: [...lowered.path, name] }
     }
   }
 
@@ -427,7 +427,7 @@ export function semanticTypeForUiExpression(
     const otherwiseType = semanticTypeForUiExpression(expression.otherwise, stateTypes)
     return thenType && thenType === otherwiseType ? thenType : undefined
   }
-  if (expression.kind === "item") return "dynamic"
+  if (expression.kind === "item" || expression.kind === "event") return "dynamic"
   if (expression.kind === "record") return "object"
   if (expression.kind === "count") return "number"
   if (expression.kind === "filter") return "array"
@@ -722,12 +722,62 @@ export function hostAction(owner: string, operation: string, argumentSource: str
   }
 }
 
+/** Statements of an action body; a newline before `else` does not end the `if`. */
+function actionStatements(body: string): string[] {
+  const statements: string[] = []
+  for (const statement of splitStatements(body)) {
+    const previous = statements.length - 1
+    if (/^else\b/.test(statement) && previous >= 0 && /^if\b/.test(statements[previous])) statements[previous] += ` ${statement}`
+    else statements.push(statement)
+  }
+  return statements
+}
+
+function blockStart(source: string, from: number): number {
+  for (let cursor = from; cursor < source.length; cursor += 1) {
+    const character = source[cursor]
+    if (character === "\"" || character === "'") cursor = skipString(source, cursor) - 1
+    else if (character === "/" && (source[cursor + 1] === "/" || source[cursor + 1] === "*")) cursor = skipComment(source, cursor) - 1
+    else if (character === "(") cursor = matching(source, cursor, "(", ")")
+    else if (character === "[") cursor = matching(source, cursor, "[", "]")
+    else if (character === "{") return cursor
+  }
+  throw new SyntaxError(`Expected { after the condition: ${source}`)
+}
+
+/** `if condition { … } else if other { … } else { … }`; Swift and parenthesized conditions. */
+function conditionalAction(source: string, bindings: UiBindings): MunUiAction {
+  const open = blockStart(source, 2)
+  const close = matching(source, open, "{", "}")
+  const condition = source.slice(2, open).trim()
+  if (!condition) throw new SyntaxError(`if requires a condition: ${source}`)
+  const rest = source.slice(close + 1).trim()
+  const block = (text: string): MunUiAction => text.trim() ? actionFromClosure(text, bindings) : { kind: "sequence", actions: [] }
+  let otherwise: MunUiAction | undefined
+  if (rest) {
+    const branch = rest.replace(/^else\b\s*/, "")
+    if (branch === rest) throw new SyntaxError(`Unexpected tokens after if: ${rest}`)
+    if (/^if\b/.test(branch)) otherwise = conditionalAction(branch, bindings)
+    else {
+      if (branch[0] !== "{" || matching(branch, 0, "{", "}") !== branch.length - 1) throw new SyntaxError(`Expected else { … }: ${rest}`)
+      otherwise = block(branch.slice(1, -1))
+    }
+  }
+  return {
+    kind: "conditional",
+    condition: lowerValueExpression(condition, bindings),
+    then: block(source.slice(open + 1, close)),
+    ...(otherwise ? { otherwise } : {}),
+  }
+}
+
 export function actionFromClosure(source: string, bindings: UiBindings = emptyBindings): MunUiAction {
   const body = source.trim().replace(/;$/, "").trim()
-  const statements = splitStatements(body)
+  const statements = actionStatements(body)
   if (statements.length > 1) {
     return { kind: "sequence", actions: statements.map(statement => actionFromClosure(statement, bindings)) }
   }
+  if (/^if\b/.test(statements[0] ?? "")) return conditionalAction(statements[0], bindings)
   const actionProgram = parseMunBuilder(body)
   if (actionProgram.statements.length === 1) {
     const statement = actionProgram.statements[0]

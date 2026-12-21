@@ -27,7 +27,7 @@ import { lowerCompiledCollections } from "./collection-specialization.js"
 import { lowerStateArrayMaps } from "./state-specialization.js"
 import { lowerBoolToggle, lowerCollectionMembers, lowerStructStateAccess, lowerSwiftInterpolation } from "./struct-state.js"
 import { lowerLabeledCalls, lowerObservableClasses, lowerParameters, lowerSwiftKeyPaths } from "./observable.js"
-import { lowerBareClosureCalls, lowerLifecycleModifiers } from "./lifecycle.js"
+import { lowerBareClosureCalls, lowerBareConditions, lowerLifecycleModifiers } from "./lifecycle.js"
 import { validateWebBindings, validateWebLowering } from "./web-analysis.js"
 import { canonicalViewSymbols } from "./semantic.js"
 import { addNamedImports, munBuiltinSymbols, resolveMunBuiltins } from "./builtins.js"
@@ -796,7 +796,7 @@ export interface MunTransformOptions {
 }
 
 export function transformMunSource(authoredSource: string, fileName = "mun-source.ts", options: MunTransformOptions = {}): string {
-  const source = /\.mun$/i.test(fileName) ? lowerBareClosureCalls(lowerLayoutStructs(authoredSource)) : authoredSource
+  const source = /\.mun$/i.test(fileName) ? lowerBareConditions(lowerBareClosureCalls(lowerLayoutStructs(authoredSource))) : authoredSource
   if (/\.mun$/i.test(fileName)) {
     const originalDeclarations = parseMunStructs(source)
     validateWebBindings(originalDeclarations, initializerRegistryFor(originalDeclarations))

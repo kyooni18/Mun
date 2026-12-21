@@ -571,11 +571,26 @@ impl<'a> References<'a> {
                 self.action(action, &lifecycle.child(Segment::Name(phase)))?;
             }
         }
+        let events = context.child(Segment::Name("events"));
+        for (index, handler) in node["events"]["keyPress"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            self.action(
+                &handler["action"],
+                &events.child(Segment::IndexedField("keyPress", index, "action")),
+            )?;
+        }
+        if let Some(action) = node["events"].get("hover") {
+            self.action(action, &events.child(Segment::Name("hover")))?;
+        }
         if let Value::Object(object) = node {
             for (field, value) in object {
                 if !matches!(
                     field.as_str(),
-                    "children" | "then" | "otherwise" | "child" | "action" | "lifecycle"
+                    "children" | "then" | "otherwise" | "child" | "action" | "lifecycle" | "events"
                 ) {
                     self.expressions(value, &context.child(Segment::Name(field)))?;
                 }
@@ -624,9 +639,14 @@ impl<'a> References<'a> {
         {
             self.action(nested, &context.child(Segment::Indexed("actions", index)))?;
         }
+        for branch in ["then", "otherwise"] {
+            if let Some(nested) = action.get(branch) {
+                self.action(nested, &context.child(Segment::Name(branch)))?;
+            }
+        }
         if let Value::Object(object) = action {
             for (field, value) in object {
-                if field != "actions" {
+                if !matches!(field.as_str(), "actions" | "then" | "otherwise") {
                     self.expressions(value, &context.child(Segment::Name(field)))?;
                 }
             }

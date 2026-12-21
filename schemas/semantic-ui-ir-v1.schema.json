@@ -265,6 +265,27 @@
             "value"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "path": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -977,6 +998,32 @@
             "arguments"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "conditional"
+            },
+            "condition": {
+              "$ref": "#/$defs/expression"
+            },
+            "then": {
+              "$ref": "#/$defs/action"
+            },
+            "otherwise": {
+              "$ref": "#/$defs/action"
+            },
+            "transaction": {
+              "$ref": "#/$defs/transaction"
+            }
+          },
+          "required": [
+            "kind",
+            "condition",
+            "then"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -1019,6 +1066,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1067,6 +1117,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1128,6 +1181,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1185,6 +1241,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1235,6 +1294,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1285,6 +1347,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1332,6 +1397,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1430,6 +1498,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1558,6 +1629,9 @@
         },
         "secure": {
           "type": "boolean"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1629,6 +1703,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1684,6 +1761,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1847,6 +1927,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1865,6 +1948,48 @@
           "$ref": "#/$defs/action"
         },
         "disappear": {
+          "$ref": "#/$defs/action"
+        }
+      },
+      "additionalProperties": false
+    },
+    "events": {
+      "type": "object",
+      "properties": {
+        "keyPress": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "phases": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "down",
+                    "repeat",
+                    "up"
+                  ]
+                },
+                "minItems": 1
+              },
+              "action": {
+                "$ref": "#/$defs/action"
+              }
+            },
+            "required": [
+              "key",
+              "phases",
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "hover": {
           "$ref": "#/$defs/action"
         }
       },
@@ -1910,6 +2035,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -1962,6 +2090,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -2008,6 +2139,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [
@@ -2049,6 +2183,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "events": {
+          "$ref": "#/$defs/events"
         }
       },
       "required": [

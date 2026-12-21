@@ -1,6 +1,6 @@
 // Split from ui-ir.ts without behavior change.
 import { horizontalAlignments, overlayAlignments, paddingEdges } from './native-member-contract.js'
-import { munMotionPropertyBit, type MunMotionExecutionPlan, type MunMotionProperty, type MunUiAction, type MunUiAlignment, type MunUiExpression, type MunUiLayout, type MunUiNode, type MunUiOverlayAlignment, type MunUiPaint, type MunUiSelectionOption, type MunUiScalar, type MunUiShapeKind, type SemanticInitializerSymbol, type MunUiTypography } from "@mun-ui/core"
+import { munMotionPropertyBit, type MunMotionExecutionPlan, type MunMotionProperty, type MunUiAction, type MunUiAlignment, type MunUiExpression, type MunUiKeyPressPhase, type MunUiLayout, type MunUiNode, type MunUiOverlayAlignment, type MunUiPaint, type MunUiSelectionOption, type MunUiScalar, type MunUiShapeKind, type SemanticInitializerSymbol, type MunUiTypography } from "@mun-ui/core"
 import { munExtension, swiftUIApiManifest, type SwiftUIViewSpec } from "@mun-ui/core/swiftui-manifest"
 import { parseMunBuilder, type MunBuilderNode, type MunCallExpression, type MunClosureExpression, type MunStructDeclaration } from "./ast.js"
 import { lowerPaint, lowerFontValue, lowerFontWeight, validateContentTransitionValue } from "./native-values.js"
@@ -634,7 +634,7 @@ export class NodeComposer {
     this.node = semanticCore(this.node, this.#wrappers, update)
   }
 
-  meta(update: Partial<Pick<MunUiNode, "identityKey" | "transition" | "lifecycle">>): void {
+  meta(update: Partial<Pick<MunUiNode, "identityKey" | "transition" | "lifecycle" | "events">>): void {
     this.node = { ...this.node, ...update } as MunUiNode
   }
 
@@ -878,6 +878,17 @@ export const nativeModifiers: Readonly<Record<string, (context: NativeModifierCo
   },
   "onAppear(perform:)": context => lifecycle(context, "appear"),
   "onDisappear(perform:)": context => lifecycle(context, "disappear"),
+  "onKeyPress(_:action:)": context => keyPress(context),
+  "onKeyPress(_:phases:action:)": context => keyPress(context),
+  "onContinuousHover(coordinateSpace:perform:)": context => {
+    const space = argumentSource(context, "coordinateSpace")?.trim()
+    if (space !== undefined && space !== ".local") throw new SyntaxError(".onContinuousHover supports only the .local coordinate space")
+    const closure = argumentClosure(context, "perform")
+    if (!closure) throw new SyntaxError(".onContinuousHover needs an action closure")
+    const bindings = new Map(context.bindings)
+    if (closure.parameter) bindings.set(closure.parameter, { kind: "event", path: [] })
+    context.composer.meta({ events: { ...context.composer.node.events, hover: actionFromClosure(closure.bodySource, bindings) } })
+  },
   "transition(_:)": context => context.composer.meta({ transition: lowerTransition(argumentSource(context, "transition")!) }),
   // Validated only: native content changes are not animated (manifest divergence).
   "contentTransition(_:)": context => validateContentTransitionValue(argumentSource(context, "transition")!),
@@ -887,6 +898,14 @@ export const nativeModifiers: Readonly<Record<string, (context: NativeModifierCo
   "disabled(_:)": context => {
     const disabled = lowerValueExpression(argumentSource(context, "disabled")!, context.bindings)
     context.composer.transform(node => inheritEnvironment(node, { disabled }))
+  },
+  "allowsHitTesting(_:)": context => {
+    const enabled = argumentSource(context, "enabled")?.trim()
+    if (enabled !== "true" && enabled !== "false") throw new SyntaxError("Native allowsHitTesting needs a Boolean literal")
+    // Only controls take native clicks, so decorative content never blocks what is behind it.
+    if (enabled === "false" && /"kind":"(?:action|toggle|textField|radioGroup|scroll)"/.test(JSON.stringify(context.composer.node))) {
+      throw new SyntaxError("Native allowsHitTesting(false) is not supported on content with controls; use .disabled(true)")
+    }
   },
   "accessibilityLabel(_:)": context => {
     const label = staticTitle(argumentSource(context, "label"), context.bindings, "accessibilityLabel")
@@ -916,6 +935,31 @@ export function lifecycle(context: NativeModifierContext, phase: "appear" | "dis
   const previous = existing?.[phase]
   const combined: MunUiAction = previous ? { kind: "sequence", actions: [previous, action] } : action
   context.composer.meta({ lifecycle: { ...existing, [phase]: combined } })
+}
+
+/** SwiftUI `KeyEquivalent` names the runtime can report. */
+const keyEquivalents = ["upArrow", "downArrow", "leftArrow", "rightArrow", "return", "space", "tab", "escape", "delete", "deleteForward", "home", "end", "pageUp", "pageDown"]
+const keyPressPhases: readonly MunUiKeyPressPhase[] = ["down", "repeat", "up"]
+
+/** `.onKeyPress(_:phases:action:)`: runs when no focused control uses the key. */
+export function keyPress(context: NativeModifierContext): void {
+  const closure = argumentClosure(context, "action")
+  const keySource = argumentSource(context, "key")?.trim()
+  if (!closure || !keySource) throw new SyntaxError(".onKeyPress needs a key and an action closure")
+  const named = /^\.([A-Za-z][A-Za-z0-9]*)$/.exec(keySource)?.[1]
+  const key = named ?? staticTitle(keySource, context.bindings, "onKeyPress key")
+  if (named ? !keyEquivalents.includes(named) : [...key].length !== 1) {
+    throw new SyntaxError(`.onKeyPress key must be one character or one of ${keyEquivalents.map(name => `.${name}`).join(", ")}: ${keySource}`)
+  }
+  const phasesSource = argumentSource(context, "phases")?.trim()
+  const phases = phasesSource === undefined
+    ? ["down", "repeat"]
+    : (/^\[([\s\S]*)\]$/.exec(phasesSource)?.[1] ?? phasesSource).split(",").map(phase => phase.trim().replace(/^\./, "")).filter(Boolean)
+  const known = phases.filter((phase): phase is MunUiKeyPressPhase => keyPressPhases.includes(phase as MunUiKeyPressPhase))
+  if (known.length === 0 || known.length !== phases.length) throw new SyntaxError(`.onKeyPress phases are .down, .repeat and .up: ${phasesSource}`)
+  const events = context.composer.node.events
+  const handler = { key, phases: known, action: actionFromClosure(closure.bodySource, context.bindings) }
+  context.composer.meta({ events: { ...events, keyPress: [...(events?.keyPress ?? []), handler] } })
 }
 
 export function padding(context: NativeModifierContext, edges: string | undefined, length: number): void {

@@ -16,8 +16,8 @@ use crate::{
     },
     ir::{
         AccessibilityRole, MotionExecutionPlan, MotionProperty, TransitionEdge, TransitionEffect,
-        UiAction, UiAlignment, UiBinaryOperator, UiExpression, UiNode, UiOverlayAlignment, UiPaint,
-        UiProgram, UiShapeKind, UiTransition,
+        UiAction, UiAlignment, UiBinaryOperator, UiExpression, UiKeyPressPhase, UiNode,
+        UiOverlayAlignment, UiPaint, UiProgram, UiShapeKind, UiTransition,
     },
     layout::{FallbackIntrinsicMeasurer, IntrinsicMeasurer, LeafMeasure},
     layout_cache::{LayoutCache, LayoutNodes, LayoutSpec, LayoutSyncStats, LayoutTree},
@@ -363,6 +363,14 @@ fn ordered_comparison(
     Value::Bool(false)
 }
 
+/// `1` and a computed `1.0` are the same Mün number, though not the same JSON value.
+fn values_equal(left: &Value, right: &Value) -> bool {
+    match (left.as_f64(), right.as_f64()) {
+        (Some(left), Some(right)) => left == right,
+        _ => left == right,
+    }
+}
+
 pub(crate) fn evaluate_binary(operator: UiBinaryOperator, left: Value, right: Value) -> Value {
     match operator {
         UiBinaryOperator::Add => {
@@ -394,8 +402,8 @@ pub(crate) fn evaluate_binary(operator: UiBinaryOperator, left: Value, right: Va
             .zip(right.as_f64())
             .map(|(left, right)| numeric_result(left % right))
             .unwrap_or(Value::Null),
-        UiBinaryOperator::Equal => Value::Bool(left == right),
-        UiBinaryOperator::NotEqual => Value::Bool(left != right),
+        UiBinaryOperator::Equal => Value::Bool(values_equal(&left, &right)),
+        UiBinaryOperator::NotEqual => Value::Bool(!values_equal(&left, &right)),
         UiBinaryOperator::Less => ordered_comparison(&left, &right, |a, b| a < b, |a, b| a < b),
         UiBinaryOperator::LessOrEqual => {
             ordered_comparison(&left, &right, |a, b| a <= b, |a, b| a <= b)
@@ -494,6 +502,8 @@ pub struct Runtime {
     /// with the disappear action to run when they leave.
     lifecycle_present: Vec<(String, Option<UiAction>)>,
     lifecycle_running: bool,
+    /// Views whose hover handler last saw the pointer, with its local position.
+    hovered: HashMap<String, [f32; 2]>,
     scroll_views: RefCell<HashMap<String, crate::scroll_view::ScrollViewport>>,
     text_editor: Option<(String, crate::text_edit::TextEditor)>,
     text_scroll: RefCell<HashMap<String, f32>>,
@@ -593,6 +603,7 @@ impl Runtime {
             layout: RefCell::new(LayoutCache::default()),
             lifecycle_present: Vec::new(),
             lifecycle_running: false,
+            hovered: HashMap::new(),
             scroll_views: RefCell::new(HashMap::new()),
             text_editor: None,
             text_scroll: RefCell::new(HashMap::new()),
@@ -723,6 +734,7 @@ impl Runtime {
         // keep their retained layout (and its cache) instead of starting over.
         next.layout = std::mem::take(&mut self.layout);
         next.lifecycle_present = std::mem::take(&mut self.lifecycle_present);
+        next.hovered = std::mem::take(&mut self.hovered);
         next.ime_requests = std::mem::take(&mut self.ime_requests);
         next.clipboard_revision = self.clipboard_revision;
         next.reconcile_retained_tree();
@@ -1102,6 +1114,143 @@ impl Runtime {
     }
 
     pub fn handle_input(
+        &mut self,
+        event: InputEvent,
+        width: f32,
+        height: f32,
+    ) -> Result<InputOutcome, taffy::TaffyError> {
+        if let InputEvent::Key {
+            logical,
+            state,
+            repeat,
+            ..
+        } = &event
+        {
+            if let Some(outcome) = self.dispatch_key_press(logical, *state, *repeat) {
+                return Ok(outcome);
+            }
+        }
+        let mouse = crate::input::PointerId::MOUSE;
+        let hover = match &event {
+            InputEvent::PointerMoved { pointer, position } if *pointer == mouse => {
+                Some(Some(*position))
+            }
+            InputEvent::Cancel { pointer } if pointer.is_none_or(|pointer| pointer == mouse) => {
+                Some(None)
+            }
+            _ => None,
+        };
+        let mut outcome = self.handle_control_input(event, width, height)?;
+        if let Some(position) = hover {
+            if self.dispatch_hover(position, width, height)? {
+                outcome.handled = true;
+                outcome.needs_redraw = true;
+            }
+        }
+        Ok(outcome)
+    }
+
+    /// Whether the focused control itself uses `key`, so no `.onKeyPress` sees it.
+    fn focused_control_uses(&self, key: &LogicalKey) -> bool {
+        let Some(id) = self.focused_action.as_deref() else {
+            return false;
+        };
+        if find_text_field(&self.program.root.child, self, id).is_some() {
+            return true;
+        }
+        match key {
+            LogicalKey::Space | LogicalKey::Enter => true,
+            LogicalKey::ArrowUp
+            | LogicalKey::ArrowDown
+            | LogicalKey::ArrowLeft
+            | LogicalKey::ArrowRight => {
+                find_radio_group(&self.program.root.child, self, id).is_some()
+            }
+            _ => false,
+        }
+    }
+
+    /// `.onKeyPress`: the innermost present, enabled View with a matching
+    /// handler takes the key, before keyboard scrolling and focus traversal.
+    fn dispatch_key_press(
+        &mut self,
+        logical: &LogicalKey,
+        state: KeyState,
+        repeat: bool,
+    ) -> Option<InputOutcome> {
+        let modifiers = self.input.modifiers();
+        if modifiers.meta || modifiers.control || modifiers.alt {
+            return None;
+        }
+        let key = key_equivalent(logical)?;
+        let phase = match state {
+            KeyState::Released => UiKeyPressPhase::Up,
+            KeyState::Pressed if repeat => UiKeyPressPhase::Repeat,
+            KeyState::Pressed => UiKeyPressPhase::Down,
+        };
+        let (id, action) = find_key_press(&self.program.root.child, self, key, phase)?;
+        if self.focused_control_uses(logical) {
+            return None;
+        }
+        let activated = self.commit_action(&id, action).is_some();
+        Some(InputOutcome {
+            handled: true,
+            needs_redraw: activated,
+            activated,
+            ..InputOutcome::default()
+        })
+    }
+
+    /// `.onContinuousHover`: report the pointer in each hovered View's local
+    /// coordinates, and once more as inactive when it leaves. `None` = left the window.
+    fn dispatch_hover(
+        &mut self,
+        position: Option<crate::input::InputPoint>,
+        width: f32,
+        height: f32,
+    ) -> Result<bool, taffy::TaffyError> {
+        let mut handlers = Vec::new();
+        collect_hover(&self.program.root.child, self, &mut handlers);
+        if handlers.is_empty() {
+            self.hovered.clear();
+            return Ok(false);
+        }
+        self.hovered
+            .retain(|id, _| handlers.iter().any(|(handler, _)| handler == id));
+        let tree = match position {
+            Some(_) => Some(self.build_accessibility_tree(width, height)?),
+            None => None,
+        };
+        let mut changed = false;
+        for (id, action) in handlers {
+            let local = position.zip(tree.as_ref()).and_then(|(position, tree)| {
+                let bounds = tree.node(&id)?.bounds;
+                let [x, y] = [position.x - bounds.x, position.y - bounds.y];
+                (x >= 0.0 && y >= 0.0 && x < bounds.width && y < bounds.height).then_some([x, y])
+            });
+            let before = self.hovered.get(&id).copied();
+            let (active, [x, y]) = match (local, before) {
+                (Some(local), Some(before)) if local == before => continue,
+                (Some(local), _) => (true, local),
+                (None, Some(before)) => (false, before),
+                (None, None) => continue,
+            };
+            if active {
+                self.hovered.insert(id.clone(), [x, y]);
+            } else {
+                self.hovered.remove(&id);
+            }
+            self.state.insert(
+                crate::collection::EVENT_STATE.to_owned(),
+                serde_json::json!({ "isActive": active, "location": { "x": x, "y": y } }),
+            );
+            changed |= self.commit_action(&id, action).is_some();
+            self.state.remove(crate::collection::EVENT_STATE);
+        }
+        Ok(changed)
+    }
+
+    fn handle_control_input(
         &mut self,
         event: InputEvent,
         width: f32,
@@ -2271,6 +2420,16 @@ impl Runtime {
             UiAction::Sequence { actions, .. } => {
                 actions.iter().any(|action| self.may_reject(action))
             }
+            UiAction::Conditional {
+                then_action,
+                otherwise,
+                ..
+            } => {
+                self.may_reject(then_action)
+                    || otherwise
+                        .as_ref()
+                        .is_some_and(|action| self.may_reject(action))
+            }
         }
     }
 
@@ -2512,6 +2671,18 @@ impl Runtime {
             UiAction::Sequence { actions, .. } => {
                 for action in actions {
                     self.apply_action_mutations(action, mutations)?;
+                }
+            }
+            UiAction::Conditional {
+                condition,
+                then_action,
+                otherwise,
+                ..
+            } => {
+                if self.eval_bool(condition) {
+                    self.apply_action_mutations(then_action, mutations)?;
+                } else if let Some(otherwise) = otherwise {
+                    self.apply_action_mutations(otherwise, mutations)?;
                 }
             }
             UiAction::Host {
@@ -5090,6 +5261,64 @@ fn lifecycle_key(runtime: &Runtime, base: &crate::ir::NodeBase) -> String {
 
 fn node_of(key: &str) -> &str {
     key.split('\u{1f}').next().unwrap_or(key)
+}
+
+/// SwiftUI `KeyEquivalent` name (or character) of a logical key.
+fn key_equivalent(key: &LogicalKey) -> Option<&str> {
+    Some(match key {
+        LogicalKey::Tab => "tab",
+        LogicalKey::Enter => "return",
+        LogicalKey::Space => "space",
+        LogicalKey::Escape => "escape",
+        LogicalKey::ArrowUp => "upArrow",
+        LogicalKey::ArrowDown => "downArrow",
+        LogicalKey::ArrowLeft => "leftArrow",
+        LogicalKey::ArrowRight => "rightArrow",
+        LogicalKey::Home => "home",
+        LogicalKey::End => "end",
+        LogicalKey::PageUp => "pageUp",
+        LogicalKey::PageDown => "pageDown",
+        LogicalKey::Backspace => "delete",
+        LogicalKey::Delete => "deleteForward",
+        LogicalKey::Character(character) => character,
+        LogicalKey::Unidentified => return None,
+    })
+}
+
+/// Depth-first, children before their container: the innermost handler wins.
+fn find_key_press(
+    node: &UiNode,
+    runtime: &Runtime,
+    key: &str,
+    phase: UiKeyPressPhase,
+) -> Option<(String, UiAction)> {
+    for child in runtime.active_children(node) {
+        if let Some(found) = find_key_press(child, runtime, key, phase) {
+            return Some(found);
+        }
+    }
+    let base = node.base();
+    let handler = base
+        .events
+        .as_ref()?
+        .key_press
+        .iter()
+        .find(|handler| handler.key == key && handler.phases.contains(&phase))?;
+    runtime
+        .node_enabled(base)
+        .then(|| (base.id.clone(), handler.action.clone()))
+}
+
+fn collect_hover(node: &UiNode, runtime: &Runtime, output: &mut Vec<(String, UiAction)>) {
+    for child in runtime.active_children(node) {
+        collect_hover(child, runtime, output);
+    }
+    let base = node.base();
+    if let Some(action) = base.events.as_ref().and_then(|events| events.hover.clone()) {
+        if runtime.node_enabled(base) {
+            output.push((base.id.clone(), action));
+        }
+    }
 }
 
 fn collect_lifecycle(

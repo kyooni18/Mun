@@ -47,6 +47,8 @@ export type MunUiExpression =
       readonly then: MunUiExpression
       readonly otherwise: MunUiExpression
     }
+  /** A field of the input event being handled (`events.hover`: `isActive`, `location.x`, `location.y`). */
+  | { readonly kind: "event"; readonly path: readonly string[] }
   /** The current item (or a field path inside it) of an enclosing `forEach`. */
   | { readonly kind: "item"; readonly forEach: MunUiNodeId; readonly path: readonly string[] }
   /** A record value built from field expressions. */
@@ -280,6 +282,14 @@ export type MunUiAction =
     } & MunUiCollectionOperation)
   /** Several mutations applied as one transaction, evaluated in order. */
   | { readonly kind: "sequence"; readonly actions: readonly MunUiAction[]; readonly transaction?: MunUiTransaction }
+  /** `if` / `else`; the condition is evaluated when the action reaches it. */
+  | {
+      readonly kind: "conditional"
+      readonly condition: MunUiExpression
+      readonly then: MunUiAction
+      readonly otherwise?: MunUiAction
+      readonly transaction?: MunUiTransaction
+    }
   /**
    * A call into an operating-system service the host provides (`files`,
    * `workspace`); with `state`, the call's result is stored into that state.
@@ -321,6 +331,24 @@ interface MunUiNodeBase {
    * identity) — once per change, never per frame.
    */
   readonly lifecycle?: MunUiLifecycle
+  /** Input handlers of a View that is not itself a control. */
+  readonly events?: MunUiEvents
+}
+
+export type MunUiKeyPressPhase = "down" | "repeat" | "up"
+
+/** One `.onKeyPress(_:phases:action:)`. The key is a key name such as `leftArrow`, or one character. */
+export interface MunUiKeyPressHandler {
+  readonly key: string
+  readonly phases: readonly MunUiKeyPressPhase[]
+  readonly action: MunUiAction
+}
+
+export interface MunUiEvents {
+  /** Handlers in source order; the first match consumes the key. */
+  readonly keyPress?: readonly MunUiKeyPressHandler[]
+  /** Runs while the pointer moves inside the View and once when it leaves. */
+  readonly hover?: MunUiAction
 }
 
 export interface MunUiLifecycle {

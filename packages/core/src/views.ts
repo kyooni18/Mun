@@ -205,6 +205,43 @@ function zStackCellStretch(child: ViewValue): Record<string, string> {
   }
 }
 
+export interface WindowProps {
+  readonly title: string
+  readonly width?: number
+  readonly height?: number
+  readonly content: ViewValue[]
+}
+
+/**
+ * The native window root in a page: a clipped surface of the authored size with
+ * the title as its accessible name. The page supplies any window chrome.
+ */
+export const Window = defineBuiltinView<WindowProps>(
+  "Window",
+  [
+    initializer(
+      "_ title, width, height, @ViewBuilder content",
+      args => typeof args[0] === "string" && typeof args.at(-1) === "function",
+      args => ({ title: args[0] as string, width: args[1] as number | undefined, height: args[2] as number | undefined, content: resolveBuilderInput(args[3]) }),
+      [initializerKinds.value(true, undefined, undefined, "string", false, "title"), initializerKinds.value(false, "width", undefined, "number"), initializerKinds.value(false, "height", undefined, "number"), genericStackContent],
+    ),
+  ],
+  ({ title, width = 640, height = 420, content }) => viewElement("div", {
+    "data-mun": "Window",
+    role: "group",
+    "aria-label": title,
+    style: {
+      display: "grid",
+      width: `${width}px`,
+      height: `${height}px`,
+      maxWidth: "100%",
+      boxSizing: "border-box",
+      overflow: "hidden",
+      placeItems: "center",
+    },
+  }, content),
+)
+
 export const ZStack = defineBuiltinView<ZStackProps>(
   "ZStack",
   [

@@ -1,4 +1,5 @@
 import type { TaskSignal } from "../lifecycle.js"
+import type { HoverPhase, KeyPressPhase } from "../input-events.js"
 import type { Animation } from "../animation.js"
 import type { EdgeSet, FrameAlignment, FrameOptions, LayoutEdgeInsets } from "../layout.js"
 import type { MunStyleProperties } from "../html.js"
@@ -435,6 +436,10 @@ export interface Modifiers {
   onDisappear(action: () => unknown): ModifiableViewNode
   task(action: (signal: TaskSignal) => unknown, id?: unknown): ModifiableViewNode
   onChange<T>(value: T, action: ((oldValue: T, newValue: T) => unknown) | (() => unknown), initial?: boolean): ModifiableViewNode
+  /** SwiftUI `.onKeyPress(_:phases:action:)`: runs when no focused control uses the key. Phases default to down and repeat. */
+  onKeyPress(key: string, action: () => unknown, phases?: KeyPressPhase | readonly KeyPressPhase[]): ModifiableViewNode
+  /** SwiftUI `.onContinuousHover(perform:)` in local coordinates; `location` keeps the last position after the pointer leaves. */
+  onContinuousHover(action: (phase: HoverPhase) => unknown): ModifiableViewNode
   gap(value: Length): ModifiableViewNode
   frame(options?: FrameOptions): ModifiableViewNode
   font(value: string | Font): ModifiableViewNode

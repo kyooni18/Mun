@@ -30,6 +30,8 @@ const clientEffectNames = new Set([
   "onTapGesture",
   "onLongPressGesture",
   "onHover",
+  "onContinuousHover",
+  "onKeyPress",
   "onSubmit",
   "task",
   "refreshable",

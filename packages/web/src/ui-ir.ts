@@ -118,6 +118,8 @@ function evaluate(
       return lookupState(state, expression.state)
     case "item":
       return valueAt(state.items.get(expression.forEach) ?? null, expression.path)
+    case "event":
+      return null
     case "record":
       return Object.fromEntries(
         Object.entries(expression.fields).map(([name, field]) => [name, evaluate(field, state)]),
