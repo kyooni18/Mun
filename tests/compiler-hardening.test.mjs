@@ -325,6 +325,23 @@ test("dynamic Button values defer initializer choice instead of producing a fals
   parses(transformMunSource(named, "DynamicNamedButton.mun.ts"))
 })
 
+test("a Button's trailing closure is its label when the action is a name instead of a closure", async () => {
+  const views = await import("../packages/react/dist/index.js")
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  const save = () => undefined
+  for (const [source, role] of [
+    ['Button(action: save) { Text("Save") }', undefined],
+    ['Button(role: .destructive, action: save) { Text("Save") }', "destructive"],
+    ['Button("Save", action: save)', undefined],
+  ]) {
+    const code = transformMunSource(`import { Button, Text } from "@mun-ui/core/compat"\nconst built = ${source}`, "NamedAction.mun.ts").replace(/^import .*$/gm, "")
+    const button = new Function("save", ...Object.keys(views), `${code}\nreturn built`)(save, ...Object.values(views))
+    const html = renderToStaticMarkup(views.render(button))
+    assert.match(html, /<button[^>]*><span[^>]*>Save<\/span><\/button>/, source)
+    if (role) assert.match(html, new RegExp(`data-mun-role="${role}"`))
+  }
+})
+
 test("SwiftUI labeled calls remain valid TypeScript inside struct View bodies", () => {
   const source = `import { Button, Text } from "@mun-ui/core/compat"
 export struct ToolbarButton: View {

@@ -43,11 +43,12 @@ async function openPage(source, ready = "[data-mun-lazy-item]", engine = "chromi
   const playwright = await import("@playwright/test")
   const bundle = await build({ stdin: { contents: source, resolveDir: process.cwd(), loader: "js" }, bundle: true, format: "iife", write: false, logLevel: "silent" })
   const script = bundle.outputFiles[0].text
+  // Launch first: a missing browser throws here, and an open server would keep the process alive.
+  const browser = await playwright[engine].launch({ headless: true, ...(engine === "chromium" && process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
   const server = createServer((request, response) => {
     if (request.url === "/bundle.js") response.end(script)
     else response.end('<!doctype html><body style="margin:0"><div id="root"></div><script src="/bundle.js"></script></body>')
   }).listen(0)
-  const browser = await playwright[engine].launch({ headless: true, ...(engine === "chromium" && process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
   const errors = []
   page.on("pageerror", error => errors.push(error))

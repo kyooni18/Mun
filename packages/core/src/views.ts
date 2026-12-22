@@ -27,6 +27,7 @@ import { snapshotStateArrayForSubscription } from "./state-internal.js"
 import type { GeometryProxy } from "./graph.js"
 import { arrayCheck, snapshotDataArrayValues } from "./graph/arrays.js"
 import { keyedContent } from "./graph/modifiers.js"
+import { isViewGroup, overlayLayers } from "./graph/overlay-layers.js"
 import { acceptsProposal, type ProposalAxis } from "./graph/proposal.js"
 
 export interface VStackOptions {
@@ -197,11 +198,27 @@ function zStackPlaceItems(alignment: ZStackOptions["alignment"]): string {
   }
 }
 
-function zStackCellStretch(child: ViewValue): Record<string, string> {
-  if (fillsOfferedSpace(child)) return { placeSelf: "stretch" }
+const shrinkableTrack = "minmax(0, 1fr)"
+
+/**
+ * A stack that takes the offered size proposes exactly that size to its layers,
+ * like a flexible frame. An auto track would grow to the largest layer instead,
+ * so content sized from a GeometryReader could never shrink again.
+ */
+function zStackTracks(content: readonly ViewValue[]): Record<string, string> {
+  const accepts = (dimension: "width" | "height") => content.some(child => acceptsProposal(child, dimension, "overlay"))
   return {
-    ...(acceptsProposal(child, "width", "overlay", true) ? { justifySelf: "stretch" } : {}),
-    ...(acceptsProposal(child, "height", "overlay", true) ? { alignSelf: "stretch" } : {}),
+    ...(accepts("width") ? { gridTemplateColumns: shrinkableTrack } : {}),
+    ...(accepts("height") ? { gridTemplateRows: shrinkableTrack } : {}),
+  }
+}
+
+function zStackCellStretch(child: ViewValue): Record<string, string> {
+  // The Views of a group align in the stack, not in the group's largest View.
+  if (fillsOfferedSpace(child) || isViewGroup(child)) return { placeSelf: "stretch", gridTemplateColumns: shrinkableTrack, gridTemplateRows: shrinkableTrack }
+  return {
+    ...(acceptsProposal(child, "width", "overlay", true) ? { justifySelf: "stretch", gridTemplateColumns: shrinkableTrack } : {}),
+    ...(acceptsProposal(child, "height", "overlay", true) ? { alignSelf: "stretch", gridTemplateRows: shrinkableTrack } : {}),
   }
 }
 
@@ -256,6 +273,7 @@ export const ZStack = defineBuiltinView<ZStackProps>(
       display: "grid",
       width: stackWidth(content, "overlay"),
       ...stackHeight(content, "overlay"),
+      ...zStackTracks(content),
       maxWidth: "100%",
       boxSizing: "border-box",
       placeItems: zStackPlaceItems(options.alignment),
@@ -273,8 +291,9 @@ export const ZStack = defineBuiltinView<ZStackProps>(
     // otherwise its 100% frame resolved against a shrink-wrapped cell and drew nothing.
     // The cell joins the stack's own 3D space: a stack styled `transform-style: preserve-3d`
     // would otherwise have every layer flattened by its cell. Inheriting keeps flat stacks flat.
+    // A child that is several Views (ForEach, Group, `if`) overlaps them inside its one cell.
     style: { gridArea: "1 / 1", display: "grid", transformStyle: "inherit", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
-  }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [child])]))),
+  }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [overlayLayers(child) as ViewValue])]))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>
 
@@ -519,7 +538,7 @@ interface ButtonCall {
 }
 
 const titleParameter = initializerKinds.value(true, undefined, undefined, "string | number", false, "title")
-const trailingActionParameter = initializerKinds.action(true, undefined, "function", true, "action")
+const trailingActionParameter = initializerKinds.action(true, "action", "function", true, "action")
 const labeledActionParameter = initializerKinds.action(true, "action", "function", false, "action")
 const labeledLabelParameter = initializerKinds.viewBuilder(true, "label", undefined, true, "label")
 const roleParameter = initializerKinds.value(true, "role", undefined, "string | null", false, "role")

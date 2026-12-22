@@ -31,6 +31,8 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
     return recurse(value.content, parentAxis)
   }
   if (value.kind === "fragment") return value.children.some(child => recurse(child, parentAxis))
+  // A GeometryReader is its own node kind and takes everything it is offered.
+  if (value.kind === "geometry") return true
   // Built-in Views materialize as elements named by `data-mun`; custom and
   // compatibility Views stay `view` descriptors with their props.
   let name: unknown
@@ -53,7 +55,7 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
   if (name === "Spacer") return parentAxis === main
   // Only a Button whose label is flexible carries the name (see `Button`).
   if (name === "Button" && value.kind === "element") return frameOption(value.props?.style, dimension) === "100%"
-  if (name === "ScrollView" || name === "GeometryReader") return true
+  if (name === "ScrollView") return true
   if (name === "TextField" || name === "Layout") return dimension === "width"
   if (name === "Group" || name === "Section") {
     return Array.isArray(content) && content.some(child => recurse(child as ViewValue, parentAxis))

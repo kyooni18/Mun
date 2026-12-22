@@ -301,7 +301,7 @@ const htmlRenderer: MunRenderer<string> = {
     return render({ ...node.props, ...state })
   },
   geometry(_node, render) {
-    return `<div data-mun="GeometryReader">${render(zeroGeometry)}</div>`
+    return `<div data-mun="GeometryReader" style="box-sizing:border-box;width:100%;height:100%;min-width:0px;min-height:0px">${render(zeroGeometry)}</div>`
   },
 }
 function wrapperAttributes(props: Record<string, string>): string {

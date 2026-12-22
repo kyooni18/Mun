@@ -1250,7 +1250,7 @@ const GeometryMunValue = defineComponent({
       }
     })
     onBeforeUnmount(() => disconnect())
-    return () => h("div", { ref: host, "data-mun": "GeometryReader", style: { boxSizing: "border-box", width: "100%" } }, value.value === null ? undefined : [value.value])
+    return () => h("div", { ref: host, "data-mun": "GeometryReader", style: { boxSizing: "border-box", width: "100%", height: "100%", minWidth: "0px", minHeight: "0px" } }, value.value === null ? undefined : [value.value])
   },
 })
 

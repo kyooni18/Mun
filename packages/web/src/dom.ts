@@ -64,7 +64,7 @@ import { seedQueryCache } from "@mun-ui/core/query"
 import { setGPUIslandCanvasDisposer } from "./gpu-island-registry.js"
 
 let gpuIslandRuntime: Promise<typeof import("./gpu-island.js")> | undefined
-import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion } from "./dom-motion.js"
+import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion, withContentAnimation } from "./dom-motion.js"
 import { flushMatchedGeometry, snapshotMatchedGeometry } from "./matched-geometry.js"
 import { runCommitHooks } from "@mun-ui/core/internal/commit"
 import { onHotUpdate } from "@mun-ui/core/internal/hot"
@@ -643,7 +643,8 @@ function activateDomTransition(node: Node, context: DomRenderContext): void {
   runtime.enteredTransitions.add(node)
   if (mountingInitialTree || runtime.animationsDisabled()) return
   if (state.transition.descriptor.insertion.length === 0) return
-  playWebTransition(node as Element, state.transition, true, state.animation)
+  // An enclosing .animation(_:value:) chooses the timing while its content is reconciled.
+  playWebTransition(node as Element, state.transition, true, context.activeTransaction?.animation ?? state.animation)
 }
 
 function ensureTransitionLayer(context: DomRenderContext): HTMLElement | undefined {
@@ -2042,7 +2043,13 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       wrapper.dataset.mun = "GeometryReader"
       wrapper.dataset.munGeometry = key
       wrapper.style.boxSizing = "border-box"
+      // SwiftUI's GeometryReader takes all the space it is offered, and its
+      // content never holds it open. The height resolves only under a definite
+      // height; elsewhere (a scrolling page) the reader hugs its content.
       wrapper.style.width = "100%"
+      wrapper.style.height = "100%"
+      wrapper.style.minWidth = "0px"
+      wrapper.style.minHeight = "0px"
       context.geometryKeys.set(wrapper, key)
       context.geometryOwners.set(key, runtime ? [...runtime.stack] : [])
       appendDomChild(wrapper, render(context.geometries.get(key) ?? zeroGeometry), context)
@@ -2962,7 +2969,11 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           })
 
           if (program) {
-            if (!applyCompiledPatch(instance, program, candidatePatch!, context)) return false
+            let applied = false
+            withContentAnimation(resolvedRootMotion.length === 1 ? resolvedRootMotion[0]?.contentAnimation : undefined, context, () => {
+              applied = applyCompiledPatch(instance, program, candidatePatch!, context)
+            })
+            if (!applied) return false
           } else for (let index = 0; index < nextText.length; index += 1) {
               const live = instance.textSlots[index]
               if (live && live.nodeValue !== nextText[index]) live.nodeValue = nextText[index]

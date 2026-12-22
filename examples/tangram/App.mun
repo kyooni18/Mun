@@ -1,0 +1,160 @@
+import { figures, pieces, pieceBox } from "./figures"
+
+// The equivalent angle closest to where the piece is now, so a square never
+// turns more than 45° to look the same.
+function nearest(target: number, current: number, symmetry: number): number {
+  return target + Math.round((current - target) / symmetry) * symmetry
+}
+
+struct App: View {
+  @State private var index = 0
+  @State private var angles = figures[0].places.map(place => place[2])
+  @State private var spread = 2.2
+  @State private var slow = false
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack {
+        ZStack(alignment: .leading) {
+          Text(figure.id)
+            .font(.system(size: 34, weight: .bold))
+            .id(figure.id)
+            .transition(.asymmetric(
+              insertion: .move(edge: .bottom).combined(with: .opacity),
+              removal: .move(edge: .top).combined(with: .opacity)
+            ))
+        }
+        Spacer()
+        Toggle("Slow motion", isOn: $slow)
+          .toggleStyle(.switch)
+          .tint(figure.ink)
+      }
+      .padding(24)
+
+      GeometryReader { proxy in
+        Tangram(
+          index: index,
+          angles: angles,
+          spread: spread,
+          slow: slow,
+          unit: Math.min(proxy.size.width / 6.8, proxy.size.height / 6.1, 120)
+        )
+        .frame(width: proxy.size.width, height: proxy.size.height)
+      }
+      .onTapGesture { show(index + 1) }
+      .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
+        spread = pressing ? 0.2 : 0
+      })
+
+      HStack(spacing: 0) {
+        ForEach(figures, id: \.id) { item in
+          FigureButton(item: item, selected: item.id === figure.id, action: { show(figures.indexOf(item)) })
+        }
+      }
+      .padding(.vertical, 20)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(figure.ground)
+    .clipped()
+    .foregroundStyle(figure.ink)
+    .onKeyPress(.rightArrow) { show(index + 1) }
+    .onKeyPress(.leftArrow) { show(index - 1) }
+    .onAppear { spread = 0 }
+  }
+
+  private var figure: Figure { figures[index] }
+
+  private func show(next: number) {
+    const target = (next + figures.length) % figures.length
+    withAnimation(.smooth(duration: 0.6).speed(slow ? 0.2 : 1)) {
+      angles = figures[target].places.map((place, i) => nearest(place[2], angles[i], pieces[i].symmetry))
+      index = target
+    }
+  }
+}
+
+struct Tangram: View {
+  var index: number
+  var angles: number[]
+  var spread: number
+  var slow: boolean
+  var unit: number
+
+  var body: some View {
+    ZStack {
+      ForEach(pieces, id: \.id) { piece in
+        PieceView(
+          piece: piece,
+          place: figures[index].places[pieces.indexOf(piece)],
+          angle: angles[pieces.indexOf(piece)],
+          tone: figures[index].tones[pieces.indexOf(piece)],
+          spread: spread,
+          unit: unit
+        )
+        .animation(
+          .spring(response: piece.response, dampingFraction: piece.damping).speed(slow ? 0.2 : 1),
+          value: `${index} ${spread}`
+        )
+      }
+    }
+  }
+}
+
+struct PieceView: View {
+  var piece: Piece
+  var place: Place
+  var angle: number
+  var tone: string
+  var spread: number
+  var unit: number
+
+  var body: some View {
+    Rectangle()
+      .fill(tone)
+      .frame(width: pieceBox * unit, height: pieceBox * unit)
+      .clipShape(piece.clip)
+      .scaleEffect(x: place[3], y: 1)
+      .rotationEffect(angle + spread * 40 * (place[0] < 0 ? -1 : 1))
+      .offset(x: place[0] * unit * (1 + spread), y: place[1] * unit * (1 + spread))
+  }
+}
+
+struct FigureButton: View {
+  var item: Figure
+  var selected: boolean
+  var action: () => void
+
+  var body: some View {
+    Button(action: action) {
+      ZStack {
+        if (selected) {
+          RoundedRectangle(cornerRadius: 14)
+            .fill("color-mix(in srgb, currentColor 16%, transparent)")
+            .frame(width: 44, height: 44)
+            .matchedGeometryEffect(id: "selection", in: "picker")
+        }
+        ZStack {
+          ForEach(pieces, id: \.id) { piece in
+            PieceView(
+              piece: piece,
+              place: item.places[pieces.indexOf(piece)],
+              angle: item.places[pieces.indexOf(piece)][2],
+              tone: "currentColor",
+              spread: 0,
+              unit: 5
+            )
+          }
+        }
+        // MUN-GAP: a stack that changes size in an animation stretches its content.
+        // The fixed frame keeps the size when the selection leaves.
+        .frame(width: 44, height: 44)
+        .opacity(selected ? 1 : 0.6)
+      }
+      .frame(width: 44, height: 44)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(item.id)
+  }
+}
+
+export default App()

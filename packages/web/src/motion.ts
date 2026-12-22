@@ -938,16 +938,36 @@ function computedStyleValue(element: Element, property: string): string | undefi
   return style.getPropertyValue(property) || undefined
 }
 
-/** The computed form of `value` for `property` on `element`: applied inline for one style read, then restored. */
-function resolvedStyleValue(element: Element, property: string, value: string): string | undefined {
+/**
+ * The plain color an inline `background` holds. The shorthand itself reads back
+ * with every longhand set beside it (`50% 50% red` once `.background` has placed
+ * it), which no color parser accepts. An image or gradient has no color motion.
+ */
+function inlineBackgroundColor(element: Element): string | undefined {
+  const style = (element as HTMLElement).style
+  if (!style?.getPropertyValue) return undefined
+  const image = style.getPropertyValue("background-image")
+  if (image && image !== "none" && image !== "initial") return undefined
+  return style.getPropertyValue("background-color") || undefined
+}
+
+/**
+ * The computed form of `value` for `property` on `element`: applied inline for one style read, then restored.
+ * An inline `var()` shorthand with a longhand beside it reads back empty; `authored` restores it then.
+ */
+function resolvedStyleValue(element: Element, property: string, value: string, authored: StyleValue): string | undefined {
   const style = (element as HTMLElement).style
   if (!style?.setProperty) return undefined
   const previous = style.getPropertyValue(property)
   const priority = style.getPropertyPriority(property)
+  const color = property === "background" ? style.getPropertyValue("background-color") : ""
   style.setProperty(property, value)
   const resolved = computedStyleValue(element, property)
   if (previous) style.setProperty(property, previous, priority)
-  else style.removeProperty(property)
+  else if (property === "background" && typeof authored === "string") {
+    style.setProperty(property, authored)
+    if (color) style.setProperty("background-color", color)
+  } else style.removeProperty(property)
   return resolved && !resolved.includes("var(") ? resolved : undefined
 }
 
@@ -995,11 +1015,18 @@ function animateDomStyleWithPlan(
   // (`transparent` and `var(--scrim)` on `background` both become full shorthands).
   const authored = hasCssVariable(from) || hasCssVariable(to) ? String(to) : undefined
   if (authored !== undefined) {
-    const resolved = resolvedStyleValue(element, property, authored)
+    const presented = computedStyleValue(element, property)
+    const resolved = resolvedStyleValue(element, property, authored, from)
     if (resolved === undefined) return false
-    from = computedStyleValue(element, property) ?? from
+    from = presented ?? from
     to = resolved
+  } else if (property === "background") {
+    if (typeof to === "string" && /(?:gradient|url|image-set|element|cross-fade)\(/i.test(to)) return false
+    from = inlineBackgroundColor(element) ?? from
   }
+  // Only the color moves. Writing the shorthand on every frame would reset the
+  // position, size and clip that belong to the same background.
+  const written = property === "background" ? "background-color" : property
   if (property === "text-shadow" && element.querySelectorAll) {
     for (const text of element.querySelectorAll("svg text")) {
       if (computedStyleValue(text, "text-shadow") !== "none" && !warnedSvgShadow.has(text)) {
@@ -1052,7 +1079,7 @@ function animateDomStyleWithPlan(
   if (existing?.route === "interpolated" && existing.retarget(target, plan)) return started(existing)
   existing?.dispose()
   try {
-    const channel = new InterpolatedMotionChannel(element, property, effectiveFrom, target, route.options)
+    const channel = new InterpolatedMotionChannel(element, written, effectiveFrom, target, route.options)
     channels.set(property, channel)
     return channel.retarget(target, plan) && started(channel)
   } catch {
