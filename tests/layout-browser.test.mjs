@@ -476,3 +476,46 @@ test("a ZStack paints a plain layer over an earlier translucent one", async () =
     assert.deepEqual(errors, [])
   } finally { await close() }
 })
+
+const hitTestingEntry = `
+import { Button, Rectangle, ZStack } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const cover = () => Rectangle().fill("red").frame({ width: 40, height: 40 })
+const button = name => Button(name, () => document.body.append(name + ";")).frame({ width: 40, height: 40 })
+mount(ZStack(
+  button("under"),
+  ZStack(cover(), cover().overlay(cover())).allowsHitTesting(false),
+), document.getElementById("root"))
+`
+
+test("allowsHitTesting(false) covers the layers of a nested ZStack and overlay", async () => {
+  const { page, errors, close } = await openPage(hitTestingEntry, "button")
+  try {
+    const box = await page.locator('[data-mun="ZStack"]').first().boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    assert.match(await page.locator("body").innerText(), /under;/)
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
+const layersEntry = `
+import { ForEach, Group, Rectangle, State, ZStack, viewFragment } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const box = name => Rectangle().fill("red").frame({ width: 40, height: 40 }).className(name)
+mount(ZStack(
+  box("layer"),
+  viewFragment([box("layer"), box("layer")]).id("branch"),
+  Group(box("layer"), Group(box("layer"), box("layer"))),
+  ForEach([1, 2, 3], item => item, () => box("layer")),
+), document.getElementById("root"))
+`
+
+test("every View of an if, Group or ForEach in a ZStack is its own layer", async () => {
+  const { page, errors, close } = await openPage(layersEntry, ".layer")
+  try {
+    const tops = await page.locator(".layer").evaluateAll(layers => layers.map(layer => layer.getBoundingClientRect().top))
+    assert.equal(tops.length, 9)
+    assert.deepEqual([...new Set(tops)], [tops[0]])
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})

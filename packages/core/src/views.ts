@@ -215,6 +215,50 @@ function zStackCellStretch(child: ViewValue): Record<string, string> {
   }
 }
 
+/** Whether a ZStack child only groups Views. The compiler identifies an `if` branch with `.id`. */
+function groupsLayers(child: unknown): boolean {
+  if (!isViewNode(child)) return false
+  if (child.kind === "collection") return true
+  if (child.kind === "fragment") return child.children.length > 1 || groupsLayers(child.children[0])
+  return child.kind === "modified" && child.modifiers.every(modifier => modifier.name === "id") && groupsLayers(child.content)
+}
+
+/** The layers of a ZStack child: each View of an `if`, a Group or a ForEach is one, not a row of a shared one. */
+function zStackLayer(child: ViewValue, alignment: ZStackOptions["alignment"]): ViewValue {
+  if (isViewNode(child) && groupsLayers(child)) {
+    if (child.kind === "fragment") return viewFragment(child.children.map(item => zStackLayer(item as ViewValue, alignment)))
+    if (child.kind === "collection") {
+      const { items, source, key, content, indexIndependent, readItems, onDuplicateKey } = child
+      return keyedCollectionView(items, source, key, (item, index, entryKey) => zStackLayer(content(item, index, entryKey) as ViewValue, alignment), {
+        indexIndependent, ...(readItems ? { readItems } : {}), ...(onDuplicateKey ? { onDuplicateKey } : {}),
+      })
+    }
+    if (child.kind === "modified") {
+      return child.modifiers.reduce<ViewValue>((view, modifier) => (view as ReturnType<typeof viewFragment>).id(modifier.arguments[0] as string), zStackLayer(child.content as ViewValue, alignment))
+    }
+  }
+  return viewElement("div", {
+    // Explicitly share a grid cell. Unpositioned grid children would create
+    // successive rows, unlike SwiftUI's overlay-based ZStack sizing.
+    // A Color or unframed Shape has no size of its own: its cell takes the
+    // whole stack so it becomes the backdrop (`ZStack { Color.black; ... }`).
+    // The cell is layout only and never a hit target: only the layer's own
+    // content receives input, so `.allowsHitTesting(false)` on an upper layer
+    // really lets the layers below it be clicked (as in SwiftUI).
+    // A layer framed to take the offered size (`.frame(maxWidth: .infinity)`) gets a cell
+    // that spans the stack on that axis, as SwiftUI proposes the stack's size to it;
+    // otherwise its 100% frame resolved against a shrink-wrapped cell and drew nothing.
+    // The cell joins the stack's own 3D space: a stack styled `transform-style: preserve-3d`
+    // would otherwise have every layer flattened by its cell. Inheriting keeps flat stacks flat.
+    // Layers paint back to front in authored order. CSS paints anything that makes a stacking
+    // context (a shape's corner clip, opacity, an offset) above plain siblings that come after
+    // it, so a Text over a RoundedRectangle vanished. A positioned cell takes its place in tree
+    // order; `z-index` stays auto, because a stacking context here would trap a layer's `.zIndex`.
+    style: { gridArea: "1 / 1", display: "grid", ...(isPositioned(child) ? {} : { position: "relative" }), transformStyle: "inherit", placeItems: zStackPlaceItems(alignment), pointerEvents: "none", ...zStackCellStretch(child) },
+    // `--mun-hit-testing` is `none` under `.allowsHitTesting(false)`, which covers nested stacks too.
+  }, [viewElement("div", { style: { display: "contents", pointerEvents: "var(--mun-hit-testing, auto)" } }, [child])])
+}
+
 export interface WindowProps {
   readonly title: string
   readonly width?: number
@@ -270,25 +314,7 @@ export const ZStack = defineBuiltinView<ZStackProps>(
       boxSizing: "border-box",
       placeItems: zStackPlaceItems(options.alignment),
     },
-  }, content.map(child => viewElement("div", {
-    // Explicitly share a grid cell. Unpositioned grid children would create
-    // successive rows, unlike SwiftUI's overlay-based ZStack sizing.
-    // A Color or unframed Shape has no size of its own: its cell takes the
-    // whole stack so it becomes the backdrop (`ZStack { Color.black; ... }`).
-    // The cell is layout only and never a hit target: only the layer's own
-    // content receives input, so `.allowsHitTesting(false)` on an upper layer
-    // really lets the layers below it be clicked (as in SwiftUI).
-    // A layer framed to take the offered size (`.frame(maxWidth: .infinity)`) gets a cell
-    // that spans the stack on that axis, as SwiftUI proposes the stack's size to it;
-    // otherwise its 100% frame resolved against a shrink-wrapped cell and drew nothing.
-    // The cell joins the stack's own 3D space: a stack styled `transform-style: preserve-3d`
-    // would otherwise have every layer flattened by its cell. Inheriting keeps flat stacks flat.
-    // Layers paint back to front in authored order. CSS paints anything that makes a stacking
-    // context (a shape's corner clip, opacity, an offset) above plain siblings that come after
-    // it, so a Text over a RoundedRectangle vanished. A positioned cell takes its place in tree
-    // order; `z-index` stays auto, because a stacking context here would trap a layer's `.zIndex`.
-    style: { gridArea: "1 / 1", display: "grid", ...(isPositioned(child) ? {} : { position: "relative" }), transformStyle: "inherit", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
-  }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [child])]))),
+  }, content.map(child => zStackLayer(child, options.alignment))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>
 

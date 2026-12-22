@@ -17,6 +17,10 @@
   so a `Rectangle` later in a `ZStack` never covered the text beneath it.
 - Web: a `ZStack` paints its layers in authored order. A layer with a corner clip, opacity or
   transform used to cover plain layers after it (a `Text` over a `RoundedRectangle` vanished).
+- Web: several Views in one `if`, `Group` or `ForEach` of a `ZStack` are layers on top of each
+  other, as in SwiftUI and on native. They were stacked as rows of one shared layer.
+- Web: `.allowsHitTesting(false)` also covers a `ZStack` or `.overlay` inside it. Their layers
+  switched hit testing back on for themselves, so the content still swallowed clicks.
 - Native: a computed argument such as `Font.system(size: big ? 24 : 13)` is reported as such
   instead of "does not match a supported signature".
 

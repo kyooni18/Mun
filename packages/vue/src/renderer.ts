@@ -410,7 +410,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "dynamicTypeSize": result = { style: { "--mun-dynamic-type-size": String(value) } }; break
     case "disabled": result = value === true ? { disabled: true, inert: true, "aria-disabled": true } : { disabled: false, inert: false, "aria-disabled": false }; break
     case "hidden": result = { style: { visibility: "hidden" } }; break
-    case "allowsHitTesting": result = { style: { pointerEvents: value === false ? "none" : "auto" } }; break
+    case "allowsHitTesting": result = { style: value === false ? { pointerEvents: "none", "--mun-hit-testing": "none" } : { pointerEvents: "var(--mun-hit-testing, auto)" } }; break
     case "pointerStyle": { const cursor = pointerStyleCursor(value); result = cursor === undefined ? {} : { style: { cursor } }; break }
     case "onTapGesture": {
       const count = typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 1
@@ -1138,7 +1138,7 @@ const renderer: MunRenderer<VNodeChild> = {
     }
     if ((modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground") && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null && renderArgument) {
       // The layer rectangle never intercepts input; an overlay's own content does (matches @mun-ui/web layerStyles).
-      const layerContent = modifier.name === "overlay" ? h("div", { style: { display: "contents", pointerEvents: "auto" } }, [renderArgument(0)]) : renderArgument(0)
+      const layerContent = modifier.name === "overlay" ? h("div", { style: { display: "contents", pointerEvents: "var(--mun-hit-testing, auto)" } }, [renderArgument(0)]) : renderArgument(0)
       const layer = h("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: "none" } }, [layerContent])
       const body = h("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, [content])
       return h(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? [layer, body] : [body, layer])
