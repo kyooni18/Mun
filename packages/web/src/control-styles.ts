@@ -5,6 +5,7 @@ const supportedStyles = {
   toggleStyle: ["automatic", "checkbox", "switch"],
   pickerStyle: ["automatic", "menu", "segmented", "radioGroup", "inline", "palette"],
   textFieldStyle: ["automatic", "plain", "roundedBorder"],
+  formStyle: ["automatic", "columns", "grouped"],
   textEditorStyle: ["automatic", "plain"],
   listStyle: ["automatic", "plain", "inset", "grouped", "insetGrouped", "sidebar"],
   labelStyle: ["automatic", "titleAndIcon", "titleOnly", "iconOnly"],
@@ -75,6 +76,47 @@ const progressBase = {
   'progress-radius': '0px', 'progress-mask': 'none', 'progress-background-size': '0px 0px',
   'progress-native-track': 'initial', 'progress-native-value': 'initial',
   'progress-animation': 'none',
+}
+
+/**
+ * `.formStyle(.grouped)`: each Section's rows as a card, controls aligned trailing, toggles as
+ * small switches, as a macOS grouped Form. Colours are overridable `--mun-form-*` variables.
+ */
+function groupedFormCSS(): string[] {
+  const form = ':where([data-mun="Form"][data-mun-form-style="grouped"])'
+  const rows = `${form} :where([data-mun-section-content])`
+  const part = (name: string) => `${form} :where([data-mun-section-${name}])`
+  const separator = 'var(--mun-form-separator,color-mix(in srgb,currentColor 12%,transparent))'
+  const secondary = 'var(--mun-form-secondary,GrayText)'
+  const fill = 'var(--mun-form-control-fill,color-mix(in srgb,currentColor 12%,transparent))'
+  const switchInput = `${form} :where([data-mun="Toggle"]:not([data-mun-toggle-style="checkbox"])) input[type="checkbox"]`
+  const stepper = `${form} :where([data-mun="Stepper"])`
+  return [
+    `${form}{align-self:stretch;box-sizing:border-box;gap:var(--mun-form-section-spacing,18px);padding:var(--mun-form-padding,16px);overflow-y:auto;font-size:13px}`,
+    `${form} :where([data-mun="Section"]){gap:6px}`,
+    `${part('header')}{margin:0 8px;font-weight:600}`,
+    `${part('footer')}{margin:0 8px;font-size:11px;color:${secondary}}`,
+    `${rows}{background:var(--mun-form-row-background,color-mix(in srgb,currentColor 4%,transparent));border-radius:9px;box-shadow:0 0 0 .5px ${separator}}`,
+    `${rows}:empty{display:none!important}`,
+    // A lifecycle host is a box-less wrapper, so its children are the rows.
+    `${rows}>:where(*:not([style*="display: contents"])),${rows}>:where([style*="display: contents"])>*{box-sizing:border-box;padding:6px 12px}`,
+    `${rows}>*+*{border-top:.5px solid ${separator}}`,
+    // A pop-up that is a row of its own keeps its size, trailing, as in LabeledContent.
+    `${rows}>:where(select){align-self:flex-end;margin:4px 12px;padding:2px 4px}`,
+    `${rows}>:where([data-mun="LabeledContent"],[data-mun="Toggle"]){min-height:32px}`,
+    `${form} :where([data-mun="Toggle"]:not([data-mun-toggle-style="checkbox"])){display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:12px}`,
+    `${switchInput}{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:26px;height:15px;margin:0;border:0;border-radius:999px;background:${fill}}`,
+    `${switchInput}::before{content:"";position:absolute;top:1px;left:1px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 .5px 2px rgba(0,0,0,.3)}`,
+    `${switchInput}:checked{background:var(--mun-tint,#1769e0)}`,
+    `${switchInput}:checked::before{transform:translateX(11px)}`,
+    `${form} :where(input[data-mun="TextField"],input[data-mun="SecureField"]){appearance:none;-webkit-appearance:none;border:0;background:transparent;color:inherit;font:inherit;text-align:end;padding:2px 0}`,
+    `${form} :where(select[data-mun="Picker"]){font:inherit;max-width:100%}`,
+    // macOS steppers are a pair of stacked arrows, and do not repeat the value.
+    `${stepper}{display:grid!important;gap:0!important;border-radius:5px;overflow:hidden;background:${fill}}`,
+    `${stepper}>output{display:none}`,
+    `${stepper}>button{width:18px;height:11px;padding:0;border:0;background:transparent;color:inherit;font-size:10px;line-height:11px}`,
+    `${stepper}>button:disabled{opacity:.35}`,
+  ]
 }
 
 /** Include this once in the HTML shell when server-rendering named control styles. */
@@ -150,6 +192,7 @@ export const controlStylesCSS = [
   scope('progressViewStyle', `${progress}:not([value])`, `background-image:conic-gradient(${accent} 25%, transparent 0);animation:var(--mun-progress-animation)`),
   '@keyframes mun-control-progress-spin{to{transform:rotate(1turn)}}',
   `@media(prefers-reduced-motion:reduce){${scope('progressViewStyle', `${progress}:not([value])`, 'animation:none')}}`,
+  ...groupedFormCSS(),
   // A semantic host tag (.accessibilityHeading, .accessibilityContainer) keeps the
   // look of the stack or Text it replaced: browser defaults are reset at zero
   // specificity, so modifiers and author CSS still win.

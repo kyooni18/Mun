@@ -359,8 +359,28 @@ const views = Object.freeze({
   Section: {
     kind: "view",
     name: "Section",
-    initializers: [{ signature: "init(content:)", contract: "subset", subset: "Compatibility Web graph only.", web: "approximation" }],
-    compat: { initializers: [{ signature: "init(content:)", parameters: [compatBuilder()] }] },
+    initializers: [
+      { signature: "init(content:)", contract: "subset", subset: "Compatibility Web graph only.", web: "approximation" },
+      { signature: "init(_:content:)", contract: "subset", subset: "The title must be a string. Compatibility Web graph only.", web: "approximation" },
+      { signature: "init(content:header:footer:)", contract: "subset", subset: "`Section { } header: { } footer: { }`; either may be omitted. Compatibility Web graph only.", web: "approximation" },
+    ],
+    compat: { initializers: [
+      { signature: "init(content:)", parameters: [compatBuilder()] },
+      { signature: "init(_:content:)", runtimeIndex: 1, parameters: [compatValue("title", "title", true, "string"), compatBuilder()] },
+      { signature: "init(content:header:footer:)", runtimeIndex: 2, parameters: [compatBuilder(), compatBuilder("header", "header", false), compatBuilder("footer", "footer", false)] },
+    ] },
+  },
+  LabeledContent: {
+    kind: "view",
+    name: "LabeledContent",
+    initializers: [
+      { signature: "init(_:content:)", contract: "subset", subset: "The title must be a string. Compatibility Web graph only.", web: "approximation" },
+      { signature: "init(_:value:)", contract: "subset", subset: "Title and value must be strings. Compatibility Web graph only.", web: "approximation" },
+    ],
+    compat: { initializers: [
+      { signature: "init(_:content:)", parameters: [compatValue("title", "title", true, "string"), compatBuilder()] },
+      { signature: "init(_:value:)", runtimeIndex: 1, parameters: [compatValue("title", "title", true, "string"), compatValue("value", "value", true, "string")] },
+    ] },
   },
   TextEditor: {
     kind: "view",
@@ -822,6 +842,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("focusable", ["focusable(_:)"], "approximation"),
   compatModifier("buttonStyle", ["buttonStyle(_:)"], "approximation"),
   compatModifier("toggleStyle", ["toggleStyle(_:)"], "approximation"),
+  compatModifier("formStyle", ["formStyle(_:)"], "approximation", { note: "Web: .grouped draws a Form's Sections as macOS grouped cards; .automatic/.columns leave a plain column." }),
   compatModifier("textFieldStyle", ["textFieldStyle(_:)"], "approximation"),
   compatModifier("textEditorStyle", ["textEditorStyle(_:)"], "approximation"),
   compatModifier("listStyle", ["listStyle(_:)"], "approximation"),

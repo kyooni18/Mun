@@ -97,6 +97,7 @@
     "test:browser:custom-layout": "node --test tests/custom-layout-browser.test.mjs",
     "test:browser:language-web": "node --test tests/language-web-browser.test.mjs",
     "test:browser:forms": "node --test tests/form-semantics-browser.test.mjs",
+    "test:browser:settings-form": "node --test tests/settings-form-browser.test.mjs",
     "test:browser:dialogs": "node --test tests/dialogs-browser.test.mjs",
     "test:browser:input-events": "node --test tests/input-events-browser.test.mjs",
     "test:browser:focus": "node --test tests/focus-state-browser.test.mjs",

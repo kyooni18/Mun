@@ -1,4 +1,4 @@
-import { defineView, initializer } from "./graph/initializers.js"
+import { defineView, initializer, initializerKinds } from "./graph/initializers.js"
 import { resolveBuilderInput, viewElement } from "./graph.js"
 import type { ViewValue } from "./graph/types.js"
 import { environmentValue } from "./observation.js"
@@ -168,18 +168,23 @@ function restore(form: Element, initial: WeakMap<Element, InitialValue>): void {
 
 interface FormSession { attempted: boolean; context?: FormContext; initial?: WeakMap<Element, InitialValue>; ref?: (element: Element | null) => void }
 interface FormState { readonly errors: StateRef<FieldErrors>; readonly busy: StateRef<boolean>; readonly failure: StateRef<string>; readonly session: FormSession }
-interface FormProps extends Partial<FormState> { readonly action: FormAction; readonly content: ViewValue[] }
+interface FormProps extends Partial<FormState> { readonly action?: FormAction; readonly content: ViewValue[] }
 
 export const Form = defineView<FormProps>("Form", {
   intrinsic: false,
   initializers: [initializer(
-    "Form(_ action: () -> Void, @ViewBuilder content)",
-    args => args.length === 2 && typeof args[0] === "function" && typeof args[1] === "function",
-    args => ({ action: args[0] as FormAction, content: resolveBuilderInput(args[1]) }),
+    "Form(_ action, @ViewBuilder content)",
+    // `Form(save) { fields }` submits; `Form { sections }` is SwiftUI's and submits nothing.
+    args => typeof args.at(-1) === "function" && args.slice(0, -1).every(arg => arg === undefined || typeof arg === "function"),
+    args => ({ action: args.length === 2 ? args[0] as FormAction | undefined : undefined, content: resolveBuilderInput(args.at(-1)) }),
+    [initializerKinds.action(false), initializerKinds.viewBuilder(true, "content")],
   )],
   state: () => ({ errors: State<FieldErrors>({}), busy: State(false), failure: State(""), session: { attempted: false } }),
   body: props => {
     const { action, content, errors, busy, failure, session } = props as FormProps & FormState
+    if (action === undefined) {
+      return viewElement("div", { "data-mun": "Form", style: { display: "flex", flexDirection: "column", alignItems: "stretch" } }, content as never)
+    }
     const context = session.context ??= { errors, rules: new Map() }
     const show = (form: Element, next: FieldErrors, focus: boolean) => {
       errors.value = next
@@ -196,7 +201,7 @@ export const Form = defineView<FormProps>("Form", {
       if (show(form, validate(form, context), true)) return
       busy.value = true
       try {
-        const returned = fieldErrorsOf(await action())
+        const returned = fieldErrorsOf(await action!())
         if (returned) show(form, returned, true)
         else session.attempted = false
       } catch (error) {

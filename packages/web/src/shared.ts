@@ -348,6 +348,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "buttonStyle": style = { "--mun-button-style": String(value) }; break
     case "toggleStyle": style = { "--mun-toggle-style": String(value) }; break
     case "pickerStyle": style = { "--mun-picker-style": String(value) }; break
+    case "formStyle": style = { "--mun-form-style": String(value) }; break
     case "textFieldStyle": style = { "--mun-text-field-style": String(value) }; break
     case "textEditorStyle": style = { "--mun-text-editor-style": String(value) }; break
     case "listStyle": style = { "--mun-list-style": String(value) }; break
@@ -405,7 +406,7 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
   switch (modifier.name) {
     case "symbolRenderingMode": return symbolRenderingProps(value)
     case "controlSize": case "buttonStyle": case "toggleStyle": case "pickerStyle":
-    case "textFieldStyle": case "textEditorStyle": case "listStyle": case "labelStyle": case "progressViewStyle":
+    case "formStyle": case "textFieldStyle": case "textEditorStyle": case "listStyle": case "labelStyle": case "progressViewStyle":
       return controlStyleProps(modifier.name, value)
     case "scaleEffect": case "rotationEffect": case "offset": case "transformEffect": case "projectionEffect": case "rotation3DEffect":
       return { "data-mun-transformable": true }

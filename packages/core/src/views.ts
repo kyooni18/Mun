@@ -864,17 +864,54 @@ export const ForEach = Object.assign(ForEachType as unknown as ForEachCall & typ
   },
 })
 
-export const Section = defineBuiltinView<{ title?: string; content: ViewValue[] }>(
+export interface SectionProps { readonly title?: string; readonly content: ViewValue[]; readonly header?: ViewValue[]; readonly footer?: ViewValue[] }
+
+/**
+ * SwiftUI `Section`: an optional header, the rows, an optional footer. Each part is its own
+ * element so a grouped `Form` can draw the rows as a card with the header and footer outside it.
+ */
+export const Section = defineBuiltinView<SectionProps>(
   "Section",
   [
     initializer("@ViewBuilder content", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [stackContent]),
     initializer("title, @ViewBuilder content", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ title: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "title", undefined, "string"), stackContent]),
+    // `Section { rows } header: { … } footer: { … }`; a missing part is `undefined`.
+    initializer(
+      "@ViewBuilder content, header:, footer:",
+      args => args.length === 3 && typeof args[0] === "function" && (args[1] === undefined || typeof args[1] === "function") && (args[2] === undefined || typeof args[2] === "function"),
+      args => ({
+        content: resolveBuilderInput(args[0]),
+        header: args[1] === undefined ? undefined : resolveBuilderInput(args[1]),
+        footer: args[2] === undefined ? undefined : resolveBuilderInput(args[2]),
+      }),
+      [stackContent, initializerKinds.viewBuilder(false, "header"), initializerKinds.viewBuilder(false, "footer")],
+    ),
   ],
   // Rows are a vertical run, like List: bare Text rows are inline spans and
   // would otherwise flow side by side on one line.
-  ({ title, content }) => viewElement("section", { "data-mun": "Section", style: { display: "flex", flexDirection: "column", alignItems: "stretch" } }, [
-    ...(title === undefined ? [] : [Text(title)]),
-    ...content,
+  ({ title, content, header, footer }) => {
+    const column = { display: "flex", flexDirection: "column", alignItems: "stretch" }
+    const head = header ?? (title === undefined ? undefined : [Text(title)])
+    return viewElement("section", { "data-mun": "Section", style: column }, [
+      ...(head === undefined ? [] : [viewElement("div", { "data-mun-section-header": "", style: column }, head)]),
+      viewElement("div", { "data-mun-section-content": "", style: column }, content),
+      ...(footer === undefined ? [] : [viewElement("div", { "data-mun-section-footer": "", style: column }, footer)]),
+    ])
+  },
+)
+
+export interface LabeledContentProps { readonly title: string; readonly content: ViewValue[] }
+
+/** SwiftUI `LabeledContent`: a title on the leading edge, its content or value trailing. */
+export const LabeledContent = defineBuiltinView<LabeledContentProps>(
+  "LabeledContent",
+  [
+    initializer("LabeledContent(title, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ title: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "title", undefined, "string"), stackContent]),
+    initializer("LabeledContent(title, value:)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "string", args => ({ title: args[0] as string, content: [Text(args[1] as string)] }), [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.value(true, "value", undefined, "string", false, "value")]),
+  ],
+  ({ title, content }) => viewElement("div", { "data-mun": "LabeledContent", style: { display: "flex", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: "12px" } }, [
+    viewElement("span", { "data-mun-labeled-content-label": "" }, [Text(title)]),
+    viewElement("div", { "data-mun-labeled-content-value": "", style: { display: "flex", flexDirection: "column", alignItems: "flex-end", flex: "1 1 0%", minWidth: 0 } }, content),
   ]),
 )
 

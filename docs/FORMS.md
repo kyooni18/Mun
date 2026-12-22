@@ -178,6 +178,31 @@ rejected with "implemented only by the compatibility Web graph"; `.keyboardType`
 `.textInputAutocapitalization` and `.fieldName` with "a compatibility-only Mün
 modifier". `SecureField` itself compiles on both targets.
 
+## Settings forms
+
+`Form { … }` without a submit action is SwiftUI's container of `Section`s; it renders a plain
+`div`, not a `<form>`, so there is no validation or submit. It needs no import in `.mun`.
+
+```swift
+Form {
+  Section {
+    LabeledContent("Server") {
+      TextField("Server", text: $server, prompt: Text("https://notes.example.com"))
+    }
+    Toggle("Check Spelling", isOn: $spelling)
+  } header: {
+    Text("Editor")
+  } footer: {
+    Text("Changes apply at once.")
+  }
+}.formStyle(.grouped)
+```
+
+Controls do not show their title inside a Form the way SwiftUI's do: wrap `TextField`,
+`SecureField`, `Picker` and `Stepper` in `LabeledContent`. `Toggle` shows its own.
+Colours come from `--mun-form-separator`, `--mun-form-row-background`, `--mun-form-secondary`
+and `--mun-form-control-fill`; spacing from `--mun-form-padding` and `--mun-form-section-spacing`.
+
 ## Limits
 
 - Web only. Native has no form semantics, so SwiftUI's `Form` layout container is still unsupported there. This `Form` is a Mün extension imported from its own subpath.
@@ -192,6 +217,5 @@ modifier". `SecureField` itself compiles on both targets.
   SSR, hydration and Chromium. Mobile keyboards (what `inputmode`,
   `enterkeyhint` and `autocapitalize` actually show) and password-manager
   autofill are not tested; they are up to the browser.
-- `SecureField(_:text:prompt:)` is not on the web yet; use `SecureField(_:text:)`.
 - A field links to the first `input`, `textarea`, `select` or `[contenteditable]` inside it.
 - Field names must be unique within a form. They also form the message element ids (`mun-field-error-<name>`), so two forms on one page should not use the same field name.

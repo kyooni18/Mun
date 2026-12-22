@@ -205,7 +205,26 @@ export const Switch = defineBuiltinView<SwitchProps>(
 export interface TextFieldProps { readonly value: BindingRef<string>; readonly placeholder?: string; readonly title?: string }
 interface TextFieldCall {
   (value: BindingRef<string>, placeholder?: string): ModifiableViewNode
-  (title: string, value: BindingRef<string>): ModifiableViewNode
+  (title: string, value: BindingRef<string>, prompt?: string | ViewValue): ModifiableViewNode
+}
+
+/** The words of a `prompt:`: a string, or the text of `Text("…")`. */
+function promptText(prompt: unknown): string {
+  if (typeof prompt === "string" || typeof prompt === "number") return String(prompt)
+  if (typeof prompt !== "object" || prompt === null) return ""
+  const record = prompt as { readonly kind?: string; readonly content?: unknown; readonly children?: unknown }
+  if (record.kind === "modified") return promptText(record.content)
+  return arrayCheck(record.children) === true ? (record.children as readonly unknown[]).map(promptText).join("") : ""
+}
+
+/** `TextField(title, text:, prompt:)`: the title names the field, the prompt is its placeholder. */
+function promptInitializer(kind: "TextField" | "SecureField") {
+  return initializer(
+    `${kind}(title, text:, prompt:)`,
+    args => args.length === 3 && typeof args[0] === "string" && isBinding(args[1]) && args[2] !== undefined,
+    args => ({ title: args[0] as string, value: args[1] as BindingRef<string>, placeholder: promptText(args[2]) }),
+    [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "text", "string"), initializerKinds.value(true, "prompt", undefined, undefined, false, "prompt")],
+  )
 }
 
 function textInput(kind: "TextField" | "SecureField", type: "text" | "password") {
@@ -233,11 +252,11 @@ export const TextField = defineBuiltinView<TextFieldProps>(
     args => args.length === 2 && typeof args[0] === "string" && isBinding(args[1]),
     args => ({ title: args[0] as string, placeholder: args[0] as string, value: args[1] as BindingRef<string> }),
     [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "text", "string")],
-  )],
+  ), promptInitializer("TextField")],
   textInput("TextField", "text"),
 ) as TypedViewConstructor<TextFieldProps, TextFieldCall>
 
-interface SecureFieldCall { (title: string, text: BindingRef<string>): ModifiableViewNode }
+interface SecureFieldCall { (title: string, text: BindingRef<string>, prompt?: string | ViewValue): ModifiableViewNode }
 
 /**
  * SwiftUI `SecureField(_:text:)` on the web: an `<input type="password">`.
@@ -250,7 +269,7 @@ export const SecureField = defineBuiltinView<TextFieldProps>(
     args => args.length === 2 && typeof args[0] === "string" && isBinding(args[1]),
     args => ({ title: args[0] as string, placeholder: args[0] as string, value: args[1] as BindingRef<string> }),
     [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "text", "string")],
-  )],
+  ), promptInitializer("SecureField")],
   textInput("SecureField", "password"),
 ) as TypedViewConstructor<TextFieldProps, SecureFieldCall>
 
@@ -399,3 +418,6 @@ export const Link = defineBuiltinView<LinkProps>(
   )],
   ({ label, href }) => viewElement("a", { href }, [Text(label)]),
 ) as TypedViewConstructor<LinkProps, LinkCall>
+
+// `.mun` files name `Form` without an import; `Field` stays in "@mun-ui/core/form".
+export { Form } from "./form.js"

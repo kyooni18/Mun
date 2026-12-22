@@ -349,21 +349,38 @@ function lowerBuilder(call: BuilderCall, source: string, registry: InitializerSy
   return `${call.name}(${lowerArguments(call.argumentSource, call.name, registry)})`
 }
 
-/** Swift's second trailing closure: `.alert(…) { actions } message: { … }`. */
-const secondTrailingClosures: ReadonlyMap<string, string> = new Map([["alert", "message"], ["confirmationDialog", "message"]])
+/**
+ * Swift's further trailing closures, by callee: `.alert(…) { actions } message: { … }` for
+ * modifiers, `Section { rows } header: { … } footer: { … }` for views.
+ */
+const extraTrailingClosures: ReadonlyMap<string, { readonly labels: readonly string[]; readonly modifier: boolean }> = new Map([
+  ["alert", { labels: ["message"], modifier: true }],
+  ["confirmationDialog", { labels: ["message"], modifier: true }],
+  ["Section", { labels: ["header", "footer"], modifier: false }],
+])
 
-function lowerSecondTrailingClosure(call: BuilderCall, source: string, code: string, registry: InitializerSymbolRegistry): { code: string; end: number } {
-  const label = secondTrailingClosures.get(call.name)
+function lowerExtraTrailingClosures(call: BuilderCall, source: string, code: string, registry: InitializerSymbolRegistry): { code: string; end: number } {
+  const extra = extraTrailingClosures.get(call.name)
   const unchanged = { code, end: call.end }
-  if (!label || previousSignificantCharacter(source, call.start) !== ".") return unchanged
-  const at = skipTrivia(source, call.end)
-  if (!source.startsWith(label, at)) return unchanged
-  const colon = skipTrivia(source, at + label.length)
-  const brace = source[colon] === ":" ? skipTrivia(source, colon + 1) : -1
-  if (source[brace] !== "{") return unchanged
-  const close = matching(source, brace, "{", "}")
-  const closure = lowerViewBuilderClosure(source.slice(brace + 1, close), undefined, registry)
-  return { code: `${code.trimEnd().replace(/\)$/, "")}, ${closure})`, end: close + 1 }
+  if (!extra || (previousSignificantCharacter(source, call.start) === ".") !== extra.modifier) return unchanged
+  const closures: (string | undefined)[] = []
+  let end = call.end
+  for (const label of extra.labels) {
+    const at = skipTrivia(source, end)
+    const colon = skipTrivia(source, at + label.length)
+    const brace = source.startsWith(label, at) && source[colon] === ":" ? skipTrivia(source, colon + 1) : -1
+    if (source[brace] !== "{") {
+      closures.push(undefined)
+      continue
+    }
+    const close = matching(source, brace, "{", "}")
+    closures.push(lowerViewBuilderClosure(source.slice(brace + 1, close), undefined, registry))
+    end = close + 1
+  }
+  if (end === call.end) return unchanged
+  // A view's parts are positional, so a missing earlier one stays `undefined`.
+  const list = (extra.modifier ? closures.filter(Boolean) : closures.map(closure => closure ?? "undefined")).join(", ")
+  return { code: `${code.trimEnd().replace(/\)$/, "")}, ${list})`, end }
 }
 
 export function lowerRange(source: string, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): string {
@@ -382,7 +399,7 @@ export function lowerRange(source: string, registry: InitializerSymbolRegistry =
       continue
     }
     output += lowerShorthand(source.slice(cursor, call!.start))
-    const lowered = lowerSecondTrailingClosure(call!, source, lowerBuilder(call!, source, registry), registry)
+    const lowered = lowerExtraTrailingClosures(call!, source, lowerBuilder(call!, source, registry), registry)
     output += lowered.code
     cursor = lowered.end
   }

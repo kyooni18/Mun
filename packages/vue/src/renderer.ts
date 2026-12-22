@@ -425,6 +425,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "buttonStyle": result = { style: { "--mun-button-style": String(value) } }; break
     case "toggleStyle": result = { style: { "--mun-toggle-style": String(value) } }; break
     case "pickerStyle": result = { style: { "--mun-picker-style": String(value) } }; break
+    case "formStyle": result = { style: { "--mun-form-style": String(value) } }; break
     case "textFieldStyle": result = { style: { "--mun-text-field-style": String(value) } }; break
     case "textEditorStyle": result = { style: { "--mun-text-editor-style": String(value) } }; break
     case "listStyle": result = { style: { "--mun-list-style": String(value) } }; break

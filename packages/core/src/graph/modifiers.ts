@@ -498,6 +498,7 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   buttonStyle(this: ViewNode, value: string) { return applyModifier(this, "buttonStyle", [value]) },
   toggleStyle(this: ViewNode, value: string) { return applyModifier(this, "toggleStyle", [value]) },
   pickerStyle(this: ViewNode, value: string) { return applyModifier(radioPicker(this, value), "pickerStyle", [value]) },
+  formStyle(this: ViewNode, value: string) { return applyModifier(this, "formStyle", [value]) },
   textFieldStyle(this: ViewNode, value: string) { return applyModifier(this, "textFieldStyle", [value]) },
   textEditorStyle(this: ViewNode, value: string) { return applyModifier(this, "textEditorStyle", [value]) },
   listStyle(this: ViewNode, value: string) { return applyModifier(this, "listStyle", [value]) },

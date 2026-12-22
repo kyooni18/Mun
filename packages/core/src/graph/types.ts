@@ -554,6 +554,7 @@ export interface Modifiers {
   buttonStyle(value: string): ModifiableViewNode
   toggleStyle(value: string): ModifiableViewNode
   pickerStyle(value: string): ModifiableViewNode
+  formStyle(value: string): ModifiableViewNode
   textFieldStyle(value: string): ModifiableViewNode
   textEditorStyle(value: string): ModifiableViewNode
   listStyle(value: string): ModifiableViewNode

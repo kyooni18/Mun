@@ -1,0 +1,47 @@
+struct App: View {
+  @State var name = ''
+  @State var token = ''
+  @State var lines = 'compact'
+  @State var size = 15
+  @State var spell = true
+
+  var body: some View {
+    VStack {
+      Form {
+        Section("Account") {
+          LabeledContent("Server") {
+            TextField("Server", text: $name, prompt: Text("https://notes.example.com"))
+          }
+          LabeledContent("Token") {
+            SecureField("Token", text: $token, prompt: "64 hexadecimal digits")
+          }
+        }
+        Section {
+          LabeledContent("Line Spacing") {
+            Picker("Line Spacing", selection: $lines) {
+              Text("Compact").tag('compact')
+              Text("Relaxed").tag('relaxed')
+            }
+          }
+          LabeledContent("Font size") {
+            Stepper("Font size", value: $size, in: 10...28)
+          }
+          Toggle("Check Spelling", isOn: $spell)
+          LabeledContent("Version", value: "1.0")
+        } header: {
+          Text("Editor")
+        } footer: {
+          Text("Changes apply at once.")
+        }
+        Section {
+          Text("Only a footer")
+        } footer: {
+          Text("Last words")
+        }
+      }.formStyle(.grouped)
+      Text("state " + name + "|" + token + "|" + lines + "|" + size + "|" + spell)
+    }
+  }
+}
+
+export default App()

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Settings-style forms: `Form { … }` (no submit action; a container of Sections), `Form` usable in
+  `.mun` without an import, `.formStyle(.grouped)` (web: macOS grouped cards, switch Toggles,
+  stacked Stepper arrows, borderless trailing text fields), `Section { } header: { } footer: { }`,
+  `LabeledContent(_:content:)` / `LabeledContent(_:value:)`, and
+  `TextField`/`SecureField(_:text:prompt:)` on the web. `Section` now renders its parts in
+  `[data-mun-section-header]`, `[data-mun-section-content]` and `[data-mun-section-footer]`
+  elements. Controls do not show their own title inside a Form; wrap them in `LabeledContent`.
 - `.confirmationDialog(_:isPresented:titleVisibility:actions:message:)`, `.sheet(item:)`,
   `@Environment(\.dismiss)` inside a sheet and `.keyboardShortcut(.defaultAction / .cancelAction)`.
 - Alerts follow SwiftUI: Return presses the default button, Escape the cancel button, focus starts
