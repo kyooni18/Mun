@@ -538,7 +538,7 @@ interface ButtonCall {
 }
 
 const titleParameter = initializerKinds.value(true, undefined, undefined, "string | number", false, "title")
-const trailingActionParameter = initializerKinds.action(true, undefined, "function", true, "action")
+const trailingActionParameter = initializerKinds.action(true, "action", "function", true, "action")
 const labeledActionParameter = initializerKinds.action(true, "action", "function", false, "action")
 const labeledLabelParameter = initializerKinds.viewBuilder(true, "label", undefined, true, "label")
 const roleParameter = initializerKinds.value(true, "role", undefined, "string | null", false, "role")

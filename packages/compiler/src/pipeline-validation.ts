@@ -89,11 +89,17 @@ export function knownCallArguments(call: MunCallExpression): readonly SemanticAr
   return call.trailing ? [...arguments_, { type: "function", trailing: true }] : arguments_
 }
 
-export function canDeferDynamicButton(call: MunCallExpression, arguments_: readonly SemanticArgument[]): boolean {
-  if (!arguments_.some(argument => argument.type === "unknown")) return false
-  if (call.trailing) return call.arguments.length === 1 && (!call.arguments[0]?.label || call.arguments[0]?.label === "action")
-  const labels = call.arguments.map(argument => argument.label)
-  return labels.length === 2 && labels[0] === "action" && labels[1] === "label"
+/**
+ * Give arguments without a static type (`action: save`, `item.title`) the
+ * loosest type the call allows. A label that names a closure parameter makes
+ * the argument a function; anything else is only known at runtime.
+ */
+function looselyTypedArguments(arguments_: readonly SemanticArgument[], symbols: readonly SemanticInitializerSymbol[]): readonly SemanticArgument[] {
+  const closureLabels = new Set(symbols.flatMap(symbol => symbol.parameters)
+    .filter(parameter => parameter.kind === "action" || parameter.kind === "viewBuilder")
+    .map(parameter => parameter.label))
+  return arguments_.map(argument => argument.type !== "unknown" ? argument
+    : { ...argument, type: argument.label !== undefined && closureLabels.has(argument.label) ? "function" : "dynamic" })
 }
 
 export function resolveKnownCall(call: MunCallExpression, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): {
@@ -111,9 +117,12 @@ export function resolveKnownCall(call: MunCallExpression, registry: InitializerS
     fields: [],
   }
   const arguments_ = knownCallArguments(call)
-  const result = resolveSemanticCall(viewType, arguments_)
+  let result = resolveSemanticCall(viewType, arguments_)
+  if (!result.resolvedInitializer && arguments_.some(argument => argument.type === "unknown")) {
+    const loose = resolveSemanticCall(viewType, looselyTypedArguments(arguments_, symbols))
+    if (loose.resolvedInitializer) result = loose
+  }
   if (!result.resolvedInitializer) {
-    if (call.callee === "Button" && canDeferDynamicButton(call, arguments_)) return undefined
     if (call.callee === "Button") throw new MunInitializerSyntaxError(buttonInitializerMessage(call), call.range.start)
     if (call.trailing && canonicalInitializerSymbols.get(call.callee) !== symbols) {
       throw new MunInitializerSyntaxError(

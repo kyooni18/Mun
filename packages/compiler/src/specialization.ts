@@ -506,17 +506,13 @@ function namedCarrierProperties(node: ts.Expression): readonly NamedCarrierPrope
   return result
 }
 
-function canNormalizeCompiledArguments(
-  args: readonly ts.Expression[],
-  parameters: readonly InitializerParameter[] | undefined,
-  checker: ts.TypeChecker,
-): boolean {
+/** Whether a call's labels, argument order and count fit these parameters. Types are not considered. */
+function argumentsFitParameters(args: readonly ts.Expression[], parameters: readonly InitializerParameter[] | undefined): boolean {
   const carriers = args.flatMap((argument, index) => isNamedArgumentsCarrier(argument) ? [{ argument, index }] : [])
   if (carriers.length === 0) return true
   if (carriers.length !== 1 || !parameters || parameters.some(parameter => parameter.variadic)) return false
   const properties = namedCarrierProperties(carriers[0].argument)
   if (!properties || properties.length === 0) return false
-  if (properties.some(property => containsUnsafeCompiledType(checker.getTypeAtLocation(property.value), checker))) return false
 
   const keys = new Set(properties.map(property => property.key))
   const filled = new Set<number>()
@@ -534,14 +530,30 @@ function canNormalizeCompiledArguments(
     }
   }
 
-  let positional = args.length - 1
-  for (let index = 0; index < parameters.length && positional > 0; index += 1) {
+  // Arguments keep declaration order: one written before the labels fills a
+  // parameter before them, a trailing closure one after them. Without this,
+  // `Button("Save", action: save)` also fits `Button(action:label:)`.
+  const firstLabeled = Math.min(...filled)
+  const lastLabeled = Math.max(...filled)
+  let positional = 0
+  for (let index = 0; index < parameters.length && positional < args.length - 1; index += 1) {
     if (filled.has(index)) continue
+    if (positional < carriers[0].index ? index > firstLabeled : index < lastLabeled) return false
     filled.add(index)
-    positional -= 1
+    positional += 1
   }
-  if (positional !== 0) return false
+  if (positional !== args.length - 1) return false
   return parameters.every((parameter, index) => filled.has(index) || parameter.required === false)
+}
+
+function canNormalizeCompiledArguments(
+  args: readonly ts.Expression[],
+  parameters: readonly InitializerParameter[] | undefined,
+  checker: ts.TypeChecker,
+): boolean {
+  if (!argumentsFitParameters(args, parameters)) return false
+  const carrier = args.find(isNamedArgumentsCarrier)
+  return !carrier || !namedCarrierProperties(carrier)!.some(property => containsUnsafeCompiledType(checker.getTypeAtLocation(property.value), checker))
 }
 
 /**
@@ -587,17 +599,13 @@ export function lowerStaticImportedCalls(source: string, fileName: string): stri
         const runtimeName = runtimeImports.get(node.expression.text)
         const runtimeInitializers = runtimeName ? initializersOf((Core as Record<string, unknown>)[runtimeName]) : []
         let runtimeIndex = initializerIndex
-        let runtimeParameters = runtimeInitializers[runtimeIndex]?.parameters
         if (node.arguments.some(isNamedArgumentsCarrier) && runtimeInitializers.length > 0) {
-          const matches = runtimeInitializers.flatMap((initializer, index) => initializer.parameters
-            && canNormalizeCompiledArguments(node.arguments, initializer.parameters, checker)
-            ? [{ index, parameters: initializer.parameters }]
-            : [])
-          if (matches.length === 1) {
-            runtimeIndex = matches[0].index
-            runtimeParameters = matches[0].parameters
-          }
+          // TypeScript cannot tell overloads apart by a carrier's labels, so
+          // its choice is only a fallback for shapes the labels do not settle.
+          const matches = runtimeInitializers.flatMap((initializer, index) => argumentsFitParameters(node.arguments, initializer.parameters) ? [index] : [])
+          if (matches.length === 1) runtimeIndex = matches[0]
         }
+        const runtimeParameters = runtimeInitializers[runtimeIndex]?.parameters
         const normalized = canNormalizeCompiledArguments(node.arguments, runtimeParameters, checker)
         // `namedArguments(...)` is a compiler carrier and can resolve to `any`
         // in partially-built workspaces. Its individual property expressions
@@ -774,17 +782,13 @@ function collectSemanticImportedCandidates(
         const runtimeName = runtimeImports.get(node.expression.text)
         const runtimeInitializers = runtimeName ? initializersOf((Core as Record<string, unknown>)[runtimeName]) : []
         let runtimeIndex = initializerIndex
-        let runtimeParameters = runtimeInitializers[runtimeIndex]?.parameters
         if (node.arguments.some(isNamedArgumentsCarrier) && runtimeInitializers.length > 0) {
-          const matches = runtimeInitializers.flatMap((initializer, index) => initializer.parameters
-            && canNormalizeCompiledArguments(node.arguments, initializer.parameters, checker)
-            ? [{ index, parameters: initializer.parameters }]
-            : [])
-          if (matches.length === 1) {
-            runtimeIndex = matches[0].index
-            runtimeParameters = matches[0].parameters
-          }
+          // TypeScript cannot tell overloads apart by a carrier's labels, so
+          // its choice is only a fallback for shapes the labels do not settle.
+          const matches = runtimeInitializers.flatMap((initializer, index) => argumentsFitParameters(node.arguments, initializer.parameters) ? [index] : [])
+          if (matches.length === 1) runtimeIndex = matches[0]
         }
+        const runtimeParameters = runtimeInitializers[runtimeIndex]?.parameters
         const normalized = canNormalizeCompiledArguments(node.arguments, runtimeParameters, checker)
         const safeTypes = node.arguments.every((argument, argumentIndex) => {
           if (isNamedArgumentsCarrier(argument)) return normalized
