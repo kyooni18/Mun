@@ -125,7 +125,7 @@ struct FigureButton: View {
   var action: () => void
 
   var body: some View {
-    Button(action: action, label: {
+    Button(action: action) {
       ZStack {
         if (selected) {
           RoundedRectangle(cornerRadius: 14)
@@ -151,7 +151,7 @@ struct FigureButton: View {
         .opacity(selected ? 1 : 0.6)
       }
       .frame(width: 44, height: 44)
-    })
+    }
     .buttonStyle(.plain)
     .accessibilityLabel(item.id)
   }
