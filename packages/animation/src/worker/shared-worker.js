@@ -1,7 +1,10 @@
 import { instantiateSharedSpringKernel } from '../wasm/loader.js';
 
 let nodeParentPort = null;
-try {
+// Browsers must reach `onmessage` below without awaiting: a module worker
+// drops the messages that arrive while its top-level await is pending, and the
+// page posts `init` right after creating the worker.
+if (typeof process !== 'undefined' && process.versions?.node) try {
   const nodeWorkers = ['node', 'worker_threads'].join(':');
   ({ parentPort: nodeParentPort } = await import(/* @vite-ignore */ nodeWorkers));
 } catch {}

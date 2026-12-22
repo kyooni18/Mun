@@ -1,5 +1,6 @@
 let nodeParentPort = null;
-try {
+// Without this guard a browser awaits a failing import and drops `init`.
+if (typeof process !== "undefined" && process.versions?.node) try {
   ({ parentPort: nodeParentPort } = await import("node:worker_threads"));
 } catch {}
 
