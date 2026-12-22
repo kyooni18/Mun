@@ -27,6 +27,7 @@ import { snapshotStateArrayForSubscription } from "./state-internal.js"
 import type { GeometryProxy } from "./graph.js"
 import { arrayCheck, snapshotDataArrayValues } from "./graph/arrays.js"
 import { keyedContent } from "./graph/modifiers.js"
+import { isViewGroup, overlayLayers } from "./graph/overlay-layers.js"
 import { acceptsProposal, type ProposalAxis } from "./graph/proposal.js"
 
 export interface VStackOptions {
@@ -198,7 +199,8 @@ function zStackPlaceItems(alignment: ZStackOptions["alignment"]): string {
 }
 
 function zStackCellStretch(child: ViewValue): Record<string, string> {
-  if (fillsOfferedSpace(child)) return { placeSelf: "stretch" }
+  // The Views of a group align in the stack, not in the group's largest View.
+  if (fillsOfferedSpace(child) || isViewGroup(child)) return { placeSelf: "stretch" }
   return {
     ...(acceptsProposal(child, "width", "overlay", true) ? { justifySelf: "stretch" } : {}),
     ...(acceptsProposal(child, "height", "overlay", true) ? { alignSelf: "stretch" } : {}),
@@ -273,8 +275,9 @@ export const ZStack = defineBuiltinView<ZStackProps>(
     // otherwise its 100% frame resolved against a shrink-wrapped cell and drew nothing.
     // The cell joins the stack's own 3D space: a stack styled `transform-style: preserve-3d`
     // would otherwise have every layer flattened by its cell. Inheriting keeps flat stacks flat.
+    // A child that is several Views (ForEach, Group, `if`) overlaps them inside its one cell.
     style: { gridArea: "1 / 1", display: "grid", transformStyle: "inherit", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
-  }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [child])]))),
+  }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [overlayLayers(child) as ViewValue])]))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>
 

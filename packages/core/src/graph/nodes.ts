@@ -3,7 +3,7 @@ import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { decorate, modifiedContent, snapshotRecord } from "./modifiers.js"
 import { snapshotElementProps } from "./element-internal.js"
 import { collectStateReads, isStateRef, reactiveIdentity, type StateRef } from "../state.js"
-import { bindEnvironmentScope, createEnvironmentScope } from "../observation.js"
+import { bindEnvironmentScope, createEnvironmentScope, inheritEnvironmentScope } from "../observation.js"
 import type {
   CompiledTemplateDescriptor,
   CompiledTemplateValue,
@@ -373,7 +373,6 @@ export function keyedCollectionView(
     readonly onDuplicateKey?: KeyedCollectionViewNode["onDuplicateKey"]
   } = {},
 ): ModifiableViewNode {
-  let materializedChildren: readonly ViewGraphChild[] | undefined
   function reactiveItemReader<Rest extends unknown[], Result>(read: (item: unknown, index: number, ...rest: Rest) => Result): (item: unknown, index: number, ...rest: Rest) => Result {
     if (!options.readItems || !isStateRef(source)) return read
     return (item, index, ...rest) => {
@@ -401,15 +400,34 @@ export function keyedCollectionView(
     ...(memo && options.split ? { split: bindRowSplit(options.split) } : {}),
     ...(options.readItems ? { readItems: options.readItems } : {}),
     ...(options.onDuplicateKey ? { onDuplicateKey: options.onDuplicateKey } : {}),
-  } as Omit<KeyedCollectionViewNode, "children"> & { readonly children: readonly ViewGraphChild[] }
+  }
+  return collectionWithLazyChildren(node)
+}
+
+function collectionWithLazyChildren(node: Omit<KeyedCollectionViewNode, "children">): ModifiableViewNode {
+  let materializedChildren: readonly ViewGraphChild[] | undefined
   Object.defineProperty(node, "children", {
     enumerable: true,
     configurable: false,
     get() {
-      return materializedChildren ??= materializeKeyedCollectionChildren(node)
+      return materializedChildren ??= materializeKeyedCollectionChildren(node as KeyedCollectionViewNode)
     },
   })
-  return decorate(node, true)
+  return decorate(node as KeyedCollectionViewNode, true)
+}
+
+/** The same collection with every row passed through `map` when it renders. */
+export function mapKeyedCollection(node: KeyedCollectionViewNode, map: (row: ViewGraphValue) => ViewGraphValue): ModifiableViewNode {
+  const content = node.content
+  const mapped: Record<string, unknown> = {}
+  // The compiled row plan and row shape describe the row before `map`. The memo
+  // still lists every value the row reads. `children` is a getter that would
+  // evaluate all rows.
+  for (const key of Object.keys(node)) {
+    if (key !== "children" && key !== "compiled" && key !== "shape") mapped[key] = node[key as keyof KeyedCollectionViewNode]
+  }
+  mapped.content = inheritEnvironmentScope(content, ((item, index, key) => map(content(item, index, key))) as KeyedCollectionViewNode["content"])
+  return collectionWithLazyChildren(mapped as unknown as Omit<KeyedCollectionViewNode, "children">)
 }
 
 export function viewFragment(children: readonly ViewGraphChild[] = []): ModifiableViewNode {

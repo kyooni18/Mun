@@ -1,0 +1,62 @@
+struct Tile: View {
+  var name: string
+  var size: number
+
+  var body: some View {
+    Rectangle()
+      .frame(width: size, height: size)
+      .accessibilityIdentifier(name)
+      .onAppear {}
+  }
+}
+
+struct Tiles: View {
+  var prefix: string
+
+  var body: some View {
+    ForEach([10, 20], id: \.self) { size in Tile(name: `${prefix}-${size}`, size: size) }
+  }
+}
+
+struct App: View {
+  @State private var sizes = [10, 20, 40]
+  @State private var both = true
+
+  var body: some View {
+    VStack(spacing: 10) {
+      Button("Remove") { withAnimation(.linear(duration: 0.6)) { sizes = [10, 40] } }
+      Button("Add") { sizes = [10, 40, 30] }
+      Button("Toggle") { both = !both }
+
+      ZStack(alignment: .bottomTrailing) {
+        Rectangle().frame(width: 100, height: 100).accessibilityIdentifier("base")
+        ForEach(sizes, id: \.self) { size in
+          Text("")
+            .frame(width: size, height: size)
+            .accessibilityIdentifier(`each-${size}`)
+            .transition(.opacity)
+        }
+        Group {
+          Text("").frame(width: 10, height: 10).accessibilityIdentifier("group-10")
+          Tile(name: "group-20", size: 20)
+        }
+        if (both) {
+          Text("").frame(width: 10, height: 10).accessibilityIdentifier("if-10")
+          ForEach([20, 30], id: \.self) { size in Tile(name: `if-${size}`, size: size) }
+        }
+        Tiles(prefix: "custom")
+        Tiles(prefix: "appear").onAppear {}
+        ForEach([20], id: \.self) { size in
+          Text("").frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("fill")
+        }
+        ForEach([10, 20], id: \.self) { size in
+          Text("").accessibilityIdentifier(`framed-${size}`)
+        }
+        .frame(width: 30, height: 30)
+      }
+      .accessibilityIdentifier("stack")
+    }
+  }
+}
+
+export default App()
