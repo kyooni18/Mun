@@ -276,7 +276,11 @@ const bareClosureDeclarationWords = new Set(["class", "struct", "interface", "en
  * (`class Model {`), type annotations (`var x: Foo {`) and `some View {`
  * keep their meaning.
  */
+/** Modifiers Swift writes with a bare trailing closure: `.contextMenu { }`. */
+export const bareClosureModifiers: ReadonlySet<string> = new Set(["contextMenu"])
+
 function isBareTrailingClosure(source: string, start: number, name: string): boolean {
+  if (bareClosureModifiers.has(name)) return previousSignificantCharacter(source, start) === "."
   if (!/^[A-Z]/.test(name)) return false
   const previous = previousSignificantCharacter(source, start)
   if (previous === ">" && source[source.lastIndexOf(">", start) - 1] !== "=") return false

@@ -475,6 +475,7 @@ export interface Modifiers {
   overlay(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   sheet(isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, content: ViewBuilderClosure): ModifiableViewNode
   sheet<Item>(item: BindingRef<Item | null> | { readonly item: BindingRef<Item | null> }, content: (item: Item) => ViewGraphValue): ModifiableViewNode
+  contextMenu(menuItems: ViewBuilderClosure): ModifiableViewNode
   alert(title: string, isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, actions?: ViewBuilderClosure, message?: ViewBuilderClosure): ModifiableViewNode
   confirmationDialog(title: string, isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, actions: ViewBuilderClosure, message?: ViewBuilderClosure): ModifiableViewNode
   confirmationDialog(title: string, isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, titleVisibility: "automatic" | "visible" | "hidden", actions: ViewBuilderClosure, message?: ViewBuilderClosure): ModifiableViewNode

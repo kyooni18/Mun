@@ -18,6 +18,7 @@ import { memberName } from "./semantic-tags.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
 import { isViewNode, viewElement, viewFragment } from "./nodes.js"
+import { withContextMenu } from "./context-menu.js"
 import { withAlert, withConfirmationDialog, withSheet } from "./presentation-dialogs.js"
 import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewGraphChild, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
 
@@ -419,6 +420,8 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   alert(this: ViewNode, ...args: unknown[]) { return withAlert(this, args) },
   /** `.confirmationDialog(_:isPresented:titleVisibility:) { actions }`, with an optional message builder. */
   confirmationDialog(this: ViewNode, ...args: unknown[]) { return withConfirmationDialog(this, args) },
+  /** `.contextMenu { }`: a menu opened by secondary click. */
+  contextMenu(this: ViewNode, ...args: unknown[]) { return withContextMenu(this, args) },
   /** `.keyboardShortcut(.defaultAction / .cancelAction)`: Return or Escape in the enclosing dialog presses this button. */
   keyboardShortcut(this: ViewNode, shortcut: unknown) {
     if (shortcut !== "defaultAction" && shortcut !== "cancelAction") throw new TypeError(".keyboardShortcut supports .defaultAction and .cancelAction")

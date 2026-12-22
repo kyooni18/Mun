@@ -1,3 +1,5 @@
+import { bareClosureModifiers } from "./scanner.js"
+
 /** Half-open offsets in the original Mün source. */
 export interface MunSourceRange {
   readonly start: number
@@ -285,7 +287,7 @@ function parseCall(slice: Slice): MunCallExpression | undefined {
   if (!identifier) return undefined
   const open = skipTrivia(value.source, identifier[0].length)
   // Swift allows a call with only a trailing closure: `ZStack { … }`.
-  if (value.source[open] === "{" && /^[A-Z]/.test(identifier[1])) {
+  if (value.source[open] === "{" && (/^[A-Z]/.test(identifier[1]) || bareClosureModifiers.has(identifier[1]))) {
     const trailingClose = findMatching(value.source, open, "{")
     if (skipTrivia(value.source, trailingClose + 1) !== value.source.length) return undefined
     const trailing = parseClosure({ source: value.source.slice(open, trailingClose + 1), start: value.start + open, end: value.start + trailingClose + 1 })

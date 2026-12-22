@@ -722,6 +722,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("sheet", ["sheet(isPresented:onDismiss:content:)", "sheet(item:onDismiss:content:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "item", "onDismiss"] } }),
   compatModifier("alert", ["alert(_:isPresented:actions:)", "alert(_:isPresented:actions:message:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "actions", "message"] } }),
   compatModifier("confirmationDialog", ["confirmationDialog(_:isPresented:titleVisibility:actions:)", "confirmationDialog(_:isPresented:titleVisibility:actions:message:)"], "approximation", { lowering: { kind: "ordered", labels: ["isPresented", "titleVisibility", "actions", "message"] } }),
+  compatModifier("contextMenu", ["contextMenu(menuItems:)"], "approximation", { note: "Opens on secondary click. A host that installs setMenuPresenter draws a native menu; otherwise Mün draws it. No preview: variant." }),
   compatModifier("focused", ["focused(_:)", "focused(_:equals:)"], "approximation", { lowering: { kind: "ordered", labels: ["equals"] }, note: "the binding is a @FocusState; a Mac text field selects its text when focused from code" }),
   compatModifier("onExitCommand", ["onExitCommand(perform:)"], "approximation", { note: "Escape while the focus is inside; the innermost View takes it" }),
   compatModifier("keyboardShortcut", ["keyboardShortcut(_:)"], "approximation", { note: "only .defaultAction and .cancelAction, which press the Button from its enclosing dialog" }),

@@ -1,0 +1,42 @@
+// Menu and .contextMenu, drawn by the web and by a presenter: tests/menus-browser.test.mjs.
+struct App: View {
+  @State var log: String = "none"
+  @State var sort: String = "name"
+  @State var foldersFirst: Bool = true
+  @State var files: [String] = ["a.md", "b.md"]
+
+  var body: some View {
+    VStack {
+      Text("log \(log) sort \(sort) folders \(String(foldersFirst))")
+      Menu {
+        Picker("Sort By", selection: $sort) {
+          Text("Name").tag("name")
+          Text("Date").tag("date")
+        }
+        .pickerStyle(.inline)
+        Divider()
+        Toggle("Folders on Top", isOn: $foldersFirst)
+        Section("Recent") {
+          Button("Notes") { log = "notes" }.help("/tmp/notes")
+        }
+        Menu("More") {
+          Button("Deeper") { log = "deeper" }
+        }
+      } label: {
+        Text("Options")
+      }
+      ForEach(files, id: \.self) { file in
+        Text(file)
+          .contextMenu {
+            Button("Rename \(file)") { log = "rename \(file)" }
+            Button("Locked") { log = "locked" }.disabled(true)
+            Divider()
+            Button("Delete", role: .destructive) { files = files.filter(other => other != file); log = "delete \(file)" }
+          }
+      }
+      TextField("Field", text: $log)
+    }
+  }
+}
+
+export default App()

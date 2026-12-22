@@ -102,9 +102,21 @@ export const Alert = defineView<AlertProps>("Alert", {
   body: ({ isPresented, title, message }) => alertDialog(isPresented, title, message),
 }) as TypedViewConstructor<AlertProps, AlertCall>
 
-export interface MenuProps { readonly label: string; readonly content: ViewValue[] }
-interface MenuCall { (label: string, content: ViewBuilderClosure): ModifiableViewNode }
+export interface MenuProps { readonly label: string | ViewValue[]; readonly content: ViewValue[] }
+interface MenuCall {
+  (label: string, content: ViewBuilderClosure): ModifiableViewNode
+  (content: ViewBuilderClosure, label: ViewBuilderClosure): ModifiableViewNode
+}
 export const Menu = defineView<MenuProps>("Menu", {
-  initializers: [initializer("Menu(label, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ label: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "label", undefined, "string"), initializerKinds.viewBuilder(true, "content")])],
-  body: ({ label, content }) => viewElement("details", { "data-mun": "Menu" }, [viewElement("summary", { "aria-haspopup": "menu", "aria-expanded": false }, [Text(label)]), viewElement("div", { role: "menu", "aria-label": label }, content)]),
+  initializers: [
+    initializer("Menu(label, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ label: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "label", undefined, "string"), initializerKinds.viewBuilder(true, "content")]),
+    initializer("Menu(@ViewBuilder content, @ViewBuilder label)", args => args.length === 2 && typeof args[0] === "function" && typeof args[1] === "function", args => ({ content: resolveBuilderInput(args[0]), label: resolveBuilderInput(args[1]) }), [initializerKinds.viewBuilder(true, "content"), initializerKinds.viewBuilder(true, "label")]),
+  ],
+  body: ({ label, content }) => {
+    const title = typeof label === "string" ? label : undefined
+    return viewElement("details", { "data-mun": "Menu" }, [
+      viewElement("summary", { "aria-haspopup": "menu", "aria-expanded": false, ...(title === undefined ? { "data-mun-menu-label": "" } : {}) }, title === undefined ? label as ViewValue[] : [Text(title)]),
+      viewElement("div", { role: "menu", "data-mun-menu-content": "", ...(title === undefined ? {} : { "aria-label": title }) }, content),
+    ])
+  },
 }) as TypedViewConstructor<MenuProps, MenuCall>

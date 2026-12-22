@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `.contextMenu { }` on the web: Buttons, Toggles, Pickers, Sections, Dividers and submenus, opened
+  by secondary click (text fields keep the platform's menu). The items are built only while it is open.
+- `Menu { content } label: { }`.
+- `setMenuPresenter(request => …)` in `@mun-ui/web` lets a host draw `Menu` and `.contextMenu` as
+  native menus. It receives the items as data (title, enabled, checked, destructive, `help`, and the
+  `data-mun-symbol` of an icon) and resolves to the chosen `id`; the action is looked up again in the
+  rendered View at that moment. Without one the page draws the menu, now styled as a popup.
 - A `.mun` `body` that lists several Views (`var body: some View { Text("a") Text("b") }`) renders
   all of them; only the first was rendered before.
 - `Picker { }` rows may come from `ForEach` and from `if` blocks.

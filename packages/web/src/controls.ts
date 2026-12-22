@@ -1,6 +1,8 @@
 // Browser behavior shared by the browser and system-WebView targets. State and
 // navigation paths remain in the core View graph; these controllers only manage
 // native DOM interaction and focus.
+import { menuPresenter, presentMenu } from "./menu.js"
+
 interface Control {
   refresh(): void
   dispose(): void
@@ -47,9 +49,29 @@ function menuController(element: Element): Control {
       outsideAttached = false
     }
   }
+  // A host with real menus shows one instead of opening the <details>.
+  let presenting = false
+  const presentNative = () => {
+    const trigger = summary()
+    const content = details.querySelector(':scope > [data-mun-menu-content]')
+    // A submenu is read as part of its parent's menu.
+    if (!trigger || !content || presenting || details.closest('[inert]') || details.parentElement?.closest('[data-mun-menu-content]')) return
+    presenting = true
+    const box = trigger.getBoundingClientRect()
+    trigger.setAttribute('aria-expanded', 'true')
+    void presentMenu(content, { x: box.left, y: box.bottom + 4 }).finally(() => {
+      presenting = false
+      trigger.setAttribute('aria-expanded', String(details.open))
+    })
+  }
   const keydown = (event: KeyboardEvent) => {
     if (eventElement(event)?.closest('[data-mun="Menu"]') !== details) return
     const trigger = summary()
+    if (menuPresenter() && document.activeElement === trigger && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault()
+      presentNative()
+      return
+    }
     const choices = items()
     const active = document.activeElement as HTMLElement | null
     if (event.key === 'Escape' && details.open) {
@@ -90,6 +112,12 @@ function menuController(element: Element): Control {
   const click = (event: MouseEvent) => {
     const target = eventElement(event)
     if (target?.closest('[data-mun="Menu"]') !== details) return
+    const trigger = summary()
+    if (menuPresenter() && trigger?.contains(target)) {
+      event.preventDefault()
+      presentNative()
+      return
+    }
     const item = target.closest<HTMLElement>('button, a[href], [role="menuitem"]')
     if (item && items().includes(item) && !event.defaultPrevented) close(true)
     // The summary default action runs after this handler.
@@ -111,6 +139,69 @@ function menuController(element: Element): Control {
       details.removeEventListener('focusout', focusout)
       if (outsideAttached) document.removeEventListener('pointerdown', outside, true)
     },
+  }
+}
+
+/**
+ * The menu of `.contextMenu`, in the DOM while it is up. With a presenter the
+ * element stays hidden and the host shows the menu; otherwise it is the popup.
+ */
+function contextMenuController(element: Element): Control {
+  const menu = element as HTMLElement
+  const document = menu.ownerDocument
+  let shown: string | null = null
+  let listening = false
+  const close = () => {
+    const EventClass = document.defaultView?.CustomEvent
+    if (EventClass) menu.dispatchEvent(new EventClass('munmenuclose'))
+  }
+  const items = () => [...menu.querySelectorAll<HTMLElement>('button, input, select, summary')]
+    .filter(item => !item.hasAttribute('disabled') && !item.closest('details:not([open]) > :not(summary)'))
+  const outside = (event: Event) => { if (!menu.contains(event.target as Node)) close() }
+  const keydown = (event: KeyboardEvent) => {
+    const choices = items()
+    const index = choices.indexOf(document.activeElement as HTMLElement)
+    if (event.key === 'Escape') close()
+    else if (event.key === 'ArrowDown') choices[(index + 1) % choices.length]?.focus()
+    else if (event.key === 'ArrowUp') choices[(index <= 0 ? choices.length : index) - 1]?.focus()
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const click = (event: Event) => {
+    const target = eventElement(event)
+    if (target?.closest('button, input') && !target.closest('[disabled]')) queueMicrotask(close)
+  }
+  const listen = (on: boolean) => {
+    if (on === listening) return
+    listening = on
+    const change = on ? 'addEventListener' : 'removeEventListener'
+    document[change]('pointerdown', outside, true)
+    document[change]('keydown', keydown as EventListener, true)
+    menu[change]('click', click)
+    document.defaultView?.[change]('blur', close)
+  }
+  return {
+    refresh() {
+      const point = { x: Number(menu.getAttribute('data-mun-x')), y: Number(menu.getAttribute('data-mun-y')) }
+      const opening = menu.getAttribute('data-mun-opening')
+      if (opening === shown) return
+      shown = opening
+      if (menuPresenter()) {
+        menu.hidden = true
+        void presentMenu(menu, point).finally(() => { if (menu.getAttribute('data-mun-opening') === opening) close() })
+        return
+      }
+      // Keep the popup inside the window.
+      const view = document.defaultView
+      const box = menu.getBoundingClientRect()
+      if (view && box.right > view.innerWidth) menu.style.left = `${Math.max(0, point.x - box.width)}px`
+      if (view && box.bottom > view.innerHeight) menu.style.top = `${Math.max(0, point.y - box.height)}px`
+      for (const button of menu.querySelectorAll('button')) if (!button.hasAttribute('role')) button.setAttribute('role', 'menuitem')
+      listen(true)
+      items()[0]?.focus({ preventScroll: true })
+    },
+    dispose() { listen(false) },
   }
 }
 
@@ -193,6 +284,7 @@ export function syncBuiltinControls(element: Element): void {
   }
   if (!controller) {
     if (kind === 'Menu' && element.localName === 'details') controller = menuController(element)
+    else if (kind === 'ContextMenu') controller = contextMenuController(element)
     else if (kind === 'RadioGroup') controller = radioController(element)
     else if (kind === 'NavigationStack' && element.hasAttribute('data-mun-navigation-depth')) controller = navigationController(element)
     else return

@@ -198,6 +198,20 @@ export const controlStylesCSS = [
   // A semantic host tag (.accessibilityHeading, .accessibilityContainer) keeps the
   // look of the stack or Text it replaced: browser defaults are reset at zero
   // specificity, so modifiers and author CSS still win.
+  // Menus drawn by the page (a host with native menus never shows these). Zero
+  // specificity, so app CSS wins.
+  ':where([data-mun="Menu"]){position:relative}',
+  ':where([data-mun="Menu"]>summary[data-mun-menu-label]){list-style:none;cursor:default}',
+  'summary[data-mun-menu-label]::-webkit-details-marker{display:none}',
+  ':where([data-mun="Menu"][open]>[data-mun-menu-content],[data-mun="ContextMenu"]){position:absolute;z-index:1000;display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box;min-width:180px;padding:5px;border:1px solid rgba(128,128,128,.28);border-radius:10px;background:Canvas;color:CanvasText;box-shadow:0 8px 24px rgba(0,0,0,.22);text-align:start;white-space:nowrap}',
+  ':where([data-mun="ContextMenu"]){position:fixed}',
+  ':where([data-mun="ContextMenu"][hidden]){display:none}',
+  ':where([data-mun="Menu"] [data-mun="Menu"][open]>[data-mun-menu-content],[data-mun="ContextMenu"] [data-mun="Menu"][open]>[data-mun-menu-content]){inset-inline-start:100%;top:-5px}',
+  ':where([data-mun-menu-content] button,[data-mun-menu-content] summary){display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;padding:2px 10px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-align:start}',
+  ':where([data-mun-menu-content] button:hover:not(:disabled),[data-mun-menu-content] summary:hover){background:AccentColor;color:AccentColorText}',
+  ':where([data-mun-menu-content] button[data-mun-role="destructive"]){color:var(--mun-destructive-tint,#d70015)}',
+  ':where([data-mun-menu-content] button:disabled){opacity:.45}',
+  ':where([data-mun-menu-content] hr){width:auto;margin:5px 8px;border:0;border-top:1px solid rgba(128,128,128,.28)}',
   // Alerts and confirmation dialogs look like the macOS alert. The attribute
   // selector keeps buttons above an app's plain `button{}` reset.
   'dialog[data-mun="Alert"]{box-sizing:border-box;width:var(--mun-alert-width,260px);max-width:calc(100vw - 32px);margin:auto;padding:16px;border:1px solid rgba(128,128,128,.28);border-radius:12px;background:Canvas;color:CanvasText;box-shadow:0 18px 50px rgba(0,0,0,.3);text-align:center}',
@@ -228,7 +242,7 @@ const installed = new WeakSet<Document>()
 // Runs for every element until a control style first appears, so keep the
 // marker names precomputed instead of rebuilding them per call.
 // Markers set by Views themselves (a Button role, a semantic host tag) also need the sheet.
-const styleAttributes = [...Object.keys(supportedStyles).map(attribute), "data-mun-role", "data-mun-tag", "data-mun-presentation"]
+const styleAttributes = [...Object.keys(supportedStyles).map(attribute), "data-mun-role", "data-mun-tag", "data-mun-presentation", "data-mun-menu-content"]
 function hasStyleAttribute(element: Element): boolean {
   if (!element.hasAttributes()) return false
   for (const name of styleAttributes) if (element.hasAttribute(name)) return true

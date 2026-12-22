@@ -357,6 +357,7 @@ const extraTrailingClosures: ReadonlyMap<string, { readonly labels: readonly str
   ["alert", { labels: ["message"], modifier: true }],
   ["confirmationDialog", { labels: ["message"], modifier: true }],
   ["Section", { labels: ["header", "footer"], modifier: false }],
+  ["Menu", { labels: ["label"], modifier: false }],
 ])
 
 function lowerExtraTrailingClosures(call: BuilderCall, source: string, code: string, registry: InitializerSymbolRegistry): { code: string; end: number } {

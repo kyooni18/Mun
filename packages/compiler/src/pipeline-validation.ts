@@ -229,7 +229,7 @@ export function validateKnownTypeScriptCalls(
   visit(file)
 }
 
-const presentationModifiers: ReadonlySet<string> = new Set(["sheet", "alert", "confirmationDialog"])
+const presentationModifiers: ReadonlySet<string> = new Set(["sheet", "alert", "confirmationDialog", "contextMenu"])
 
 export function closureRoleForKnownCall(
   call: MunCallExpression,

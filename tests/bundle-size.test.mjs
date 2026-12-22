@@ -14,7 +14,8 @@ const packageBudgets = {
   // this budget explicit while leaving the smaller renderer entry-point caps
   // unchanged.
   "packages/vue/dist/index.js": 20 * 1024,
-  "packages/web/dist/index.js": 512,
+  // A list of re-exports; the implementation must stay behind them.
+  "packages/web/dist/index.js": 640,
   "packages/compiler/dist/index.js": 64 * 1024,
 }
 
