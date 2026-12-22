@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { colors, rows } from "./table.mjs"
+import { colors, rows, views } from "./table.mjs"
 import { openBrowser } from "./measure.mjs"
 
 if (process.platform !== "darwin") {
@@ -20,7 +20,7 @@ const snippets = rows.map(([snippet]) => snippet)
 if (new Set(snippets).size !== snippets.length) throw new Error("table.mjs has the same snippet twice")
 const template = readFileSync(new URL("./render.swift", import.meta.url), "utf8")
 const program = kept => template
-  .replace("/*ROWS*/", () => kept.map(index => `@MainActor @ViewBuilder func row${index}() -> some View { ${snippets[index]} }`).join("\n"))
+  .replace("/*ROWS*/", () => kept.map(index => `@MainActor @ViewBuilder func row${index}() -> some View { ${snippets[index]} }`).join("\n") + `\n${views}`)
   .replace("/*CALLS*/", () => [
     ...kept.map(index => `rows.append(render(${index}, row${index}(), to: folder))`),
     ...colors.map(name => `colors["${name}"] = [hex(.${name}, .light), hex(.${name}, .dark)]`),

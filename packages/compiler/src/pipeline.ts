@@ -33,6 +33,7 @@ import { validateWebBindings, validateWebLowering } from "./web-analysis.js"
 import { canonicalViewSymbols } from "./semantic.js"
 import { addNamedImports, munBuiltinSymbols, resolveMunBuiltins } from "./builtins.js"
 import { lowerLayoutStructs } from "./layout-struct.js"
+import { markHuggingViews } from "./view-width.js"
 import { createMunSourceMap, mapGeneratedPosition } from "./source-map.js"
 import { bindingNames, unwrapTsExpression, directBlockBindings, importedMunValueBindings, hasCompleteStaticStateDependencies, lowerTopLevelState } from "./pipeline-analysis.js"
 import { type MunStruct, structInitializerPlans, compilerSemanticArgument, lowerStaticCanonicalCalls, semanticInitializerSymbol, lowerStructs, lowerStaticStructCalls } from "./pipeline-structs.js"
@@ -892,7 +893,7 @@ export function transformMunSource(authoredSource: string, fileName = "mun-sourc
   // State ownership is resolved only after Mun-only syntax has become valid
   // TypeScript. This lets the TypeScript AST see complete view() arguments
   // instead of truncating them at trailing builder blocks.
-  const lowered = lowerTopLevelState(withBuilderSyntax)
+  const lowered = markHuggingViews(lowerTopLevelState(withBuilderSyntax))
   // Capture common authored collection rows before any later specialization
   // turns Text/Element calls into more opaque compiled templates. A second
   // collection pass below still picks up shapes exposed by constant folding

@@ -15,6 +15,59 @@ function frameOption(options: unknown, key: string): unknown {
 }
 
 /**
+ * What the compiler knows about a View whose body is as wide as its content
+ * (see `view-width.ts` in the compiler). It holds as long as the custom Views
+ * in the body hug too, and the Views passed in as properties.
+ */
+export interface HuggingWidthPlan {
+  readonly views?: () => readonly unknown[]
+  /** Views that may be passed something flexible, so they hug only if they show no View they are passed. */
+  readonly openViews?: () => readonly unknown[]
+  readonly slots?: readonly (readonly [name: string, axis: ProposalAxis])[]
+}
+
+// The answer for `views` never changes, except when a hot update swaps a definition.
+let knownViews = new WeakMap<HuggingWidthPlan, boolean>()
+export function forgetHuggingViews(): void { knownViews = new WeakMap() }
+
+function planOf(host: unknown): HuggingWidthPlan | undefined {
+  return (host as { readonly definition?: { readonly hugsWidth?: HuggingWidthPlan } } | null | undefined)?.definition?.hugsWidth
+}
+
+function viewsHug(plan: HuggingWidthPlan): boolean {
+  if (!plan.views && !plan.openViews) return true
+  const known = knownViews.get(plan)
+  if (known !== undefined) return known
+  // A View inside itself counts as flexible until the outer answer is in.
+  knownViews.set(plan, false)
+  let views: readonly unknown[]
+  let openViews: readonly unknown[]
+  try {
+    views = plan.views?.() ?? []
+    openViews = plan.openViews?.() ?? []
+  } catch {
+    // A circular import: the module that defines the View has not run yet.
+    knownViews.delete(plan)
+    return false
+  }
+  const hugs = (view: unknown, open: boolean): boolean => {
+    const inner = planOf((view as { readonly viewType?: unknown } | null | undefined)?.viewType)
+    return inner !== undefined && !(open && inner.slots) && viewsHug(inner)
+  }
+  const result = views.every(view => hugs(view, false)) && openViews.every(view => hugs(view, true))
+  knownViews.set(plan, result)
+  return result
+}
+
+function hugsWidth(host: unknown, props: Readonly<Record<string, unknown>>): boolean {
+  const plan = planOf(host)
+  return plan !== undefined && viewsHug(plan) && (plan.slots ?? []).every(([name, axis]) => {
+    const value = props[name]
+    return typeof value !== "function" && !acceptsProposal(value as ViewValue, "width", axis)
+  })
+}
+
+/**
  * Whether a View takes the size its parent proposes on one axis, like a
  * SwiftUI flexible view (ScrollView, `.frame(maxHeight: .infinity)`, or a
  * stack holding one). Inspects only immutable View descriptors: never
@@ -27,7 +80,13 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
   const main = dimension === "width" ? "horizontal" : "vertical"
   if (value.kind === "modified") {
     const max = dimension === "width" ? "maxWidth" : "maxHeight"
-    if (value.modifiers.some(modifier => modifier.name === "frame" && frameOption(modifier.arguments[0], max) === "infinity")) return true
+    // The outermost frame that sets this axis decides: a fixed length hides flexible content.
+    for (let index = value.modifiers.length - 1; index >= 0; index -= 1) {
+      const modifier = value.modifiers[index]!
+      if (modifier.name !== "frame") continue
+      if (typeof frameOption(modifier.arguments[0], dimension) === "number") return false
+      if (frameOption(modifier.arguments[0], max) === "infinity") return true
+    }
     return recurse(value.content, parentAxis)
   }
   if (value.kind === "fragment") return value.children.some(child => recurse(child, parentAxis))
@@ -61,11 +120,13 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
     return Array.isArray(content) && content.some(child => recurse(child as ViewValue, parentAxis))
   }
   if (name !== "HStack" && name !== "VStack" && name !== "ZStack") {
-    // A user-defined View can hide a GeometryReader/Spacer in its body. Stacks
-    // prefer preserving a width proposal over collapsing responsive content;
+    // A user-defined View can hide a GeometryReader/Spacer in its body. Unless
+    // the compiler has ruled that out, stacks prefer preserving a width
+    // proposal over collapsing responsive content;
     // height and frames hug, so rows in a list never stretch. Other built-in
     // elements (Text, Button, ...) hug.
     return value.kind === "view" && customViews && !hugging.includes(name as string)
+      && !(dimension === "width" && hugsWidth(value.host, value.props))
   }
   if (!Array.isArray(content)) return false
   const axis: ProposalAxis = name === "HStack" ? "horizontal" : name === "VStack" ? "vertical" : "overlay"

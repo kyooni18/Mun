@@ -25,6 +25,19 @@ const S = "Color.red.frame(width: 40, height: 40)"
 const G = "Color(red: 0.4, green: 0.5, blue: 0.6).frame(width: 40, height: 40)"
 const LINES = 'Text("One\\nTwo\\nThree\\nFour")'
 
+/** Custom Views the snippets may use, in Swift and Mün. */
+export const views = `
+struct Tag: View { var body: some View { Text("A").padding(4).background(.red) } }
+struct Pair: View { var body: some View { HStack(spacing: 0) { Tag(); Tag() } } }
+struct Bar: View { var body: some View { HStack { Tag(); Spacer() } } }
+struct Fixed: View { let size: Double; var body: some View { Color.red.frame(width: size, height: size) } }
+struct Card<Content: View>: View {
+  let content: Content
+  init(@ViewBuilder content: () -> Content) { self.content = content() }
+  var body: some View { VStack(spacing: 0) { content }.padding(4).background(.blue) }
+}
+`
+
 /** Compared exactly, in light and dark, with Color.resolve(in:). */
 export const colors = ["red", "orange", "yellow", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink", "brown", "gray", "black", "white", "primary", "secondary"]
 export const rows = [
@@ -62,6 +75,15 @@ export const rows = [
   [`${S}.scaleEffect(2).scaleEffect(0.5)`],
   [`${S}.padding(8).border(.blue, width: 4)`, "P7: size area"],
   [`${S}.frame(width: 60, height: 60).background(.blue).frame(width: 80, height: 80).background(.green)`],
+
+  // Stacks of custom Views
+  [`VStack(spacing: 0) { Tag(); Tag() }.background(.green)`],
+  [`HStack(spacing: 0) { Tag(); Pair() }.background(.green)`],
+  [`ZStack { Fixed(size: 60); Tag() }.background(.green)`],
+  [`VStack(spacing: 0) { Card { Tag(); Pair() } }.background(.green)`],
+  [`VStack(spacing: 0) { Bar(); Tag() }.background(.green)`],
+  [`VStack(spacing: 0) { Card { Bar() } }.background(.green)`],
+  [`VStack(spacing: 0) { Bar().frame(width: 80); Tag() }.background(.green)`],
 
   // Foreground, background and tint
   [`${T}.color(.red)`, { diagnostic: "Use .foregroundStyle(.red)" }],

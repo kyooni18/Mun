@@ -1,4 +1,5 @@
 import { adoptHotType } from "../hot.js"
+import { forgetHuggingViews, type HuggingWidthPlan } from "./proposal.js"
 import {
   closureForKind,
   closureKindOf,
@@ -198,6 +199,8 @@ export interface ViewDefinition<Props extends object = Record<string, unknown>> 
   /** Compiler-emitted plan consumed by framework compatibility hosts. */
   readonly legacyHost?: LegacyHostPlan
   readonly intrinsic?: boolean
+  /** Compiler-emitted when nothing in the body asks for width, except perhaps the Views it names. */
+  readonly hugsWidth?: HuggingWidthPlan
   readonly body: (props: Props) => ViewValue
 }
 
@@ -803,6 +806,7 @@ export class ViewType<Props extends object = Record<string, unknown>> {
    * renderers use as the identity that owns each instance's State.
    */
   replaceDefinition(next: ViewType<Props>): void {
+    forgetHuggingViews()
     const target = this.target
     const generation = this.hotGeneration + 1
     Object.assign(this, next)

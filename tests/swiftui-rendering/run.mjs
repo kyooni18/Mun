@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 import { munPlugin } from "@mun-ui/vite"
 import { createServer } from "vite"
 import { CANVAS, openBrowser } from "./measure.mjs"
-import { colors, rows } from "./table.mjs"
+import { colors, rows, views } from "./table.mjs"
 
 const option = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined
 const filter = option("--filter") ?? ""
@@ -44,7 +44,7 @@ function compare(expected, actual) {
 const sources = new Map()
 const source = body => {
   const url = `/case-${sources.size}.mun`
-  sources.set(url, `struct Case: View {\n  var body: some View {\n    ${body}\n  }\n}\n\nexport default Case()\n`)
+  sources.set(url, `struct Case: View {\n  var body: some View {\n    ${body}\n  }\n}\n\n${views}\nexport default Case()\n`)
   return url
 }
 const root = fileURLToPath(new URL(".", import.meta.url))
