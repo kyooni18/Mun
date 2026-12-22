@@ -51,6 +51,21 @@
   fail with "'(' expected", although the same statement worked in a view builder.
 - Native: `==`/`!=` compare numbers by value. A computed `1` never equalled a literal `1`
   (`n += 1` stores 1.0), so `if n === 1` silently took the other branch.
+- Native: Text and shapes paint in authored order. All text used to be drawn after all shapes,
+  so a `Rectangle` later in a `ZStack` never covered the text beneath it.
+- Web: a `ZStack` paints its layers in authored order. A layer with a corner clip, opacity or
+  transform used to cover plain layers after it (a `Text` over a `RoundedRectangle` vanished). This also
+  holds for layers inside a `ForEach`, `Group`, `if` or custom View.
+- Web: a callback ref is detached from a replaced element before it is attached to the new one.
+  In the old order the View lost it, and with it its `.onKeyPress` or `.onContinuousHover`.
+  A View carried past a sibling that an `if` just emptied also keeps its listeners and refs.
+- Web: `.allowsHitTesting(false)` also covers a `ZStack` or `.overlay` inside it. Their layers
+  switched hit testing back on for themselves, so the content still swallowed clicks.
+- Native: a window hidden behind others no longer uses a full CPU core while an animation repeats.
+  It pauses, and draws again as soon as the platform reports it visible.
+- Native: comments between the modifiers of a View compile, as they already did on the web.
+- Native: a computed argument such as `Font.system(size: big ? 24 : 13)` is reported as such
+  instead of "does not match a supported signature".
 
 ## 0.2.5
 

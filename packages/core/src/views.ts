@@ -27,7 +27,7 @@ import { snapshotStateArrayForSubscription } from "./state-internal.js"
 import type { GeometryProxy } from "./graph.js"
 import { arrayCheck, snapshotDataArrayValues } from "./graph/arrays.js"
 import { keyedContent } from "./graph/modifiers.js"
-import { isViewGroup, overlayLayers } from "./graph/overlay-layers.js"
+import { cellHoldsOrder, isViewGroup, overlayLayers } from "./graph/overlay-layers.js"
 import { acceptsProposal, type ProposalAxis } from "./graph/proposal.js"
 
 export interface VStackOptions {
@@ -292,8 +292,10 @@ export const ZStack = defineBuiltinView<ZStackProps>(
     // The cell joins the stack's own 3D space: a stack styled `transform-style: preserve-3d`
     // would otherwise have every layer flattened by its cell. Inheriting keeps flat stacks flat.
     // A child that is several Views (ForEach, Group, `if`) overlaps them inside its one cell.
-    style: { gridArea: "1 / 1", display: "grid", transformStyle: "inherit", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
-  }, [viewElement("div", { style: { display: "contents", pointerEvents: "auto" } }, [overlayLayers(child) as ViewValue])]))),
+    // Layers paint in authored order: the cell is positioned, or the Views inside it are (`overlayLayers`).
+    style: { gridArea: "1 / 1", display: "grid", ...(cellHoldsOrder(child) ? { position: "relative" } : {}), transformStyle: "inherit", placeItems: zStackPlaceItems(options.alignment), pointerEvents: "none", ...zStackCellStretch(child) },
+    // `--mun-hit-testing` is `none` under `.allowsHitTesting(false)`, which covers nested stacks too.
+  }, [viewElement("div", { style: { display: "contents", pointerEvents: "var(--mun-hit-testing, auto)" } }, [overlayLayers(child) as ViewValue])]))),
   "Content: View",
 ) as TypedViewConstructor<ZStackProps, StackCall<ZStackOptions>>
 

@@ -185,6 +185,9 @@ function contractDiagnostic(
     const reason = mismatch(candidate, supplied)
     if (reason) return `${call} does not match ${displaySignature(context.owner, candidate.signature, context.kind)}: ${reason}. ${list}`
   }
+  // The labels fit, so a value's argument is what native cannot read: it is lowered statically.
+  const computed = context.kind === "value" ? supplied.find(argument => argument.type === undefined || argument.type === "dynamic") : undefined
+  if (computed) return `${call} needs literal arguments: ${computed.label ? `'${computed.label}:'` : "its argument"} is computed, and native reads ${context.owner} values at compile time. ${list}`
   return `${call} does not match a supported signature. ${list}`
 }
 

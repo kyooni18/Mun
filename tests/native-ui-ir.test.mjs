@@ -251,7 +251,7 @@ export default App()`
 
   assert.throws(
     () => compileMunUiProgram(dynamicScale, "dynamic-transition-scale.mun"),
-    /AnyTransition\.scale\(scale:anchor:\) does not match a supported signature/,
+    /AnyTransition\.scale\(scale:anchor:\) needs literal arguments: 'scale:' is computed/,
   )
 
   const dynamicDistance = `import { Rectangle, State, Transition } from "@mun-ui/core"
@@ -265,7 +265,7 @@ export default App()`
 
   assert.throws(
     () => compileMunUiProgram(dynamicDistance, "dynamic-transition-distance.mun"),
-    /AnyTransition\.move\(edge:\) does not match a supported signature/,
+    /AnyTransition\.move\(edge:\) needs literal arguments: 'edge:' is computed/,
   )
 })
 
@@ -1192,4 +1192,18 @@ export default Type()`
   assert.match(transformMunSource(source, "Type.mun"), /Font\.system\(13, "medium", "monospaced"\)/)
   assert.throws(() => compileMunUiProgram(source.replace(".font(.caption)", ".font(.bogus)"), "Type.mun"), /Font\.bogus is not a SwiftUI Font member/)
   assert.throws(() => compileMunUiProgram(source.replace(".lineLimit(2)", ".lineLimit(0)"), "Type.mun"), /positive Int/)
+})
+
+test("comments between modifiers do not change the native program", () => {
+  const program = comment => compileMunUiProgram(`struct Note: View {
+  var body: some View {
+    Text("https://mun.dev")
+      ${comment[0]}
+      .padding(4)
+      .opacity(0.5) ${comment[1]}
+      .font(.caption)
+  }
+}
+export default Note()`, "Note.mun")
+  assert.deepEqual(program(["// It's (not) .bold()", "/* { */"]).root.child, program(["", ""]).root.child)
 })

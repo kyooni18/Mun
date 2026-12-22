@@ -3594,8 +3594,14 @@ impl Runtime {
                     scene.presentation.bind_clip(id.clone(), clip);
                 }
             }
+            let below = scene.rects.len();
             scene.rects.extend(overlay.rects);
-            scene.texts.extend(overlay.texts);
+            scene
+                .texts
+                .extend(overlay.texts.into_iter().map(|mut text| {
+                    text.rects_below += below;
+                    text
+                }));
         }
     }
 
@@ -4341,7 +4347,9 @@ impl Runtime {
         match node {
             UiNode::Text { base, value, font } => {
                 let style = text_style(font.as_ref());
+                let rects_below = scene.rects.len();
                 scene.texts.push(SceneText {
+                    rects_below,
                     id: base.id.clone(),
                     text: self.eval_text(value),
                     x,
@@ -4391,7 +4399,9 @@ impl Runtime {
                         .unwrap_or(9.0),
                     opacity,
                 );
+                let rects_below = scene.rects.len();
                 scene.texts.push(SceneText {
+                    rects_below,
                     id: format!("{}:label", base.id),
                     text: label.clone(),
                     x: x + 16.0,
@@ -4559,7 +4569,9 @@ impl Runtime {
                     scene.rects.push(decoration);
                 }
                 scene.presentation.bind_clip(text_id.clone(), clip);
+                let rects_below = scene.rects.len();
                 scene.texts.push(SceneText {
+                    rects_below,
                     id: text_id,
                     text: text.to_owned(),
                     x: text_x,
@@ -4628,7 +4640,9 @@ impl Runtime {
                         },
                         corner_radius: 8.0,
                     });
+                    let rects_below = scene.rects.len();
                     scene.texts.push(SceneText {
+                        rects_below,
                         id: format!("{}:option:{}:label", base.id, index),
                         text: option.label.clone(),
                         x: x + 28.0,
@@ -4696,7 +4710,9 @@ impl Runtime {
                     });
                 }
                 let line = measurer.text_line(label, CONTROL_LABEL_FONT_SIZE);
+                let rects_below = scene.rects.len();
                 scene.texts.push(SceneText {
+                    rects_below,
                     id: format!("{}:label", base.id),
                     text: label.clone(),
                     x: x + TOGGLE_BOX + 6.0,
@@ -4718,7 +4734,9 @@ impl Runtime {
                 let mut track_y = y;
                 if let Some(label) = label {
                     let line = measurer.text_line(label, CONTROL_LABEL_FONT_SIZE);
+                    let rects_below = scene.rects.len();
                     scene.texts.push(SceneText {
+                        rects_below,
                         id: format!("{}:label", base.id),
                         text: label.clone(),
                         x,
@@ -5646,6 +5664,13 @@ fn scene_item_belongs(id: &str, descendants: &HashSet<String>) -> bool {
 }
 
 fn snapshot_scene_subtree(scene: &Scene, descendants: &HashSet<String>) -> Scene {
+    // `kept[i]` of the first `i` rects survive, which is what a text's
+    // `rects_below` becomes in the snapshot.
+    let mut kept = vec![0];
+    for item in &scene.rects {
+        let count = kept[kept.len() - 1];
+        kept.push(count + usize::from(scene_item_belongs(&item.id, descendants)));
+    }
     Scene {
         rects: scene
             .rects
@@ -5664,6 +5689,10 @@ fn snapshot_scene_subtree(scene: &Scene, descendants: &HashSet<String>) -> Scene
             .iter()
             .filter(|item| scene_item_belongs(&item.id, descendants))
             .cloned()
+            .map(|mut text| {
+                text.rects_below = kept[text.rects_below];
+                text
+            })
             .collect(),
         actions: Vec::new(),
         presentation: scene.presentation.clone(),

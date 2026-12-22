@@ -452,3 +452,114 @@ test("a fractional Slider keeps its initial value and a preserve-3d ZStack keeps
     await close()
   }
 })
+
+const paintOrderEntry = `
+import { ForEach, Group, Rectangle, VStack, ZStack, defineView, initializer } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const box = color => Rectangle().fill(color).frame({ width: 40, height: 40 })
+const back = () => box("rgb(0, 0, 255)").opacity(0.99)
+const front = () => box("rgb(255, 0, 0)")
+const view = (name, body) => { const View = defineView(name, { initializers: [initializer(name + "()", args => args.length === 0)], body }); return () => View() }
+const Back = view("Back", back), Front = view("Front", front), Both = view("Both", () => Group(back(), front()))
+const Placed = view("Placed", () => front().position(100, 20))
+const stack = (...layers) => ZStack({ alignment: "topLeading" }, ...layers)
+document.body.style.margin = "0"
+mount(VStack({ alignment: "leading", spacing: 0 },
+  stack(back(), front()),
+  stack(Back(), Front()),
+  stack(Both()),
+  stack(ForEach([back, front], (_, index) => index, layer => layer())),
+  stack(ForEach([Back, Front], (_, index) => index, layer => layer())),
+  stack(Group(Back()), Front().onAppear(() => {})),
+  stack(back(), Placed(), ForEach([1], item => item, () => Placed()), front().position(100, 20)),
+), document.getElementById("root"))
+`
+
+// Opacity (like a corner clip or a transform) makes a stacking context, which CSS paints above plain siblings.
+test("a ZStack paints a plain layer over an earlier translucent one, in custom Views and groups too", async () => {
+  const { page, errors, close } = await openPage(paintOrderEntry, '[data-mun="Rectangle"]')
+  try {
+    const shot = await page.screenshot({ clip: { x: 0, y: 0, width: 40, height: 240 } })
+    const pixels = await page.evaluate(async source => {
+      const image = new Image(); image.src = source; await image.decode()
+      const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height
+      const context = canvas.getContext("2d"); context.drawImage(image, 0, 0)
+      return [0, 1, 2, 3, 4, 5].map(row => [...context.getImageData(20, row * 40 + 20, 1, 1).data])
+    }, `data:image/png;base64,${shot.toString("base64")}`)
+    pixels.forEach((pixel, row) => assert.ok(pixel[0] > 200 && pixel[2] < 60, `the front layer of stack ${row} should show: ${pixel}`))
+    // A layer's own .position is never replaced, however deep in custom Views or groups it is written.
+    const placed = await page.locator('[data-mun="ZStack"]').last().locator('[style*="absolute"]').evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.x, box.y] }))
+    assert.deepEqual(placed, [[80, 0], [80, 0], [80, 0]])
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
+const hitTestingEntry = `
+import { Button, Rectangle, ZStack } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const cover = () => Rectangle().fill("red").frame({ width: 40, height: 40 })
+const button = name => Button(name, () => document.body.append(name + ";")).frame({ width: 40, height: 40 })
+mount(ZStack(
+  button("under"),
+  ZStack(cover(), cover().overlay(cover())).allowsHitTesting(false),
+), document.getElementById("root"))
+`
+
+test("allowsHitTesting(false) covers the layers of a nested ZStack and overlay", async () => {
+  const { page, errors, close } = await openPage(hitTestingEntry, "button")
+  try {
+    const box = await page.locator('[data-mun="ZStack"]').first().boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    assert.match(await page.locator("body").innerText(), /under;/)
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
+const layersEntry = `
+import { ForEach, Group, Rectangle, ZStack, viewFragment } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const box = name => Rectangle().fill("red").frame({ width: 40, height: 40 }).className(name)
+mount(ZStack(
+  box("layer"),
+  viewFragment([box("layer"), box("layer")]).id("branch"),
+  Group(box("layer"), Group(box("layer"), box("layer"))),
+  ForEach([1, 2, 3], item => item, () => box("layer")),
+), document.getElementById("root"))
+`
+
+test("every View of an if, Group or ForEach in a ZStack is its own layer", async () => {
+  const { page, errors, close } = await openPage(layersEntry, ".layer")
+  try {
+    const tops = await page.locator(".layer").evaluateAll(layers => layers.map(layer => layer.getBoundingClientRect().top))
+    assert.equal(tops.length, 9)
+    assert.deepEqual([...new Set(tops)], [tops[0]])
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
+const replacedElementEntry = `
+import { State, Text, ZStack, viewFragment, viewHost } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const more = State(false)
+window.keys = 0
+window.showMore = value => { more.value = value }
+const Root = {}
+const Child = {}
+mount(viewHost("Root", Root, {}, () => ZStack(
+  Text("first"),
+  viewFragment(more.value ? [Text("a"), Text("b")] : []).id(more.value ? "more:1" : "more:0"),
+  viewFragment([viewHost("Child", Child, {}, () => Text("keys").onKeyPress("k", () => { window.keys += 1 }))]).id("child"),
+)), document.getElementById("root"))
+`
+
+test("a View keeps its key handler when an if before it adds layers", async () => {
+  const { page, errors, close } = await openPage(replacedElementEntry, '[data-mun="KeyPress"]')
+  try {
+    for (const [index, more] of [false, true, false].entries()) {
+      await page.evaluate(value => new Promise(done => { window.showMore(value); requestAnimationFrame(() => requestAnimationFrame(done)) }), more)
+      await page.keyboard.press("k")
+      assert.equal(await page.evaluate(() => window.keys), index + 1, `after ${more}`)
+    }
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})

@@ -33,6 +33,10 @@ ports: 468 `Element(...)` calls against 44 stacks, 35 raw `<button>`s, and no
 | 19 | **A stack does not see a `GeometryReader` inside a custom View's body.** `VStack { Chart() }` hugs its height when `Chart`'s body is the reader, because View bodies are not evaluated to choose a stack's height. | `GeometryReader` fix (row 12) | `Chart().frame(maxWidth: .infinity, maxHeight: .infinity)` | medium: silent |
 | 20 | **A keyword in a comment changes how a builder compiles.** With `// for height.` above `Fill(name: "right")` in a `VStack`, the call compiles to `Fill(name, "right")` and throws "No matching initializer". `needsStatementAwareViewBody` in `packages/compiler/src/pipeline.ts` tests for keywords without skipping comments. | `GeometryReader` fix (row 12) | Reword the comment | low, but confusing when hit |
 | 21 | **`.background(x, alignment: .bottomTrailing)` does not compile.** Every implicit member in the call is read as a `Color` ("Unknown Color member '.bottomTrailing'"). `lowerModifierValue` in `packages/compiler/src/pipeline.ts` picks the type by modifier name, not by argument label. | `.background` fix (row 13) | `alignment: "bottomTrailing"` | low: a clear build error |
+| 22 | **A native `Button` always draws its own bezel**, takes only a literal title at 16pt, and keeps its intrinsic size inside a smaller `.frame`. | settings-dungeon demo | A Button at `.opacity(0.01)` with the look in a layer above it, `.allowsHitTesting(false)` | medium: every custom control |
+| 23 | **On the web a stack of custom Views takes the full offered width** where native hugs its content. | settings-dungeon demo | An explicit `.frame(width:)` on the stack | low |
+| 24 | **On the web the empty area of a framed stack is a hit target** and swallows clicks meant for the layer below. | settings-dungeon demo | `.allowsHitTesting(false)` on the upper layer | low once known |
+| 25 | **Native needs literal font sizes and animation arguments**, and its actions have no local variables. | settings-dungeon demo | An `if` with two `Text`s; scratch `@State` values | medium |
 
 ## Not gaps
 

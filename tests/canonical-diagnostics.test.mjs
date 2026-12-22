@@ -156,3 +156,10 @@ test("implicit members in either ternary branch; `? .x` inside a string is prose
   assert.match(web('Text("x").font(on ? Font.title : .body)'), /\? Font\.title : Font\.body\)/)
   assert.match(web('Text("x").accessibilityAddTraits(on ? [] : .isSelected)'), /\? \[\] : "isSelected"\)/)
 })
+
+test("a computed value argument is named, not reported as an unsupported signature", () => {
+  assert.throws(
+    () => compileMunUiProgram(view('Text("x").font(Font.system(size: on ? 12 : 24))'), { filename: "Probe.mun" }),
+    /needs literal arguments: 'size:' is computed, and native reads Font values at compile time/,
+  )
+})

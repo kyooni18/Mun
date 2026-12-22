@@ -178,7 +178,7 @@ export function layerStyles(modifier: ViewModifierNode): { wrapper: Record<strin
     // The layer rectangle never intercepts input; an overlay's own content does
     // (like SwiftUI hit testing), so a full-size decorative overlay cannot block the base.
     layer: { position: "absolute", inset: "0", display: "grid", "place-items": alignmentCSSPlace(modifier.arguments[1]), "pointer-events": "none" },
-    ...(modifier.name === "overlay" ? { content: { "pointer-events": "auto" } } : {}),
+    ...(modifier.name === "overlay" ? { content: { "pointer-events": "var(--mun-hit-testing, auto)" } } : {}),
   }
 }
 
@@ -341,7 +341,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "backgroundStyle": style = { "--mun-background-style": String(value), background: String(value) }; break
     case "dynamicTypeSize": style = textLayoutStyle(modifier.name, value); break
     case "hidden": style = { visibility: "hidden" }; break
-    case "allowsHitTesting": style = value === false ? { "pointer-events": "none" } : { "pointer-events": "auto" }; break
+    case "allowsHitTesting": style = value === false ? { "pointer-events": "none", "--mun-hit-testing": "none" } : { "pointer-events": "var(--mun-hit-testing, auto)" }; break
     case "pointerStyle": { const cursor = pointerStyleCursor(value); style = cursor === undefined ? {} : { cursor }; break }
     case "preferredColorScheme": style = value === "light" || value === "dark" ? { "color-scheme": String(value) } : { "color-scheme": "normal" }; break
     case "controlSize": style = { "--mun-control-size": String(value) }; break
