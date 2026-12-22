@@ -8,6 +8,7 @@ import test from "node:test"
 import { chromium, expect } from "@playwright/test"
 
 const cli = fileURLToPath(new URL("../bin/mun.mjs", import.meta.url))
+// Without Bun this is skipped locally but fails in CI, where it must not go missing.
 const hasBun = spawnSync("bun", ["--version"]).status === 0
 
 // A helper View first, no `export default`, and enough springs for the WASM engine.
@@ -37,7 +38,7 @@ struct Swarm: View {
 }
 `
 
-test("one .mun file runs as a standalone page and live-reloads with its State", { skip: !hasBun && "needs Bun", timeout: 60_000 }, async t => {
+test("one .mun file runs as a standalone page and live-reloads with its State", { skip: !hasBun && !process.env.CI && "needs Bun", timeout: 60_000 }, async t => {
   const directory = mkdtempSync(join(tmpdir(), "mun-player-"))
   const app = join(directory, "App.mun")
   writeFileSync(app, source)
