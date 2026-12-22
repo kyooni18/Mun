@@ -198,12 +198,27 @@ function zStackPlaceItems(alignment: ZStackOptions["alignment"]): string {
   }
 }
 
+const shrinkableTrack = "minmax(0, 1fr)"
+
+/**
+ * A stack that takes the offered size proposes exactly that size to its layers,
+ * like a flexible frame. An auto track would grow to the largest layer instead,
+ * so content sized from a GeometryReader could never shrink again.
+ */
+function zStackTracks(content: readonly ViewValue[]): Record<string, string> {
+  const accepts = (dimension: "width" | "height") => content.some(child => acceptsProposal(child, dimension, "overlay"))
+  return {
+    ...(accepts("width") ? { gridTemplateColumns: shrinkableTrack } : {}),
+    ...(accepts("height") ? { gridTemplateRows: shrinkableTrack } : {}),
+  }
+}
+
 function zStackCellStretch(child: ViewValue): Record<string, string> {
   // The Views of a group align in the stack, not in the group's largest View.
-  if (fillsOfferedSpace(child) || isViewGroup(child)) return { placeSelf: "stretch" }
+  if (fillsOfferedSpace(child) || isViewGroup(child)) return { placeSelf: "stretch", gridTemplateColumns: shrinkableTrack, gridTemplateRows: shrinkableTrack }
   return {
-    ...(acceptsProposal(child, "width", "overlay", true) ? { justifySelf: "stretch" } : {}),
-    ...(acceptsProposal(child, "height", "overlay", true) ? { alignSelf: "stretch" } : {}),
+    ...(acceptsProposal(child, "width", "overlay", true) ? { justifySelf: "stretch", gridTemplateColumns: shrinkableTrack } : {}),
+    ...(acceptsProposal(child, "height", "overlay", true) ? { alignSelf: "stretch", gridTemplateRows: shrinkableTrack } : {}),
   }
 }
 
@@ -258,6 +273,7 @@ export const ZStack = defineBuiltinView<ZStackProps>(
       display: "grid",
       width: stackWidth(content, "overlay"),
       ...stackHeight(content, "overlay"),
+      ...zStackTracks(content),
       maxWidth: "100%",
       boxSizing: "border-box",
       placeItems: zStackPlaceItems(options.alignment),

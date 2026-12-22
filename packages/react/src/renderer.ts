@@ -1201,7 +1201,7 @@ function GeometryHost({ render }: { render: (geometry: GeometryProxy) => ReactNo
       try { view?.removeEventListener("resize", update) } catch { /* best-effort cleanup */ }
     }
   }, [])
-  return createElement("div", { ref: host, "data-mun": "GeometryReader", style: { boxSizing: "border-box", width: "100%" } }, reactive.value)
+  return createElement("div", { ref: host, "data-mun": "GeometryReader", style: { boxSizing: "border-box", width: "100%", height: "100%", minWidth: "0px", minHeight: "0px" } }, reactive.value)
 }
 
 function renderStatefulView({ node, ...forwardedProps }: { node: ViewHostNode } & Record<string, unknown>): ReactNode {

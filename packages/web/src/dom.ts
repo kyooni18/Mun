@@ -2043,7 +2043,13 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       wrapper.dataset.mun = "GeometryReader"
       wrapper.dataset.munGeometry = key
       wrapper.style.boxSizing = "border-box"
+      // SwiftUI's GeometryReader takes all the space it is offered, and its
+      // content never holds it open. The height resolves only under a definite
+      // height; elsewhere (a scrolling page) the reader hugs its content.
       wrapper.style.width = "100%"
+      wrapper.style.height = "100%"
+      wrapper.style.minWidth = "0px"
+      wrapper.style.minHeight = "0px"
       context.geometryKeys.set(wrapper, key)
       context.geometryOwners.set(key, runtime ? [...runtime.stack] : [])
       appendDomChild(wrapper, render(context.geometries.get(key) ?? zeroGeometry), context)

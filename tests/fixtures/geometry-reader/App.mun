@@ -1,0 +1,34 @@
+// Every reader's content is sized from its proxy, so it must never hold the reader open.
+// No frame asks for space: only the readers make the stacks take the offered size.
+struct App: View {
+  var body: some View {
+    ZStack {
+      Rectangle().fill("#eee")
+      VStack(spacing: 0) {
+        Text("Header").accessibilityLabel("header")
+        GeometryReader { proxy in
+          Rectangle()
+            .fill("#c8a")
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .accessibilityLabel("top")
+        }
+        HStack(spacing: 0) {
+          GeometryReader { proxy in
+            Rectangle()
+              .fill("#ac8")
+              .frame(width: proxy.size.width, height: proxy.size.height)
+              .accessibilityLabel("left")
+          }
+          GeometryReader { proxy in
+            Rectangle()
+              .fill("#8ac")
+              .frame(width: proxy.size.width, height: proxy.size.height)
+              .accessibilityLabel("right")
+          }
+        }
+      }
+    }
+  }
+}
+
+export default App()
