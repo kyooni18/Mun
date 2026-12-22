@@ -1,6 +1,6 @@
 // Split from pipeline.ts without behavior change.
 import * as ts from "typescript"
-import { parseMunBuilder, type MunBuilderNode, type MunBuilderProgram, type MunCallExpression } from "./ast.js"
+import { parseMunBuilder, type MunBuilderNode, type MunBuilderProgram, type MunCallExpression, type MunStructDeclaration } from "./ast.js"
 import { matching, skipString, skipTrivia, splitTopLevel } from "./scanner.js"
 import * as Core from "@mun-ui/core/compat"
 import { blankOpaqueSpans } from "./shorthand.js"
@@ -245,39 +245,53 @@ export function implicitModifierDiagnostic(source: string, offset: number): { me
   return { message: unknownModifierMessage(call[1]!, member), offset: call.index }
 }
 
-/**
- * Name a modifier that does not exist, before its arguments reach the TypeScript
- * parser. Only chains that start at a View call are read: what a method on any
- * other value means is for that value to say.
- */
-export function validateModifierNames(source: string, declaredViews: readonly string[]): void {
-  const views = new Set([...canonicalInitializerSymbols.keys(), "Color", "Element", ...declaredViews])
-  const text = blankOpaqueSpans(source)
-  for (const call of text.matchAll(/(?<![\w$.])(?:(Color)\s*\.\s*([A-Za-z_$][\w$]*)|([A-Z][\w$]*)(?=\s*[({]))/g)) {
-    const [, color, colorName, constructor] = call
-    if (colorName ? !Object.hasOwn(Core.Color, colorName) : !views.has(constructor!)) continue
-    if (constructor && /\b(?:struct|class|function|func|new|interface|extends|enum|extension)\s+$/.test(text.slice(Math.max(0, call.index - 24), call.index))) continue
-    let cursor = call.index + call[0].length
-    // The initializer's or the modifier's own `( … ) { … } label: { … }`.
-    const skipCall = (): void => {
-      const open = skipTrivia(text, cursor)
-      if (text[open] === "(") cursor = matching(text, open, "(", ")") + 1
-      while (true) {
-        const label = /^\s*(?:[a-z][\w$]*\s*:\s*)?(?=\{)/.exec(text.slice(cursor))
-        if (!label) return
-        cursor = matching(text, cursor + label[0].length, "{", "}") + 1
+/** Offsets just after each read of a struct member declared as a View: `header`, `row(item)`. */
+function viewMemberReads(text: string, declarations: readonly MunStructDeclaration[]): { readonly end: number; readonly method: boolean }[] {
+  const isView = (type?: string): boolean => /^(?:(?:some|any)\s+)?View$/.test(type?.trim() ?? "")
+  const reads: { end: number; method: boolean }[] = []
+  for (const declaration of declarations) {
+    const body = text.slice(declaration.range.start, declaration.range.end)
+    const members = [
+      ...[...declaration.fields, ...declaration.computed ?? []].filter(member => isView(member.type)).map(({ name }) => ({ name, method: false })),
+      ...(declaration.methods ?? []).filter(member => isView(member.returnType)).map(({ name }) => ({ name, method: true })),
+    ]
+    for (const { name, method } of members) {
+      const word = `(?<![\\w$.])${name.replaceAll("$", "\\$")}(?![\\w$])`
+      // An inner binding of the same name can hold any value, so leave that name to it.
+      const declared = body.match(new RegExp(`\\b(?:let|const|var|func|function)\\s+${word}`, "g"))?.length ?? 0
+      if (declared > 1 || new RegExp(`${word}[^(){}]*?(?:\\)\\s*)?(?:=>|\\bin\\b)|[(,]\\s*(?:[\\w$]+\\s+)?${word}\\s*:`).test(body)) continue
+      for (const read of body.matchAll(new RegExp(word + (method ? "(?=\\s*\\()" : "(?=\\s*\\.)"), "g"))) {
+        if (/\b(?:func|function)\s+$/.test(body.slice(0, read.index))) continue
+        reads.push({ end: declaration.range.start + read.index + name.length, method })
       }
     }
-    const initializerStart = skipTrivia(text, cursor)
-    if (!color) skipCall()
-    if (constructor && text[initializerStart] === "(" && /^\s*\./.test(text.slice(cursor)) && Object.hasOwn(webUnavailableLabels, constructor)) {
-      const close = matching(text, initializerStart, "(", ")")
-      const initializer = parseMunBuilder(source.slice(call.index, close + 1), call.index).statements[0]
-      if (initializer?.kind === "call") rejectWebUnavailable(initializer)
+  }
+  return reads
+}
+
+/**
+ * Name a modifier that does not exist, before its arguments reach the TypeScript
+ * parser. Only chains that start at a View call or at a struct member declared as
+ * a View are read: what a method on any other value means is for that value to say.
+ */
+export function validateModifierNames(source: string, declarations: readonly MunStructDeclaration[]): void {
+  const views = new Set([...canonicalInitializerSymbols.keys(), "Color", "Element", ...declarations.map(declaration => declaration.name)])
+  const text = blankOpaqueSpans(source)
+  let cursor = 0
+  // The initializer's or the modifier's own `( … ) { … } label: { … }`.
+  const skipCall = (): void => {
+    const open = skipTrivia(text, cursor)
+    if (text[open] === "(") cursor = matching(text, open, "(", ")") + 1
+    while (true) {
+      const label = /^\s*(?:[a-z][\w$]*\s*:\s*)?(?=\{)/.exec(text.slice(cursor))
+      if (!label) return
+      cursor = matching(text, cursor + label[0].length, "{", "}") + 1
     }
+  }
+  const checkChain = (color: boolean): void => {
     while (true) {
       const member = /^\s*\.\s*([A-Za-z_$][\w$]*)(?=\s*[({])/.exec(text.slice(cursor))
-      if (!member) break
+      if (!member) return
       const name = member[1]!
       const dot = cursor + member[0].indexOf(".")
       cursor += member[0].length
@@ -288,6 +302,25 @@ export function validateModifierNames(source: string, declaredViews: readonly st
       }
       skipCall()
     }
+  }
+  for (const call of text.matchAll(/(?<![\w$.])(?:(Color)\s*\.\s*([A-Za-z_$][\w$]*)|([A-Z][\w$]*)(?=\s*[({]))/g)) {
+    const [, color, colorName, constructor] = call
+    if (colorName ? !Object.hasOwn(Core.Color, colorName) : !views.has(constructor!)) continue
+    if (constructor && /\b(?:struct|class|function|func|new|interface|extends|enum|extension)\s+$/.test(text.slice(Math.max(0, call.index - 24), call.index))) continue
+    cursor = call.index + call[0].length
+    const initializerStart = skipTrivia(text, cursor)
+    if (!color) skipCall()
+    if (constructor && text[initializerStart] === "(" && /^\s*\./.test(text.slice(cursor)) && Object.hasOwn(webUnavailableLabels, constructor)) {
+      const close = matching(text, initializerStart, "(", ")")
+      const initializer = parseMunBuilder(source.slice(call.index, close + 1), call.index).statements[0]
+      if (initializer?.kind === "call") rejectWebUnavailable(initializer)
+    }
+    checkChain(color !== undefined)
+  }
+  for (const read of viewMemberReads(text, declarations)) {
+    cursor = read.end
+    if (read.method) cursor = matching(text, skipTrivia(text, cursor), "(", ")") + 1
+    checkChain(false)
   }
 }
 

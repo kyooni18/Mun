@@ -41,6 +41,11 @@ protocol, generic constraint and pattern-matching coverage remains incomplete.
 ## Functions, closures, control flow and errors
 
 A member method is `func name(parameters) [async] [-> resultType] { statements }`.
+A method with a result type returns its single expression without `return`. A method
+or computed property declared as `some View` is a View builder like `body`: it may
+start with `if` or `let` and may list several Views. Members are in scope by name;
+`self.name` is a compile error. An unknown modifier on such a member is reported
+when compiling; one on a local `let`, or on a method without a result type, is not.
 Method argument labels are lowered to positional calls. Return annotations are
 retained (`async -> T` lowers to `Promise<T>`). Untyped parameters remain allowed
 at the current foreign boundary. Swift `throws`, `try?` and `try!` are unsupported;

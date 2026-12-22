@@ -239,6 +239,32 @@ function importedBuiltinValues(file: ts.SourceFile): Map<ts.ImportSpecifier, str
   return imported
 }
 
+/** Values whose factories and methods all return the same type, so a whole chain can be checked. */
+const fluentValues: ReadonlySet<unknown> = new Set([Core.Font, Core.Animation, Core.Transition, Core.ContentTransition, Core.SymbolEffect])
+
+/** The first name in `Font.title.bogus()` that no value of the type has. */
+function unknownChainedMember(use: ts.Identifier, type: unknown): ts.MemberName | undefined {
+  const color = type === Core.Color
+  if (!color && !fluentValues.has(type)) return undefined
+  const { prototype } = type as { readonly prototype: object }
+  let value = use.parent
+  if (!ts.isPropertyAccessExpression(value) || value.expression !== use) return undefined
+  const sample = (type as unknown as Record<string, unknown>)[value.name.text]
+  if (color && typeof sample !== "object") return undefined
+  while (true) {
+    const parent: ts.Node = value.parent
+    if (ts.isParenthesizedExpression(parent) || ts.isCallExpression(parent) && parent.expression === value) { value = parent as unknown as typeof value; continue }
+    if (!ts.isPropertyAccessExpression(parent) || parent.expression !== value) return undefined
+    const name = parent.name.text
+    if (!(name in prototype)) {
+      // A stored property such as `descriptor` is a plain value; what follows is its own.
+      return typeof sample === "object" && sample !== null && name in sample || name === "descriptor" || name === "css" ? undefined : parent.name
+    }
+    if (name === "toString") return undefined
+    value = parent
+  }
+}
+
 /**
  * Resolve every free identifier of a lowered `.mun` module. User declarations
  * and explicit imports shadow built-ins lexically; only built-ins actually read
@@ -259,7 +285,11 @@ export function resolveMunBuiltins(file: ts.SourceFile): MunBuiltinResolution {
       if (symbol?.kind === "value") {
         for (const use of uses) {
           const member = unknownStaticMember(use, runtime[symbol.name])
-          if (!member) continue
+          if (!member) {
+            const chained = unknownChainedMember(use, runtime[symbol.name])
+            if (chained) unresolved.push({ name, offset: chained.getStart(file), message: `'.${chained.text}' is not a member of ${name === "Color" ? "Color or a View modifier" : name}.` })
+            continue
+          }
           const qualified = `${name}.${member.text}`
           const replacement = symbol.name === "Color" && member.text === "accentColor" ? ` Use an explicit color such as ${name}.blue.` : ""
           unresolved.push({ name, offset: member.getStart(file), message: `${qualified} is unavailable on the web.${replacement}` })
@@ -275,6 +305,15 @@ export function resolveMunBuiltins(file: ts.SourceFile): MunBuiltinResolution {
     // `ResizeObserver`) stay ordinary ES scope; everything else must resolve.
     const optIn = optInModuleFor(name)
     const runtimeOnly = Object.hasOwn(runtime, name)
+    if (name === "self") {
+      // The browser's own `self` is the window: a struct member read through it is always undefined.
+      for (const use of uses) {
+        const access = use.parent
+        if (!ts.isPropertyAccessExpression(access) || access.expression !== use || access.name.text in globalThis || hostGlobals().has(access.name.text)) continue
+        unresolved.push({ name, offset: use.getStart(file), message: `'self.${access.name.text}' is not supported. Write '${access.name.text}': struct members are in scope by name.` })
+      }
+      continue
+    }
     if (!runtimeOnly && (name in globalThis || hostGlobals().has(name))) continue
     const message = optIn
       ? `'${name}' is an opt-in Mün feature. Import it explicitly: import { ${name} } from "${optIn}"`

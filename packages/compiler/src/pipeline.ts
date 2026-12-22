@@ -21,7 +21,7 @@ import {
 } from "./scanner.js"
 import * as Core from "@mun-ui/core/compat"
 import { resolveSemanticCall, swiftUIModifierLowering, type SemanticArgument, type SemanticCallResolution, type SemanticInitializerSymbol, type SemanticViewTypeSymbol } from "@mun-ui/core/compat"
-import { blankOpaqueSpans, lowerImplicitMemberShorthand, lowerNamedAnimationFactoryCalls, lowerShorthand } from "./shorthand.js"
+import { blankOpaqueSpans, lowerImplicitMemberShorthand, lowerAnimationValues, lowerNamedAnimationFactoryCalls, lowerShorthand } from "./shorthand.js"
 import { modifierArgumentType } from "./typed-members.js"
 import { foldStaticResults, hoistStaticViewSubtrees, lowerCompiledViewTemplates, lowerContentTransitionArgument, lowerStaticSemanticSpecializations, staticModifierNames } from "./specialization.js"
 import { lowerCompiledCollections } from "./collection-specialization.js"
@@ -865,11 +865,11 @@ export function transformMunSource(authoredSource: string, fileName = "mun-sourc
     const originalDeclarations = parseMunStructs(source)
     validateWebBindings(originalDeclarations, initializerRegistryFor(originalDeclarations))
     validateAccessibilityTraits(source)
-    validateModifierNames(source, originalDeclarations.map(declaration => declaration.name))
+    validateModifierNames(source, originalDeclarations)
   }
   const withVueImports = lowerVueComponentImports(lowerSwiftKeyPaths(lowerObservableClasses(source)))
   const withForeignImports = lowerReactComponentImports(withVueImports)
-  const withAnimationArguments = lowerNamedAnimationFactoryCalls(withForeignImports)
+  const withAnimationArguments = lowerNamedAnimationFactoryCalls(/\.mun$/i.test(fileName) ? lowerAnimationValues(withForeignImports) : withForeignImports)
   const withModifierArguments = lowerNamedModifierCalls(withAnimationArguments)
   const declarations = parseMunStructs(withModifierArguments)
   const registry = initializerRegistryFor(declarations)

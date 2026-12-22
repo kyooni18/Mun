@@ -7,6 +7,7 @@ import { lowerBoolToggle, lowerCollectionMembers, lowerStructStateAccess, lowerS
 import { lowerLabeledCalls, lowerParameters, lowerSwiftKeyPaths } from "./observable.js"
 import { lowerLifecycleModifiers } from "./lifecycle.js"
 import { bindingNames, unwrapTsExpression, directBlockBindings, importedMunValueBindings, hasCompleteStaticStateDependencies } from "./pipeline-analysis.js"
+import { blankOpaqueSpans } from "./shorthand.js"
 import { validationSourceFile, canonicalInitializerSymbols, type InitializerSymbolRegistry, MunInitializerSyntaxError } from "./pipeline-validation.js"
 import { lowerRange, type StructParameter, type StructField, lowerNamedMunCalls } from "./pipeline.js"
 
@@ -470,7 +471,7 @@ export function lowerStructDefinition(
   // (`let x = ...` before its Views, as Swift result builders allow), or that
   // lists several Views is a ViewBuilder statement list, not an expression:
   // give it a Group to build into, as SwiftUI's implicit container does.
-  const bodySource = /^(?:if|let|const|var)\b/.test(rawBody) || parseMunBuilder(rawBody).statements.length > 1 ? `Group {\n${rawBody}\n}` : rawBody
+  const bodySource = viewBuilderSource(rawBody)
   // Struct bodies are lowered before the module-wide named-call pass. Keep
   // SwiftUI-style labels intact by lowering them here as well; otherwise a
   // call such as Button(action: ..., label: { ... }) is consumed by the
@@ -491,7 +492,12 @@ export function lowerStructDefinition(
   const appStorage = appStorageFields.map(field => ` const ${field.name} = appStorageBinding(${field.appStorageKey}, (${field.initializer}));`).join("")
   // Methods are function declarations, so computed properties and each other may call them in any order.
   const methods = (declaration.methods ?? []).map(method => {
-    const lowered = lowerStructStateAccess(`${method.asynchronous ? "async " : ""}function ${method.name}(${lowerParameters(method.parametersSource)})${method.returnType ? `: ${method.asynchronous ? `Promise<${method.returnType}>` : method.returnType}` : ""} {${lowerRange(prepare(method.bodySource), registry)}}`, storageNames)
+    // `-> some View`: TypeScript has no opaque types.
+    const returnType = method.returnType?.replace(/^(?:some|any)\s+/, "")
+    const source = returnType === "View" ? viewMemberSource(method.bodySource) : method.bodySource
+    const valued = returnType !== undefined && !/^(?:void|Void|\(\))$/.test(returnType) && !hasStatement(source)
+    const body = valued ? `return ${lowerValueBody(prepare(source).trim(), registry)}` : lowerRange(prepare(source), registry)
+    const lowered = lowerStructStateAccess(`${method.asynchronous ? "async " : ""}function ${method.name}(${lowerParameters(method.parametersSource)})${returnType ? `: ${method.asynchronous ? `Promise<${returnType}>` : returnType}` : ""} {${body}}`, storageNames)
     return ` ${members(lowerBoolToggle(lowered))}`
   }).join("")
   const computed = environment + appStorage + methods + lowerComputedProperties(declaration.computed ?? [], storageNames, registry, prepare, members)
@@ -511,13 +517,39 @@ export function lowerStructDefinition(
   return `defineView(${JSON.stringify(declaration.name)}, { ${definitionMetadata}, initializers: [${initializers.join(", ")}]${state}${dependencies}, body: (__munProps: any) => { const { ${fields.map(field => field.name).join(", ")} } = __munProps;${computed} return ${closeLineComment(withoutLeadingComments(loweredBody))} } })`
 }
 
+/** Whether a body has statements of its own, rather than being one expression that may hold closures with statements. */
+function hasStatement(source: string): boolean {
+  let outer = blankOpaqueSpans(source)
+  for (let previous = ""; previous !== outer;) {
+    previous = outer
+    outer = outer.replace(/\{[^{}]*\}|\([^()]*\)/g, "")
+  }
+  return /^\s*(?:return|const|let|var|if|for|while|switch|guard|throw|try)\b/m.test(outer)
+}
+
+const builderGroup = "Group {\n"
+
+/** A builder body that starts with a statement or lists several Views, in the implicit container SwiftUI gives it. */
+function viewBuilderSource(source: string): string {
+  return /^(?:if|let|const|var)\b/.test(source) || parseMunBuilder(source).statements.length > 1 ? `${builderGroup}${source}\n}` : source
+}
+
+/** The body of a member declared as a View. One with an explicit `return` is an ordinary function body. */
+function viewMemberSource(source: string): string {
+  return /(?:^|[{;])\s*return[ \t]+[^\s;}]/m.test(source) ? source : viewBuilderSource(source.slice(skipTrivia(source, 0)).trimEnd())
+}
+
+/** Swift's implicit return: the one expression of a body, as a value. */
+const lowerValueBody = (source: string, registry: InitializerSymbolRegistry): string =>
+  `(${closeLineComment(lowerRange(lowerNamedMunCalls(source, registry), registry))})`
+
 /**
  * Computed properties become body-local constants, evaluated after the
  * members they read. A single expression is the value (Swift's implicit
  * return); a statement body runs as an immediately invoked block.
  */
 export function lowerComputedProperties(
-  properties: readonly { readonly name: string; readonly bodySource: string }[],
+  properties: readonly { readonly name: string; readonly type?: string; readonly bodySource: string }[],
   storageNames: ReadonlySet<string>,
   registry: InitializerSymbolRegistry,
   prepare: (source: string) => string,
@@ -525,12 +557,9 @@ export function lowerComputedProperties(
 ): string {
   if (properties.length === 0) return ""
   const lowered = new Map(properties.map(property => {
-    const source = prepare(property.bodySource).trim()
-    // A comment above an indented first statement must not turn the body into one expression.
-    const statements = /^(?:return|const|let|var|if|for|while|switch|guard|throw)\b/m.test(source.slice(skipTrivia(source, 0)))
-    const value = statements
-      ? `(() => {${closeLineComment(lowerRange(source, registry))}})()`
-      : `(${closeLineComment(lowerRange(lowerNamedMunCalls(source, registry), registry))})`
+    const authored = /^(?:(?:some|any)\s+)?View$/.test(property.type ?? "") ? viewMemberSource(property.bodySource) : property.bodySource
+    const source = prepare(authored).trim()
+    const value = hasStatement(source) ? `(() => {${closeLineComment(lowerRange(source, registry))}})()` : lowerValueBody(source, registry)
     return [property.name, members(lowerBoolToggle(lowerStructStateAccess(value, storageNames)))] as const
   }))
   const ordered: string[] = []

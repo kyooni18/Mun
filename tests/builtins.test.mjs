@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { stripTypeScriptTypes } from 'node:module'
 import test from 'node:test'
 import * as Core from '../packages/core/dist/index.js'
+import * as Compat from '../packages/core/dist/compat.js'
+import { renderToHTML } from '../packages/web/dist/index.js'
 import { diagnoseMunSource, munBuiltinSymbols, munNativeOnlyViews, munOptInFeatures, transformMunSource } from '../packages/compiler/dist/index.js'
 import { LanguageService } from '../editors/lsp/service.mjs'
 import { positionAt } from '../editors/lsp/source.mjs'
@@ -88,6 +91,24 @@ test('unknown, native-only and opt-in identifiers report located diagnostics', (
   assert.deepEqual([typo[0].line, typo[0].column], [3, 30])
   // Host globals are not mistaken for missing Views.
   assert.deepEqual(diagnoseMunSource('struct A: View {\n  func f() { let o = new ResizeObserver(() => {}); console.log(o, Math.max(1, 2), new URL("x:y")) }\n  var body: some View { Text("ok") }\n}\nexport default A()\n', 'A.mun', { target: 'web' }), [])
+})
+
+test('members declared as Views are builders whose modifiers are checked', () => {
+  const app = (members, body) => `struct A: View {\n  @State var on = true\n  ${members}\n  var body: some View { ${body} }\n}\nexport default A()\n`
+  const message = (members, body) => diagnoseMunSource(app(members, body), 'A.mun', { target: 'web' }).map(diagnostic => diagnostic.message).join('\n')
+  const row = 'func row(n: Int) -> some View { Text("row") }'
+  assert.match(message('var header: some View { Text("a") }', 'header.fooBar(1)'), /\.fooBar is not a modifier/u)
+  assert.match(message(row, 'row(n: 1).padding().fooBar(1)'), /\.fooBar is not a modifier/u)
+  assert.match(message('', 'Text("a").font(Font.title.fooBar())'), /'\.fooBar' is not a member of Font/u)
+  assert.match(message('', 'Text(self.on ? "a" : "b")'), /'self\.on' is not supported/u)
+
+  const members = 'var header: some View {\n    if on { Text("shown") }\n    Text("always")\n  }\n  func row(n: Int) -> some View { HStack {\n    if n > 1 { Text("row") }\n  } }'
+  const body = 'VStack { header; row(n: 2) }.animation(Animation.linear.speed(2), value: on)'
+  assert.equal(message(members, body), '')
+  const code = stripTypeScriptTypes(transformMunSource(app(members, body), 'A.mun', { target: 'web' })).replace(/^import .*$/gmu, '').replace('export default', 'return')
+  const runtime = { ...Compat, ...Core }
+  const html = renderToHTML(new Function(...Object.keys(runtime), code)(...Object.values(runtime)))
+  assert.equal(html.replace(/<[^>]*>/gu, ' ').trim().replace(/\s+/gu, ' '), 'shown always row')
 })
 
 test('Swift-typed struct fields satisfy TypeScript-typed initializer parameters', () => {

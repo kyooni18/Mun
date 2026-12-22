@@ -3,6 +3,9 @@ import { Color, Font, swiftUIAnimationFactoryArgumentLabels } from "@mun-ui/core
 import { lowerTypedMember, type MemberType } from "./typed-members.js"
 import { identifierAt, matching, skipComment, skipString, skipTrivia, splitTopLevel, syntaxError, topLevelColon } from "./scanner.js"
 
+/** `Animation` factories that SwiftUI also exposes as static values. */
+const animationFactories = new Set(["linear", "easeIn", "easeOut", "easeInOut", "spring", "interactiveSpring", "smooth", "snappy", "bouncy"])
+
 function isIdentifierDeclaration(node: ts.Identifier): boolean {
   const parent = node.parent
   if (ts.isVariableDeclaration(parent) && parent.name === node) return true
@@ -180,7 +183,6 @@ export function lowerImplicitMemberShorthand(source: string, expectedType?: Memb
     if (typed !== undefined) return typed
   }
 
-  const animationFactories = new Set(["linear", "easeIn", "easeOut", "easeInOut", "spring", "interactiveSpring", "smooth", "snappy", "bouncy"])
   const animationProperties = new Set(["default"])
   // Implicit members appear in expression-start positions: after opening
   // punctuation (`(`, `,`, `:`, `=`), after a ternary `?` followed by
@@ -248,6 +250,13 @@ function lowerAngleMembers(source: string, prefixPattern: string): string {
     output = output.slice(0, found.index) + found[1] + value + output.slice(close + 1)
   }
   return output
+}
+
+/** SwiftUI's timing curves are also static values: `Animation.linear.speed(2)`. The runtime has only the factories. */
+export function lowerAnimationValues(source: string): string {
+  if (!source.includes("Animation.")) return source
+  return replaceOutsideOpaqueSpans(source, /(?<![\w$.])Animation\.([A-Za-z_$][\w$]*)(?![\w$]|\s*\()/g,
+    match => animationFactories.has(match[1]!) ? `${match[0]}()` : match[0])
 }
 
 export function lowerNamedAnimationFactoryCalls(source: string): string {
