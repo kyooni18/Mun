@@ -44,10 +44,6 @@ struct App: View {
           )
           .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        // MUN-GAP: GeometryReader fills the width it is offered but not the height,
-        // and its content stops it from shrinking again.
-        .style({ height: "100%", contain: "size" })
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onTapGesture { show(index + 1) }
         .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
           spread = pressing ? 0.2 : 0
