@@ -1,0 +1,53 @@
+struct Probe: View {
+  var name: string
+  var x: number
+  var tint: string = "rgb(255, 0, 0)"
+
+  var body: some View {
+    // The outer frame puts the offset on a nested element, away from the modifiers
+    // the caller adds to Probe.
+    Rectangle()
+      .fill(tint)
+      .frame(width: 20, height: 20)
+      .offset(x: x)
+      .accessibilityIdentifier(name)
+      .frame(width: 40, height: 40)
+  }
+}
+
+struct Inner: View {
+  var x: number
+  var trigger: number
+
+  var body: some View {
+    Rectangle()
+      .frame(width: 20, height: 20)
+      .offset(x: x)
+      .accessibilityIdentifier("inner")
+      .animation(.linear(duration: 0.4), value: trigger)
+      .frame(width: 40, height: 40)
+  }
+}
+
+struct App: View {
+  @State private var x = 0
+  @State private var other = 0
+  @State private var gate = 0
+
+  var body: some View {
+    VStack {
+      Button("Move") { x = 100 - x }
+      Button("Move in withAnimation") { withAnimation(.linear(duration: 0.4)) { x = 100 - x } }
+      Button("Move other") { other = 100 - other }
+      Button("Open gate") { gate += 1; x = 100 - x }
+      Probe(name: "outer", x: x).animation(.linear(duration: 4), value: x)
+      Probe(name: "unrelated", x: other).animation(.linear(duration: 4), value: x)
+      Probe(name: "plain", x: x)
+      Probe(name: "disabled", x: x).animation(null, value: x)
+      Inner(x: x, trigger: x).animation(.linear(duration: 4), value: x)
+      Probe(name: "container", x: x).padding(4).animation(.linear(duration: 9), value: gate).animation(.linear(duration: 4), value: x)
+    }
+  }
+}
+
+export default App()

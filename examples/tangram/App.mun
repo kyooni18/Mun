@@ -97,8 +97,11 @@ struct Tangram: View {
           angle: angles[pieces.indexOf(piece)],
           tone: figures[index].tones[pieces.indexOf(piece)],
           spread: spread,
-          unit: unit,
-          slow: slow
+          unit: unit
+        )
+        .animation(
+          .spring(response: piece.response, dampingFraction: piece.damping).speed(slow ? 0.2 : 1),
+          value: `${index} ${spread}`
         )
       }
     }
@@ -112,7 +115,6 @@ struct PieceView: View {
   var tone: string
   var spread: number
   var unit: number
-  var slow: boolean
 
   var body: some View {
     Rectangle()
@@ -122,11 +124,6 @@ struct PieceView: View {
       .scaleEffect(x: place[3], y: 1)
       .rotationEffect(angle + spread * 40 * (place[0] < 0 ? -1 : 1))
       .offset(x: place[0] * unit * (1 + spread), y: place[1] * unit * (1 + spread))
-      // MUN-GAP: applied to PieceView from outside, this never reaches these modifiers.
-      .animation(
-        .spring(response: piece.response, dampingFraction: piece.damping).speed(slow ? 0.2 : 1),
-        value: `${place} ${spread}`
-      )
       // MUN-GAP: ZStack lays ForEach children out in rows. An empty layout frame
       // puts every piece on the same centre.
       .frame(width: 0, height: 0)
@@ -155,8 +152,7 @@ struct FigureButton: View {
               angle: item.places[pieces.indexOf(piece)][2],
               tone: "currentColor",
               spread: 0,
-              unit: 5,
-              slow: false
+              unit: 5
             )
           }
         }

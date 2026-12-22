@@ -1,5 +1,5 @@
 // Split from dom.ts without behavior change.
-import { Animation, type ContentTransition } from "@mun-ui/core/compat"
+import { Animation, Transaction, type ContentTransition } from "@mun-ui/core/compat"
 import { compositorMotionPropertyMask, layoutMotionPropertyMask, motionPropertyBit, paintMotionPropertyMask } from "@mun-ui/core/internal/motion-abi"
 import { type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
 import { animateDomLayout, type DomLayoutBox } from "./motion.js"
@@ -133,6 +133,11 @@ export interface ResolvedMotionState {
   readonly layoutAnimation?: Animation | null
   /** Empty animation domains may own intrinsic renderer content such as SVG Path.d. */
   readonly intrinsicAnimation?: Animation | null
+  /**
+   * The animation an `.animation(_:value:)` on this element gives everything
+   * inside it. undefined inherits the active transaction, null disables motion.
+   */
+  readonly contentAnimation?: Animation | null
 }
 
 export function changedStyleProperties(
@@ -164,6 +169,17 @@ export function motionDomainIsEmpty(domain: DomAnimationDomain): boolean { retur
 export function motionDomainContainsProperty(domain: DomAnimationDomain, property: string): boolean {
   const bit = motionPropertyBit(property)
   return bit !== 0 ? (domain.propertyMask & bit) !== 0 : domain.properties.includes(property)
+}
+
+/**
+ * The nearest `.animation(_:value:)` outside `index` whose value changed. As in
+ * SwiftUI, a modifier with an unchanged value leaves the enclosing one in charge.
+ */
+function enclosingAnimation(domains: readonly DomAnimationDomain[], changed: readonly boolean[], index: number): Animation | null | undefined {
+  for (let outer = index + 1; outer < domains.length; outer += 1) {
+    if (changed[outer] && !domains[outer].automatic) return domains[outer].animation
+  }
+  return undefined
 }
 
 export function resolveMotionRenderState(
@@ -207,6 +223,17 @@ export function resolveMotionRenderState(
       hasLayoutDecision = true
       break
     }
+    if (domain.automatic) continue
+    // The changed layout property may sit inside an inner domain whose own
+    // value did not change; this one then animates it.
+    const enclosesChangedLayout = changedStyles !== undefined && nextState.domains.some((inner, innerIndex) => innerIndex < index && !changed[innerIndex]
+      && ((inner.propertyMask & layoutMotionPropertyMask & changedStyles.propertyMask) !== 0
+        || inner.properties.some(property => layoutAffectingMotionProperties.has(property) && changedStyles.properties?.has(property) === true)))
+    if (enclosesChangedLayout) {
+      layoutAnimation = domain.animation
+      hasLayoutDecision = true
+      break
+    }
   }
   if (!hasLayoutDecision) {
     for (let index = nextState.domains.length - 1; index >= 0; index -= 1) {
@@ -227,7 +254,7 @@ export function resolveMotionRenderState(
       for (let index = nextState.domains.length - 1; index >= 0; index -= 1) {
         const domain = nextState.domains[index]
         if (!motionDomainContainsProperty(domain, property)) continue
-        if (!changed[index]) return undefined
+        if (!changed[index]) return enclosingAnimation(nextState.domains, changed, index)
         return domain.animation === undefined ? automaticAnimationForProperty(property) : domain.animation
       }
       return undefined
@@ -240,7 +267,19 @@ export function resolveMotionRenderState(
     intrinsicAnimation = domain.animation === undefined ? automaticSymbolContentAnimation : domain.animation
     break
   }
-  return { policy, merged, layoutAnimation, intrinsicAnimation }
+  // Children sit inside every domain of this element, so the innermost changed
+  // one is theirs. A bare .animation() stays scoped to the properties it follows,
+  // and a domain the live element did not have yet has no change to animate.
+  const contentDomain = nextState.domains.find((domain, index) => changed[index] && !domain.automatic && comparedPrevious[index] !== undefined)
+  return { policy, merged, layoutAnimation, intrinsicAnimation, contentAnimation: contentDomain?.animation }
+}
+
+/** Reconcile an element's content under the animation its own modifiers chose for it. */
+export function withContentAnimation(animation: Animation | null | undefined, context: DomRenderContext, update: () => void): void {
+  const transaction = context.activeTransaction
+  if (animation === undefined || transaction?.disablesAnimations) return update()
+  context.activeTransaction = new Transaction({ animation, isContinuous: transaction?.isContinuous })
+  try { update() } finally { context.activeTransaction = transaction }
 }
 
 export function resolveMotionState(
@@ -279,7 +318,10 @@ export function resolveContentTransitionState(
       const domain = nextMotion.domains[index]
       if (!motionDomainContainsProperty(domain, contentMotionProperty)) continue
       const changed = domain.automatic || !Object.is(domain.trigger, comparedPrevious[index]?.trigger)
-      if (!changed) return { transition: next.transition, animation: null }
+      if (!changed) {
+        const enclosing = enclosingAnimation(nextMotion.domains, nextMotion.domains.map((outer, outerIndex) => !Object.is(outer.trigger, comparedPrevious[outerIndex]?.trigger)), index)
+        return { transition: next.transition, animation: enclosing === undefined ? context.activeTransaction?.animation ?? null : enclosing }
+      }
       return {
         transition: next.transition,
         animation: domain.animation === undefined ? automaticContentAnimation(next.transition) : domain.animation,

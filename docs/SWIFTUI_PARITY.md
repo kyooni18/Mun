@@ -253,6 +253,19 @@ Differences from SwiftUI:
 - `properties:`, `anchor:` and `isSource:` are rejected. Native Mün has no
   lowering for this modifier.
 
+## Animation scope
+
+On the Web, `.animation(_:value:)` applies to everything inside the View it is
+attached to, including the body of a custom View, the layout of a container's
+children and their transitions. For each change, the innermost `.animation`
+whose value changed wins. One whose value did not change defers to the next one
+outside it, then to `withAnimation`. `.animation(null, value:)` turns motion
+off for its content.
+
+- A bare `.animation()` covers only the modifiers before it, not nested Views.
+- `matchedGeometryEffect` still uses the `withAnimation` curve or the default
+  spring, not an enclosing `.animation(_:value:)`.
+
 ## Content transitions
 
 `.contentTransition(_:)` accepts the SwiftUI `ContentTransition` values

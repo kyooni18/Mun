@@ -11,7 +11,7 @@ import { disposeFocusScope } from "./focus.js"
 import { disposeWebPresentation } from "./presentation.js"
 import { contentTransitions, loadedContentTransitions } from "./content-transition-loader.js"
 import { disposeGPUIslandCanvas } from "./gpu-island-registry.js"
-import { resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, captureLayoutNeighborhood, captureLayoutChildren } from "./dom-motion.js"
+import { resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, captureLayoutNeighborhood, captureLayoutChildren, precaptureLayout, withContentAnimation } from "./dom-motion.js"
 import { runtimeFor, bindCandidateNode, commitStagedSubtree, canExitWithTransition, beginExitTransition, removeDomNode, bindInsertedSubtree } from "./dom.js"
 
 
@@ -442,7 +442,7 @@ export function reconcileDomNode(parent: Node, current: Node, next: Node, contex
     if (runtime?.reuseCandidateBaseProps.has(next) && current.nodeType === 1) {
       patchDomProps(current as Element, runtime.reuseCandidateBaseProps.get(next) ?? undefined, context, resolvedMotion?.policy)
     }
-    runtime?.compiledTemplatePatches.get(next)?.()
+    withContentAnimation(resolvedMotion?.contentAnimation, context, () => runtime?.compiledTemplatePatches.get(next)?.())
     bindCandidateNode(next, current, context)
     if (current.nodeType === 1 && resolvedMotion) commitResolvedMotionState(current as Element, resolvedMotion, context)
     return current
@@ -499,6 +499,10 @@ export function reconcileDomNode(parent: Node, current: Node, next: Node, contex
       )
     : undefined
   captureLayoutNeighborhood(currentElement, resolvedMotion.layoutAnimation, context)
+  // The descendants' boxes must predate every write below, their parent's included.
+  if (resolvedMotion.contentAnimation && reusable !== current) {
+    withContentAnimation(resolvedMotion.contentAnimation, context, () => precaptureLayout(domContentContainer(currentElement).childNodes, context))
+  }
   const preserveExternalChildren =
     context.domProps.get(currentElement)?.["data-mun-unmanaged"] === "true" &&
     context.domProps.get(nextElement)?.["data-mun-unmanaged"] === "true" &&
@@ -528,7 +532,7 @@ export function reconcileDomNode(parent: Node, current: Node, next: Node, contex
   bindCandidateNode(next, current, context)
   commitResolvedMotionState(currentElement, resolvedMotion, context)
   if (resolvedContentTransition && runtime) runtime.contentTransitionStates.set(currentElement, resolvedContentTransition)
-  if (reusable === current) runtime?.compiledTemplatePatches.get(next)?.()
+  if (reusable === current) withContentAnimation(resolvedMotion.contentAnimation, context, () => runtime?.compiledTemplatePatches.get(next)?.())
   if (reusable !== current && !preserveExternalChildren && context.domProps.get(nextElement)?.unsafeHTML == null) {
     const currentContent = domContentContainer(currentElement)
     const nextContent = domContentContainer(nextElement)
@@ -550,7 +554,7 @@ export function reconcileDomNode(parent: Node, current: Node, next: Node, contex
       }
       bindCandidateNode(nextText, currentText, context)
     } else if (currentChildren.length !== 0 || nextChildren.length !== 0) {
-      reconcileDomChildren(currentContent, nextChildren, context)
+      withContentAnimation(resolvedMotion.contentAnimation, context, () => reconcileDomChildren(currentContent, nextChildren, context))
     }
   }
   symbolPlan?.complete()
