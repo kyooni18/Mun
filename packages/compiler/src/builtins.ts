@@ -34,7 +34,7 @@ export const munBuiltinRuntimeModule = "@mun-ui/core/compat"
 const internalRuntimeModule = "@mun-ui/core/internal/runtime"
 
 /** Value types with static members (`Color.red`, `Animation.spring()`). */
-const builtinValues = ["Color", "Font", "LinearGradient", "Animation", "Transition", "ContentTransition", "SymbolEffect", "Transaction", "VectorSymbol", "FileManager", "Workspace", "ProposedViewSize"] as const
+const builtinValues = ["Color", "Font", "LinearGradient", "Animation", "Transition", "ContentTransition", "SymbolEffect", "Transaction", "VectorSymbol", "FileManager", "Workspace", "ProposedViewSize", "Namespace"] as const
 /** Language-level functions: property-wrapper storage, builders and transactions. */
 const builtinFunctions = ["State", "Binding", "Observable", "Element", "withAnimation", "withTransaction", "environmentValue", "focusedValue", "CGSize", "CGPoint", "CGRect"] as const
 /** Type names erased by lowering; known to editors, never imported. */
@@ -86,10 +86,6 @@ const helperModules = new Map<string, string>([
   ...internalHelpers.map(name => [name, internalRuntimeModule] as const),
 ])
 
-function runtimeModuleFor(name: string): string | undefined {
-  return munBuiltinSymbols().get(name)?.module ?? helperModules.get(name)
-}
-
 function optInModuleFor(name: string): string | undefined {
   return munOptInFeatures.find(feature => feature.exports.includes(name))?.module
 }
@@ -120,7 +116,7 @@ function bindingNames(name: ts.BindingName, into: string[] = []): string[] {
   return into
 }
 
-function collectDeclarations(file: ts.SourceFile): Map<ts.Node, Set<string>> {
+function collectDeclarations(file: ts.SourceFile, checkedImports: ReadonlyMap<ts.Node, string>): Map<ts.Node, Set<string>> {
   const scopes = new Map<ts.Node, Set<string>>()
   const declare = (scope: ts.Node, names: readonly string[]) => {
     let set = scopes.get(scope)
@@ -144,7 +140,7 @@ function collectDeclarations(file: ts.SourceFile): Map<ts.Node, Set<string>> {
       declare(nearest(node, isBlockScope), [node.name.text])
     } else if (ts.isImportClause(node) && node.name) {
       declare(file, [node.name.text])
-    } else if (ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node)) {
+    } else if ((ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node)) && !checkedImports.has(node)) {
       declare(file, [node.name.text])
     } else if (ts.isTypeParameterDeclaration(node)) {
       declare(node.parent, [node.name.text])
@@ -177,8 +173,8 @@ function isValueReference(node: ts.Identifier): boolean {
 }
 
 /** Identifiers the module reads without any enclosing lexical declaration. */
-export function freeIdentifiers(file: ts.SourceFile): Map<string, ts.Identifier[]> {
-  const scopes = collectDeclarations(file)
+export function freeIdentifiers(file: ts.SourceFile, checkedImports: ReadonlyMap<ts.Node, string> = new Map()): Map<string, ts.Identifier[]> {
+  const scopes = collectDeclarations(file, checkedImports)
   const free = new Map<string, ts.Identifier[]>()
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && isValueReference(node)) {
@@ -215,6 +211,34 @@ export interface MunBuiltinResolution {
   readonly unresolved: readonly { readonly name: string; readonly offset: number; readonly message: string }[]
 }
 
+function unknownStaticMember(use: ts.Identifier, value: unknown): ts.Identifier | ts.StringLiteral | undefined {
+  if ((typeof value !== "object" || value === null) && typeof value !== "function") return undefined
+  let receiver: ts.Expression = use
+  while (ts.isParenthesizedExpression(receiver.parent)) receiver = receiver.parent
+  const access = receiver.parent
+  const member = ts.isPropertyAccessExpression(access) && access.expression === receiver ? access.name
+    : ts.isElementAccessExpression(access) && access.expression === receiver && ts.isStringLiteral(access.argumentExpression) ? access.argumentExpression
+    : undefined
+  return member && !ts.isPrivateIdentifier(member) && !(member.text in value) ? member : undefined
+}
+
+// Resolve these imports with the same lexical rules as implicit values.
+// Imports from other packages and inner bindings retain their own semantics.
+function importedBuiltinValues(file: ts.SourceFile): Map<ts.ImportSpecifier, string> {
+  const imported = new Map<ts.ImportSpecifier, string>()
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+    if (!["@mun-ui/core", munBuiltinRuntimeModule, "@mun-ui/ui"].includes(statement.moduleSpecifier.text)) continue
+    const clause = statement.importClause
+    if (!clause || clause.isTypeOnly || !clause.namedBindings || !ts.isNamedImports(clause.namedBindings)) continue
+    for (const specifier of clause.namedBindings.elements) {
+      const name = (specifier.propertyName ?? specifier.name).text
+      if (!specifier.isTypeOnly && munBuiltinSymbols().get(name)?.kind === "value") imported.set(specifier, name)
+    }
+  }
+  return imported
+}
+
 /**
  * Resolve every free identifier of a lowered `.mun` module. User declarations
  * and explicit imports shadow built-ins lexically; only built-ins actually read
@@ -225,9 +249,23 @@ export function resolveMunBuiltins(file: ts.SourceFile): MunBuiltinResolution {
   const unresolved: { name: string; offset: number; message: string }[] = []
   const runtime = Core as Record<string, unknown>
   const nativeOnly = new Set(munNativeOnlyViews())
-  for (const [name, uses] of freeIdentifiers(file)) {
-    const module = runtimeModuleFor(name)
+  const checkedImports = importedBuiltinValues(file)
+  const aliases = new Map([...checkedImports].map(([specifier, name]) => [specifier.name.text, name]))
+  for (const [name, uses] of freeIdentifiers(file, checkedImports)) {
+    const imported = aliases.get(name)
+    const symbol = munBuiltinSymbols().get(imported ?? name)
+    const module = symbol?.module ?? helperModules.get(name)
     if (module) {
+      if (symbol?.kind === "value") {
+        for (const use of uses) {
+          const member = unknownStaticMember(use, runtime[symbol.name])
+          if (!member) continue
+          const qualified = `${name}.${member.text}`
+          const replacement = symbol.name === "Color" && member.text === "accentColor" ? ` Use an explicit color such as ${name}.blue.` : ""
+          unresolved.push({ name, offset: member.getStart(file), message: `${qualified} is unavailable on the web.${replacement}` })
+        }
+      }
+      if (imported) continue
       const names = imports.get(module)
       if (names) names.push(name)
       else imports.set(module, [name])
@@ -235,13 +273,16 @@ export function resolveMunBuiltins(file: ts.SourceFile): MunBuiltinResolution {
     }
     // JavaScript globals and browser host APIs (`console`, `fetch`, `window`,
     // `ResizeObserver`) stay ordinary ES scope; everything else must resolve.
-    if (name in globalThis || name in runtime || hostGlobals().has(name)) continue
     const optIn = optInModuleFor(name)
+    const runtimeOnly = Object.hasOwn(runtime, name)
+    if (!runtimeOnly && (name in globalThis || hostGlobals().has(name))) continue
     const message = optIn
       ? `'${name}' is an opt-in Mün feature. Import it explicitly: import { ${name} } from "${optIn}"`
       : nativeOnly.has(name)
         ? `'${name}' is available only to the native target; the web runtime has no ${name}.`
-        : `Cannot find '${name}' in scope. It is not declared in this file, imported, or a Mün built-in.`
+        : runtimeOnly
+          ? `'${name}' requires an explicit import: import { ${name} } from "${munBuiltinRuntimeModule}"`
+          : `Cannot find '${name}' in scope. It is not declared in this file, imported, or a Mün built-in.`
     unresolved.push({ name, offset: uses[0].getStart(file), message })
   }
   return { imports, unresolved }

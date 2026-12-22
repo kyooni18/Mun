@@ -94,11 +94,15 @@ try {
       else if (!failure.includes(`.${name}`) || diagnostic && !failure.includes(diagnostic)) found.message = failure
     } else if (failure) {
       found.compile = failure
+      if (diagnostic && (!failure.includes(diagnostic) || !/\(3:\d+\)$/.test(failure))) found.message = failure
     } else {
       try { found = compare(expected, await draw(url, { points: expected.points, name: index })) }
-      catch (error) { found.throws = firstLine(error).replace(/^page\.evaluate: (\w*Error: )?/, "") }
+      catch (error) {
+        problems.push([snippet, `Render failed after successful compilation: ${firstLine(error)}`])
+        continue
+      }
     }
-    if (css && !failure && !found.throws) {
+    if (css && !failure) {
       const [selector, property, expectedValue] = css
       const element = page.locator(selector).first()
       const actual = await element.count() ? await element.evaluate((node, property) => getComputedStyle(node).getPropertyValue(property), property) : "missing element"

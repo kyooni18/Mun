@@ -1,4 +1,4 @@
-import { Element, Namespace } from "@mun-ui/core"
+import { Element } from "@mun-ui/core"
 import { Form, Field } from "@mun-ui/core/form"
 import { NavigationRouter, Route, RouteLink, navigate, pendingLocation } from "@mun-ui/core/router"
 import { fetchJSON, invalidate, mutate, peekQuery, query, queryRevision } from "@mun-ui/core/query"

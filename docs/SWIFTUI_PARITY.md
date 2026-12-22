@@ -143,7 +143,12 @@ The run fails on a difference that is not listed and on a listed one that is gon
 A row marked `deliberate` stays different:
 
 - `Image(systemName:)` is a compile error on the web, including when chained with
-  `.imageScale`. Use a Mün vector symbol for scalable artwork.
+  `.imageScale`, `.symbolRenderingMode` or `.symbolVariant`. Use a Mün vector symbol
+  for scalable artwork.
+- `Color.accentColor` requires an app or system accent source. On the web, use
+  an explicit color such as `Color.blue`.
+- The compiler rejects `.safeAreaInset` and `.glassEffect` on the web. Use a
+  stack for a bar beside the content or a translucent background for a glass-like fill.
 - `buttonStyle` and `controlSize` are [web themes](WEB_CONTROL_STYLES.md) and do
   not copy the size of macOS buttons. An unstyled Button, including one with
   `.keyboardShortcut(.defaultAction)`, looks as the browser draws it.

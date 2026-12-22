@@ -686,6 +686,11 @@ function lowerNamedModifierCalls(source: string): string {
       return `() => {${lowerRange(body)}}`
     }
     const lowerModifierValue = (value: string, label?: string): string => {
+      if (value.startsWith("(") && matching(value, 0, "(", ")") === value.length - 1
+        && /^\s*[A-Za-z_$][\w$]*\s*:/.test(value.slice(1))) {
+        const replacement = candidate.name === "rotation3DEffect" && label === "axis" ? " Use axis: { x: 0, y: 1, z: 0 }." : ""
+        throw syntaxError(`.${candidate.name} does not support labeled tuple arguments on the web.${replacement}`, candidate.open)
+      }
       if (/^\s*\{\s*[A-Za-z_$][A-Za-z0-9_$]*\s+in\b/.test(value)) return lowerCallback(value, true)
       if (candidate.name === "contentTransition") return lowerContentTransitionArgument(value)
       if (candidate.name === "transition") return lowerTransitionArgument(value)

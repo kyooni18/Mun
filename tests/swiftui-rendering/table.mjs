@@ -9,13 +9,13 @@
 //   colour   colours of flat areas, the average colour, or how much is painted
 //   compile  Mün rejects a snippet that SwiftUI accepts, or accepts one that SwiftUI rejects
 //   message  Mün rejects it rightly, with an error that does not name the modifier
-//   throws   it compiles and fails when rendered
 //
 // After adding or changing a snippet, record its SwiftUI result on a Mac: pnpm snapshot:swiftui-rendering
 // `{ only: "size" }` as the last entry compares just that, where ImageRenderer cannot draw what a window shows (glass,
 // materials over a page, AppKit controls); `{ only: "" }` checks that the snippet compiles and renders.
 // `{ appleFont: true }` runs only on a Mac, because the result depends on glyph widths of the system font.
 // `css` checks a computed style when an effect is not visible in SwiftUI ImageRenderer.
+// `diagnostic` specifies expected text in a source-located compile error.
 // A modifier needs a snippet that shows its effect: a colour filter on black text shows nothing.
 
 const T = 'Text("A")'
@@ -72,7 +72,7 @@ export const rows = [
   [`${T}.foregroundStyle(.tertiary)`, "P6: compile"],
   [`${T}.foregroundStyle(.red.gradient)`],
   [`${T}.foregroundStyle(.tint)`, "P6: compile"],
-  [`${T}.foregroundStyle(Color.accentColor)`, "P5: throws"],
+  [`${T}.foregroundStyle(Color.accentColor)`, "deliberate: compile", { diagnostic: "Color.accentColor" }],
   [`${T}.foregroundStyle(.linearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom))`],
   [`${T}.foregroundStyle(.red, .blue)`],
   [`${T}.foregroundStyle(.tint).tint(.red)`, "P6: compile"],
@@ -142,7 +142,7 @@ export const rows = [
   [`Circle().fill(.red).scaledToFit().frame(width: 80, height: 40)`, "P7: area colour"],
   [`${S}.containerRelativeFrame(.horizontal)`, { only: "" }],
   [`ScrollView(.horizontal) { Color.red.frame(height: 40).containerRelativeFrame(.horizontal) }.frame(width: 80, height: 40)`],
-  [`${S}.safeAreaInset(edge: .bottom) { ${T} }`, "P5: compile"],
+  [`${S}.safeAreaInset(edge: .bottom) { ${T} }`, "deliberate: compile", { diagnostic: ".safeAreaInset" }],
   [`${S}.ignoresSafeArea()`],
   [`ZStack { Color.blue.frame(width: 20, height: 20).zIndex(1); ${S} }`],
   [`HStack(spacing: 0) { ${S}.hidden(); Color.blue.frame(width: 20, height: 20) }`],
@@ -178,9 +178,10 @@ export const rows = [
   [`${S}.rotationEffect(.degrees(45))`],
   [`${S}.scaleEffect(1.5)`],
   [`${T}.font(.system(size: 40)).scaleEffect(x: 1, y: -1)`, "P7: size"],
-  [`${S}.rotation3DEffect(.degrees(60), axis: (x: 0, y: 1, z: 0))`, "P6: compile"],
-  [`${T}.padding().glassEffect()`, "P5: compile", { only: "size" }],
-  [`${S}.contentShape(Rectangle())`, "P5: compile"],
+  [`${S}.rotation3DEffect(.degrees(60), axis: (x: 0, y: 1, z: 0))`, "P6: compile", { diagnostic: ".rotation3DEffect" }],
+  [`${T}.padding().glassEffect()`, "deliberate: compile", { diagnostic: ".glassEffect" }],
+  [`${S}.contentShape(Rectangle())`, "M5: compile", { diagnostic: ".contentShape" }],
+  [`GeometryReader { proxy in ${T}.frame(width: proxy.size.width) }.contentShape(Rectangle())`, "M5: compile", { diagnostic: ".contentShape" }],
   [`${S}.help("x")`],
   [`${T}.preferredColorScheme(.dark)`, { only: "size" }],
   [`${T}.dynamicTypeSize(.large)`],
@@ -199,9 +200,9 @@ export const rows = [
 
   // Symbols and controls
   [`${I}`, "deliberate: compile"],
-  [`${I}.symbolRenderingMode(.hierarchical)`, "deliberate: compile"],
+  [`${I}.symbolRenderingMode(.hierarchical)`, "deliberate: compile", { diagnostic: "Image(systemName:)" }],
   [`${I}.imageScale(.large)`, "deliberate: compile"],
-  [`${I}.symbolVariant(.fill)`, "deliberate: compile"],
+  [`${I}.symbolVariant(.fill)`, "deliberate: compile", { diagnostic: "Image(systemName:)" }],
   [`${B}.buttonStyle(.plain)`],
   [`${B}.buttonStyle(.borderless)`, "deliberate: size", { only: "size" }],
   [`${B}.buttonStyle(.bordered)`, { only: "size" }],
