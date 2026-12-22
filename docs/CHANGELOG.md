@@ -20,6 +20,8 @@
   wrap them in a `VStack` to keep that.
 - **Motion change:** the first `.background(color)` change after mount animates like every later one;
   it used to jump. A `.background` image or gradient keeps its `alignment` when it changes.
+- **Motion change:** text in a `.contentTransition` follows a `foregroundStyle` that animates at the same
+  time, set on the `Text` or on a container. It used to keep the old colour or fade in from transparent.
 - Experimental: `mun App.mun` runs a single file with live reload and `mun build App.mun` writes one
   self-contained HTML page. Both need Bun and no project. `pnpm player:build` compiles them into one
   executable.

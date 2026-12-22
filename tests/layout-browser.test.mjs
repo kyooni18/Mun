@@ -185,6 +185,51 @@ const Demo = defineView("Demo", {
 mount(Demo(), root)
 `
 
+const colorTransitionEntry = `
+import { Animation, ContentTransition, State, Text, VStack, defineView, initializer, withAnimation } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const Demo = defineView("Demo", {
+  initializers: [initializer("Demo()", args => args.length === 0)],
+  state: () => ({ count: window.__count = State(1), on: window.__on = State(false) }),
+  body: ({ count, on }) => {
+    const color = on.value ? "rgb(255, 0, 0)" : "rgb(0, 0, 255)"
+    return VStack(
+      Text("control").foregroundStyle(color).className("control"),
+      Text(String(count.value)).contentTransition(ContentTransition.numericText()).foregroundStyle(color).className("own"),
+      VStack(Text(String(count.value)).contentTransition(ContentTransition.numericText()).className("inherited")).foregroundStyle(color),
+    )
+  },
+})
+mount(Demo(), document.querySelector("#root"))
+window.__animate = change => withAnimation(Animation.linear(0.6), change)
+`
+
+test("a text content transition follows a foreground color that animates, set on the Text or inherited", async () => {
+  const { page, errors, close } = await openPage(colorTransitionEntry, ".own")
+  try {
+    await page.waitForTimeout(300)
+    const samples = await page.evaluate(async () => {
+      const color = element => getComputedStyle(element).color
+      const samples = []
+      window.__animate(() => { window.__count.value = 2 })
+      const start = performance.now()
+      let recolored = false
+      while (performance.now() - start < 550) {
+        await new Promise(requestAnimationFrame)
+        await new Promise(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = resolve; channel.port2.postMessage(0) })
+        // The color starts to change while the text is already rolling.
+        if (!recolored && performance.now() - start > 150) { recolored = true; window.__animate(() => { window.__on.value = true }) }
+        const layers = [...document.querySelectorAll("[data-mun-text-transition-layer]")]
+        if (layers.length === 2) samples.push([color(document.querySelector(".control")), ...layers.map(color)])
+      }
+      return samples
+    })
+    assert.ok(new Set(samples.map(sample => sample[0])).size > 3, `the color must animate during the roll: ${JSON.stringify(samples)}`)
+    for (const [control, ...layers] of samples) assert.deepEqual(layers, [control, control])
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
 test("a text content transition stays on its moving host and survives a re-trigger", async () => {
   const { page, errors, close } = await openPage(textTransitionEntry, '[data-mun="VStack"]')
   try {
@@ -200,7 +245,7 @@ test("a text content transition stays on its moving host and survives a re-trigg
           host: box.left,
           dx: layer ? layer.left - box.left : null,
           dy: layer ? layer.top - box.top : null,
-          concealed: host.style.getPropertyValue("color") === "transparent",
+          concealed: host.style.getPropertyValue("-webkit-text-fill-color") === "transparent",
           overlayVisible: overlay ? getComputedStyle(overlay).color !== "rgba(0, 0, 0, 0)" : false,
         })
       }
@@ -209,7 +254,7 @@ test("a text content transition stays on its moving host and survives a re-trigg
       loop()
       window.__label.value = "Pause"
       setTimeout(() => { window.__label.value = "Play" }, 120)
-      setTimeout(() => resolve({ frames, color: getComputedStyle(host).color, inline: host.style.getPropertyValue("color"), overlays: document.querySelectorAll("[data-mun-text-transition-layer]").length }), 900)
+      setTimeout(() => resolve({ frames, color: getComputedStyle(host).color, inline: host.style.getPropertyValue("-webkit-text-fill-color"), overlays: document.querySelectorAll("[data-mun-text-transition-layer]").length }), 900)
     }))
     const layered = frames.frames.filter(frame => frame.dx !== null)
     assert.ok(layered.length >= 5, `the transition must draw an overlay: ${JSON.stringify(frames.frames)}`)
@@ -219,7 +264,7 @@ test("a text content transition stays on its moving host and survives a re-trigg
     const hidden = frames.frames.filter(frame => frame.concealed && !frame.overlayVisible)
     assert.deepEqual(hidden, [], "the text must never be concealed without a visible overlay")
     assert.equal(frames.overlays, 0)
-    assert.equal(frames.inline, "", "the original inline color must be restored")
+    assert.equal(frames.inline, "", "the original inline fill must be restored")
     assert.equal(frames.color, "rgb(0, 0, 0)")
     assert.deepEqual(errors, [])
   } finally { await close() }

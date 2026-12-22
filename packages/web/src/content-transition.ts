@@ -687,23 +687,24 @@ function makeTextOverlay(element: Element, rect: ContentRect): HTMLDivElement | 
   return overlay
 }
 
+// `color` stays untouched: the overlay reads it every frame, and a color
+// animation that starts mid-transition must start from the visible color.
 const concealedProperties = [
-  ["color", "transparent"],
   ["text-shadow", "none"],
   ["-webkit-text-stroke-color", "transparent"],
   ["-webkit-text-fill-color", "transparent"],
 ] as const
 
 interface Concealment {
-  /** Re-hides the live text if something rewrote its inline style; returns a new author color, if any. */
-  enforce(): string | undefined
+  /** Re-hides the live text if something rewrote its inline style. */
+  enforce(): void
   /** Restores the author's inline values. Runs at most once. */
   reveal(): void
 }
 
 /**
  * Hides the live text while the overlay plays. Author values are captured
- * here and refreshed whenever another writer (a style patch, a color
+ * here and refreshed whenever another writer (a style patch, an
  * animation) replaces the concealment mid-flight, so reveal() restores the
  * latest author value, never a stale one or our own transparent override.
  */
@@ -720,15 +721,12 @@ function concealLiveText(element: Element): Concealment {
   let revealed = false
   return {
     enforce() {
-      if (revealed) return undefined
-      let color: string | undefined
+      if (revealed) return
       for (const [name, value] of concealedProperties) {
         if (!saved.has(name)) continue
         if (style.getPropertyValue(name) === value && style.getPropertyPriority(name) === "important") continue
         conceal(name, value)
-        if (name === "color") color = saved.get(name)?.value || undefined
       }
-      return color
     },
     reveal() {
       if (revealed) return
@@ -1070,6 +1068,7 @@ function runTextTransition(
   }
 
   const concealment = concealLiveText(element)
+  const liveStyle = element.ownerDocument.defaultView?.getComputedStyle(element)
   localize(callRect)
   paint(0, callRect)
 
@@ -1123,8 +1122,9 @@ function runTextTransition(
     const rect = element.isConnected ? hostFrame(element) : undefined
     if (!rect) { tracked.cancel(); return }
     if (!anchored) { anchored = true; localize(rect) }
-    const color = concealment.enforce()
-    if (color) overlay.style.color = color
+    concealment.enforce()
+    // The live color, whether it is set on the host or inherited from an ancestor.
+    if (liveStyle) overlay.style.color = liveStyle.color
     paint(raw, rect)
   }
   handle = munMotion.animate({ animation, onUpdate(raw) {
@@ -1460,7 +1460,7 @@ export function playWebTextContentTransition(
     return undefined
   }
   // Take over the previous overlay's glyphs before reading styles: the live
-  // text is concealed while it plays, and copying its transparent color is
+  // text is concealed while it plays, and copying its transparent fill is
   // what made a re-triggered Text vanish.
   const rolls = descriptor.kind === "numericText"
   const handoff = previous?.to === from && typeof previous.handoff === "function" ? previous.handoff() : undefined

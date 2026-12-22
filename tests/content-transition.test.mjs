@@ -373,12 +373,12 @@ test("interpolate text transition keeps the semantic text node live and uses onl
   await flush()
   assert.strictEqual(element.firstChild, textNode)
   assert.equal(textNode.nodeValue, "Saved")
-  assert.equal(element.style.getPropertyValue("color"), "transparent")
+  assert.equal(element.style.getPropertyValue("-webkit-text-fill-color"), "transparent")
   assert.equal(element.style.visibility, "")
   assert.ok(dom.window.document.querySelector("[data-mun-text-transition-layer]"))
 
   await wait(110)
-  assert.equal(element.style.getPropertyValue("color"), "")
+  assert.equal(element.style.getPropertyValue("-webkit-text-fill-color"), "")
   assert.equal(dom.window.document.querySelector("[data-mun-text-transition-layer]"), null)
   assert.strictEqual(element.firstChild, textNode)
 
