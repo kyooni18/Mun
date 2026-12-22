@@ -367,10 +367,24 @@ struct GpuRenderer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FrameStatus {
     Presented,
-    /// Surface temporarily unavailable (occluded, timeout, zero-sized); retry later.
+    /// Surface temporarily unavailable (timeout, zero-sized); retry later.
     Skipped,
+    /// Nothing of the window is visible. The platform reports when it is again.
+    Occluded,
     /// Surface was reconfigured or recreated; a redraw should follow.
     Reconfigured,
+}
+
+impl FrameStatus {
+    /// Acquiring from an occluded surface returns at once instead of waiting for
+    /// the display, so a repeating animation would retry as fast as the CPU can.
+    fn wants_next_frame(self, moving: bool) -> bool {
+        match self {
+            Self::Reconfigured => true,
+            Self::Occluded => false,
+            Self::Presented | Self::Skipped => moving,
+        }
+    }
 }
 
 impl GpuRenderer {
@@ -932,10 +946,13 @@ impl GpuRenderer {
                 self.last_timings.acquire_micros = micros_since(stage);
                 let frame = match acquired {
                     wgpu::CurrentSurfaceTexture::Success(frame) => frame,
-                    wgpu::CurrentSurfaceTexture::Timeout
-                    | wgpu::CurrentSurfaceTexture::Occluded => {
+                    wgpu::CurrentSurfaceTexture::Timeout => {
                         self.stats.skipped_frames += 1;
                         return FrameStatus::Skipped;
+                    }
+                    wgpu::CurrentSurfaceTexture::Occluded => {
+                        self.stats.skipped_frames += 1;
+                        return FrameStatus::Occluded;
                     }
                     wgpu::CurrentSurfaceTexture::Suboptimal(_)
                     | wgpu::CurrentSurfaceTexture::Outdated
@@ -1400,6 +1417,14 @@ fn scene_vertices(
 mod tests {
     use super::*;
     use mun_runtime::scene::SceneRect;
+
+    #[test]
+    fn a_covered_window_does_not_spin_on_a_running_animation() {
+        assert!(!FrameStatus::Occluded.wants_next_frame(true));
+        assert!(FrameStatus::Presented.wants_next_frame(true));
+        assert!(!FrameStatus::Presented.wants_next_frame(false));
+        assert!(FrameStatus::Reconfigured.wants_next_frame(false));
+    }
 
     #[test]
     fn platform_key_mapping_stays_inside_the_native_adapter() {
@@ -2249,7 +2274,7 @@ impl WindowState {
             .renderer
             .render(&frame.scene, self.window.scale_factor() as f32);
         self.renderer.shaping.end_frame();
-        if status == FrameStatus::Reconfigured || self.runtime.has_active_motion() {
+        if status.wants_next_frame(self.runtime.has_active_motion()) {
             self.window.request_redraw();
         }
         Some(FrameReport {
@@ -2667,6 +2692,8 @@ impl ApplicationHandler<NativeEvent> for Application {
                 }
                 state.dispatch_input(InputEvent::WindowFocusChanged(focused));
             }
+            // A covered window stops asking for frames; this is where it resumes.
+            WindowEvent::Occluded(false) => state.window.request_redraw(),
             WindowEvent::RedrawRequested => {
                 let report = state.redraw();
                 if let (Some(report), Some(link)) = (report, &self.dev) {

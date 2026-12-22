@@ -24,6 +24,8 @@
   other, as in SwiftUI and on native. They were stacked as rows of one shared layer.
 - Web: `.allowsHitTesting(false)` also covers a `ZStack` or `.overlay` inside it. Their layers
   switched hit testing back on for themselves, so the content still swallowed clicks.
+- Native: a window hidden behind others no longer uses a full CPU core while an animation repeats.
+  It pauses, and draws again as soon as the platform reports it visible.
 - Native: comments between the modifiers of a View compile, as they already did on the web.
 - Native: a computed argument such as `Font.system(size: big ? 24 : 13)` is reported as such
   instead of "does not match a supported signature".
