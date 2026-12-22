@@ -84,6 +84,7 @@ export const rows = [
   [`VStack(spacing: 0) { Bar(); Tag() }.background(.green)`],
   [`VStack(spacing: 0) { Card { Bar() } }.background(.green)`],
   [`VStack(spacing: 0) { Bar().frame(width: 80); Tag() }.background(.green)`],
+  [`VStack(spacing: 0) { ForEach([1, 2], id: \\.self) { _ in Bar() } }.background(.green)`, "gap 29: size area colour"],
 
   // Foreground, background and tint
   [`${T}.color(.red)`, { diagnostic: "Use .foregroundStyle(.red)" }],

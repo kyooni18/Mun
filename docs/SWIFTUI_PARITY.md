@@ -268,6 +268,15 @@ native-only. The web target has no window to constrain: a page or an embedded
 island keeps the size its host gives it, and `mount()` sets no content-derived
 minimum.
 
+## Stack width on the web
+
+A stack hugs its content unless a child takes the offered width. It decides
+before the body of a custom View runs, so the compiler marks each View whose
+body asks for no width (`packages/compiler/src/view-width.ts`). When it cannot
+tell, for example with a shape, `Element`, `.frame(maxWidth:)` or a CSS length,
+the stack takes the offered width. `.frame(width:)` on either the View or the
+stack settles it.
+
 ## Modifier order on the web
 
 The web renderers merge a chain into the style of one element as long as CSS
