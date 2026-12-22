@@ -499,7 +499,7 @@ test("allowsHitTesting(false) covers the layers of a nested ZStack and overlay",
 })
 
 const layersEntry = `
-import { ForEach, Group, Rectangle, State, ZStack, viewFragment } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { ForEach, Group, Rectangle, ZStack, viewFragment } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
 import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
 const box = name => Rectangle().fill("red").frame({ width: 40, height: 40 }).className(name)
 mount(ZStack(
@@ -516,6 +516,33 @@ test("every View of an if, Group or ForEach in a ZStack is its own layer", async
     const tops = await page.locator(".layer").evaluateAll(layers => layers.map(layer => layer.getBoundingClientRect().top))
     assert.equal(tops.length, 9)
     assert.deepEqual([...new Set(tops)], [tops[0]])
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
+const replacedElementEntry = `
+import { State, Text, ZStack, viewFragment, viewHost } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const more = State(false)
+window.keys = 0
+window.showMore = value => { more.value = value }
+const Root = {}
+const Child = {}
+mount(viewHost("Root", Root, {}, () => ZStack(
+  Text("first"),
+  viewFragment(more.value ? [Text("a"), Text("b")] : []).id(more.value ? "more:1" : "more:0"),
+  viewFragment([viewHost("Child", Child, {}, () => Text("keys").onKeyPress("k", () => { window.keys += 1 }))]).id("child"),
+)), document.getElementById("root"))
+`
+
+test("a View keeps its key handler when an if before it adds layers", async () => {
+  const { page, errors, close } = await openPage(replacedElementEntry, '[data-mun="KeyPress"]')
+  try {
+    for (const [index, more] of [false, true, false].entries()) {
+      await page.evaluate(value => new Promise(done => { window.showMore(value); requestAnimationFrame(() => requestAnimationFrame(done)) }), more)
+      await page.keyboard.press("k")
+      assert.equal(await page.evaluate(() => window.keys), index + 1, `after ${more}`)
+    }
     assert.deepEqual(errors, [])
   } finally { await close() }
 })

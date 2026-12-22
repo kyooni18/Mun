@@ -17,6 +17,8 @@
   so a `Rectangle` later in a `ZStack` never covered the text beneath it.
 - Web: a `ZStack` paints its layers in authored order. A layer with a corner clip, opacity or
   transform used to cover plain layers after it (a `Text` over a `RoundedRectangle` vanished).
+- Web: a callback ref is detached from a replaced element before it is attached to the new one. A View carried past a sibling that an `if` just emptied also keeps its listeners and refs.
+  In the old order the View lost it, and with it its `.onKeyPress` or `.onContinuousHover`.
 - Web: several Views in one `if`, `Group` or `ForEach` of a `ZStack` are layers on top of each
   other, as in SwiftUI and on native. They were stacked as rows of one shared layer.
 - Web: `.allowsHitTesting(false)` also covers a `ZStack` or `.overlay` inside it. Their layers

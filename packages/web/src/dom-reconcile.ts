@@ -244,6 +244,7 @@ export function releaseDomSubtree(node: Node, context: DomRenderContext, retaine
   // refs and animations; only the nodes that actually leave are released.
   if (retained?.has(node)) return
   const runtime = runtimeFor(context)
+  if (runtime?.stagedReuses.has(node)) return
   const compiledRoot = runtime?.compiledTemplateRoots.get(node)
   if (compiledRoot) runtime?.compiledTemplates.delete(compiledRoot.key)
   if (node.nodeType === 1) {

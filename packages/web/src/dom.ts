@@ -393,6 +393,8 @@ export interface DomViewRuntime {
   readonly boundaries: Map<string, DomViewBoundary>
   readonly nodeKeys: WeakMap<Node, Set<string>>
   readonly reuseCandidates: WeakMap<Node, Node>
+  /** Live nodes this pass will carry over. Releasing an old ancestor must not disconnect them. */
+  readonly stagedReuses: Set<Node>
   readonly collections: Map<string, DomCollectionInstance>
   readonly collectionKeysByOwner: Map<string, Set<string>>
   /** Baseline props for compiler-template identity carriers. */
@@ -826,6 +828,7 @@ function copyCandidateMetadata(source: Node, target: Node, context: DomRenderCon
     const contentTransition = runtime.contentTransitionStates.get(source)
     if (contentTransition) runtime.contentTransitionStates.set(target, contentTransition)
     runtime.reuseCandidates.set(target, source)
+    runtime.stagedReuses.add(source)
   }
 }
 
@@ -2196,6 +2199,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       boundaries: new Map(),
       nodeKeys: new WeakMap(),
       reuseCandidates: new WeakMap(),
+      stagedReuses: new Set(),
       reuseCandidateBaseProps: new WeakMap(),
       compiledTemplates: new Map(),
       compiledTemplateRoots: new WeakMap(),
@@ -2282,6 +2286,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       viewRuntime.renderedKeys = new Set()
       viewRuntime.passVisitedStates = new Set()
       viewRuntime.boundaryRootKey = boundaryRootKey
+      viewRuntime.stagedReuses.clear()
       if (!boundaryRootKey) viewRuntime.rootNextChildren.clear()
     }
     const scheduledBoundaryUpdates = new Set<DomViewBoundary>()
@@ -2360,6 +2365,10 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       }
     }
     const commitViewPass = (rootPass: boolean): void => {
+      const staged = [...viewRuntime.stagedReuses]
+      viewRuntime.stagedReuses.clear()
+      // A candidate that never reached the tree leaves its live node detached.
+      for (const node of staged) if (node.parentNode === null) releaseDomSubtree(node, context)
       const preservedPrefixes = collectPreservedStatePrefixes()
       for (const key of viewRuntime.renderedKeys) {
         const boundary = viewRuntime.boundaries.get(key)
@@ -2420,6 +2429,11 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         const reference = context.domProps.get(element)?.ref
         if (reference !== undefined && reference !== null) desired.set(element, reference)
       }
+      // Detach before attaching: a View whose element was replaced gives the same callback
+      // to the new one, and a later `ref(null)` for the old one would disconnect it.
+      for (const [element, previous] of activeRefs) {
+        if (previous.reference !== desired.get(element)) previous.cleanup()
+      }
       const next = new Map<Element, { readonly reference: unknown; readonly cleanup: () => void }>()
       for (const [element, reference] of desired) {
         const previous = activeRefs.get(element)
@@ -2427,11 +2441,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           next.set(element, previous)
           continue
         }
-        previous?.cleanup()
         next.set(element, { reference, cleanup: setDomRef(reference, element) })
-      }
-      for (const [element, previous] of activeRefs) {
-        if (!desired.has(element)) previous.cleanup()
       }
       activeRefs = next
       scene.commit()
