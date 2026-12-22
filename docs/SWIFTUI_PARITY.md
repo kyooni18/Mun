@@ -113,6 +113,38 @@ tests never regenerate it.
 The report deliberately has no coverage percentage. SwiftUI's surface is open
 ended, so counts of claimed and listed-unsupported APIs are reported instead.
 
+### Rendering on the web
+
+The checks above compare names and signatures. Whether a modifier *looks* like
+SwiftUI is checked by a table of snippets, `tests/swiftui-rendering/table.mjs`:
+
+```sh
+pnpm build && pnpm test:browser:swiftui        # any machine
+pnpm snapshot:swiftui-rendering                # Mac only, after changing the table
+```
+
+The first command compiles each snippet through the Vite plugin, renders it in
+headless Chromium and compares it with `swiftui.json`, which holds what SwiftUI
+made of the same snippet: its layout size, the area it paints, colours of flat
+areas, and the average colour. System colours are compared exactly with
+`Color.resolve(in:)` in light and dark; everything else has a tolerance for fonts
+and antialiasing. `--filter <text>` runs some rows, and `--images <folder>` (on
+both commands) keeps the pictures, named by row number.
+
+Known differences are listed in the table with the work item that will fix them.
+The run fails on a difference that is not listed and on a listed one that is gone.
+A row marked `deliberate` stays different:
+
+- `Image(systemName:)` is a compile error on the web, which has no SF Symbols.
+- `buttonStyle` and `controlSize` are [web themes](WEB_CONTROL_STYLES.md) and do
+  not copy the size of macOS buttons. An unstyled Button, including one with
+  `.keyboardShortcut(.defaultAction)`, looks as the browser draws it.
+
+The reference is SwiftUI on macOS. `Text` without a font takes the page's font, so
+the test page sets the macOS body text: `13px/16px system-ui`. `ImageRenderer`
+cannot draw glass, AppKit-backed controls or a material over a page; those rows
+compare the size only, or the size and area.
+
 ## Diagnostics
 
 A canonical call resolves against the manifest's overloads for that name. A

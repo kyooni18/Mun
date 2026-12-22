@@ -149,6 +149,7 @@ jobs:
       - run: pnpm run test:browser:language-web
       - run: pnpm run test:browser:custom-layout
       - run: pnpm run test:browser:layout
+      - run: pnpm run test:browser:swiftui
       - run: pnpm run test:browser:progressive-blur
 
   benchmark:

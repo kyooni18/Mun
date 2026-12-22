@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SwiftUI rendering</title>
+<style>
+  /* What SwiftUI's body text looks like on macOS, set by the page as an app would. */
+  :root { color-scheme: light dark; font: 13px/16px system-ui; color: light-dark(rgb(0 0 0 / .85), rgb(255 255 255 / .85)); }
+  body { margin: 0; }
+  /* Offers the snippet 200x200 and centres it, as Canvas does in render.swift. */
+  #canvas { position: relative; display: grid; grid-template: 200px / 200px; place-items: center; width: 200px; height: 200px; overflow: hidden; }
+</style>
+</head>
+<body><div id="canvas"></div><script type="module" src="/client.ts"></script></body>
+</html>

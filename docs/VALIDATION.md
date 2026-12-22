@@ -33,6 +33,9 @@ that a dev-server-only test cannot expose. The final Linux/amd64 hardening run
 passed all seven production fixtures (React, Vue, Web, three parity fixtures, and
 Showcase) in Chromium.
 
+`test:browser:swiftui` compares the look of modifiers with results recorded from
+SwiftUI; see [SwiftUI parity](SWIFTUI_PARITY.md#rendering-on-the-web).
+
 A local system Chromium may be unavailable or policy-restricted; that is not a
 reason to skip the CI Playwright gate.
 

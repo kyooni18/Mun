@@ -1,0 +1,203 @@
+// Snippets that must look the same in Mün (web) and SwiftUI. Run: pnpm test:browser:swiftui
+//
+// Each row is [snippet] or [snippet, "<backlog item>: <aspects that differ today>"]. "deliberate" in place
+// of the item marks a difference that docs/SWIFTUI_PARITY.md explains and that stays. The run fails when a row
+// differs in an aspect that is not listed, and when a listed aspect no longer differs, so fix a row and shorten or
+// delete its note in the same commit. Aspects:
+//   size     the layout size, offered 200x200
+//   area     the box around everything painted
+//   colour   colours of flat areas, the average colour, or how much is painted
+//   compile  Mün rejects a snippet that SwiftUI accepts, or accepts one that SwiftUI rejects
+//   message  Mün rejects it rightly, with an error that does not name the modifier
+//   throws   it compiles and fails when rendered
+//
+// After adding or changing a snippet, record its SwiftUI result on a Mac: pnpm snapshot:swiftui-rendering
+// `{ only: "size" }` as the last entry compares just that, where ImageRenderer cannot draw what a window shows (glass,
+// materials over a page, AppKit controls); `{ only: "" }` checks that the snippet compiles and renders.
+// `{ appleFont: true }` runs only on a Mac, because the result depends on glyph widths of the system font.
+// A modifier needs a snippet that shows its effect: a colour filter on black text shows nothing.
+
+const T = 'Text("A")'
+const B = 'Button("A") { }'
+const I = 'Image(systemName: "star")'
+const S = "Color.red.frame(width: 40, height: 40)"
+const G = "Color(red: 0.4, green: 0.5, blue: 0.6).frame(width: 40, height: 40)"
+const LINES = 'Text("One\\nTwo\\nThree\\nFour")'
+
+/** Compared exactly, in light and dark, with Color.resolve(in:). */
+export const colors = ["red", "orange", "yellow", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink", "brown", "gray", "black", "white", "primary", "secondary"]
+/** Colours that differ today, with the backlog item that fixes them. */
+export const knownColors = {
+  item: "P3",
+  light: ["red", "orange", "mint", "teal", "cyan", "blue", "indigo", "purple", "brown", "primary", "secondary"],
+  dark: ["red", "orange", "yellow", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink", "brown", "gray", "primary", "secondary"],
+}
+
+export const rows = [
+  // Order, repeats and stacking
+  [`${T}`],
+  [`${T}.padding().background(.red).padding()`, "P2: size"],
+  [`${T}.background(.red).padding()`, "P2: area colour"],
+  [`${T}.padding().background(.red)`],
+  [`VStack { ${T} }.padding().background(.red).padding()`, "P2: size"],
+  [`${T}.padding(4).background(.red).padding(4).background(.blue)`, "P2: size area colour"],
+  [`${T}.opacity(0.5).background(.red)`, "P2: colour"],
+  [`${T}.background(.red).opacity(0.5)`],
+  [`${T}.foregroundStyle(.red).foregroundStyle(.blue)`, "P2: colour"],
+  [`VStack { ${T}.foregroundStyle(.blue) }.foregroundStyle(.red)`],
+  [`${T}.shadow(color: .red, radius: 0, x: 10).shadow(color: .blue, radius: 0, y: 20)`, "P2: area colour"],
+  [`${S}.rotationEffect(.degrees(20)).rotationEffect(.degrees(25))`, "P2: colour"],
+  [`${S}.offset(x: 5).offset(x: 5)`, "P2: area colour"],
+  [`${S}.offset(x: 20).background(.blue)`, "P2: area colour"],
+  [`${S}.scaleEffect(2).scaleEffect(0.5)`, "P2: area colour"],
+  [`${S}.padding(8).border(.blue, width: 4)`, "P2: size area colour"],
+  [`${S}.frame(width: 60, height: 60).background(.blue).frame(width: 80, height: 80).background(.green)`],
+
+  // Foreground, background and tint
+  [`${T}.color(.red)`, "P4: message"],
+  [`${T}.foregroundColor(.red)`, "P4: compile"],
+  [`${T}.foregroundStyle(.red)`],
+  [`${T}.foregroundStyle(.red.opacity(0.5))`, "P4: compile"],
+  [`${T}.foregroundStyle(.secondary)`, "P3: colour"],
+  [`${T}.foregroundStyle(.tertiary)`, "P6: compile"],
+  [`${T}.foregroundStyle(.red.gradient)`, "P4: compile"],
+  [`${T}.foregroundStyle(.tint)`, "P6: compile"],
+  [`${T}.foregroundStyle(Color.accentColor)`, "P5: throws"],
+  [`${T}.foregroundStyle(.linearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom))`, "P4: compile"],
+  [`${T}.foregroundStyle(.red, .blue)`],
+  [`${T}.foregroundStyle(.tint).tint(.red)`, "P6: compile"],
+  [`${T}.background(.red)`],
+  [`${T}.background(Color.red)`],
+  [`${T}.padding().background(.red, in: Capsule())`, "P6: compile"],
+  [`${T}.padding().background(.red, in: .rect(cornerRadius: 8))`, "P6: compile"],
+  [`${T}.padding().background(.ultraThinMaterial)`, "P6: compile", { only: "size area" }],
+  [`${T}.padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))`, "P6: compile", { only: "size area" }],
+  [`${T}.background { Color.red }`, "P2: colour"],
+  [`${T}.background(.red.opacity(0.2))`, "P4: compile"],
+  [`${S}.overlay(alignment: .top) { ${T} }`],
+  [`${S}.overlay(Circle().stroke(.blue))`, "P4: compile"],
+
+  // Text
+  [`Text("AAAAAAAA")`],
+  [`${T}.font(.body)`, "P7: size colour"],
+  [`${T}.font(.title)`, "P7: size colour"],
+  [`${T}.font(.headline)`, "P7: size colour"],
+  [`VStack { ${T} }.font(.title)`, "P7: size colour"],
+  [`${T}.font(.system(size: 20))`],
+  [`${T}.font(.system(size: 20, weight: .bold, design: .rounded))`],
+  [`${T}.font(.system(.body, design: .monospaced))`, "P4: compile"],
+  [`${T}.font(.title.bold())`, "P4: compile"],
+  [`${T}.font(.title2.weight(.semibold))`, "P4: compile"],
+  [`${T}.font(.body.monospacedDigit())`, "P4: compile"],
+  [`Text("AAAAAAAA").fontWeight(.semibold)`, { appleFont: true }],
+  [`${T}.fontDesign(.rounded)`],
+  [`Text("Condensed").fontWidth(.condensed)`, "P7: size", { appleFont: true }],
+  [`Text("AAAAAAAA").bold()`, { appleFont: true }],
+  [`${T}.italic()`],
+  [`${T}.underline()`],
+  [`${T}.underline(true, color: .red)`],
+  [`${T}.strikethrough()`],
+  [`Text("AAAA").kerning(8)`],
+  [`Text("AAAA").tracking(8)`],
+  [`${T}.baselineOffset(8)`, "P7: size area"],
+  [`Text("iiii").monospaced()`],
+  [`Text("1111").monospacedDigit()`, { appleFont: true }],
+  [`Text("aaaa").textCase(.uppercase)`],
+  [`${LINES}`, "P7: size area colour"],
+  [`${LINES}.lineSpacing(8)`, "P7: size area colour"],
+  [`${LINES}.lineLimit(2)`, "P7: size area colour"],
+  [`${LINES}.lineLimit(1...3)`, "P7: size area colour"],
+  [`${LINES}.multilineTextAlignment(.trailing)`, "P7: size area"],
+  [`Text("A long line that is cut").frame(width: 60).lineLimit(1).truncationMode(.middle)`, "P7: area colour"],
+  [`Text("Shrinks to fit").lineLimit(1).minimumScaleFactor(0.5).frame(width: 50)`, "P7: size area", { appleFont: true }],
+  [`${T}.textSelection(.enabled)`, "P4: compile"],
+  [`${T}.redacted(reason: .placeholder)`, "P6: compile"],
+
+  // Layout
+  [`${S}`],
+  [`${S}.padding()`, "P2: size area colour"],
+  [`${S}.padding(.horizontal)`, "P2: size area colour"],
+  [`${S}.padding(.horizontal, 8)`, "P2: size area colour"],
+  [`${S}.padding([.top, .leading], 8)`, "P2: size area colour"],
+  [`${S}.padding(EdgeInsets(top: 1, leading: 2, bottom: 3, trailing: 4))`, "P6: compile"],
+  [`${S}.frame(maxWidth: .infinity, alignment: .leading)`],
+  [`${S}.frame(minWidth: 60, minHeight: 60, alignment: .topLeading)`],
+  [`Text("A line wider than its frame").fixedSize().frame(width: 50)`, "P7: size area"],
+  [`Text("Wraps in a narrow frame").fixedSize(horizontal: false, vertical: true).frame(width: 50, height: 10)`, { appleFont: true }],
+  [`${S}.position(x: 30, y: 30)`, "P7: size"],
+  [`${S}.offset(x: 10, y: 20)`],
+  [`${S}.offset(CGSize(width: 10, height: 20))`],
+  [`Color.red.aspectRatio(2, contentMode: .fit)`, "P7: size area colour"],
+  [`Circle().fill(.red).scaledToFit().frame(width: 80, height: 40)`, "P7: area colour"],
+  [`${S}.containerRelativeFrame(.horizontal)`, "P4: compile", { only: "" }],
+  [`${S}.safeAreaInset(edge: .bottom) { ${T} }`, "P5: throws"],
+  [`${S}.ignoresSafeArea()`],
+  [`ZStack { Color.blue.frame(width: 20, height: 20).zIndex(1); ${S} }`],
+  [`HStack(spacing: 0) { ${S}.hidden(); Color.blue.frame(width: 20, height: 20) }`],
+  [`HStack { ${S}; Color.blue.frame(width: 20, height: 20) }`, "P7: size area"],
+  [`VStack(alignment: .leading, spacing: 4) { ${S}; Color.blue.frame(width: 20, height: 20) }`],
+
+  // Borders, clipping and effects
+  [`${S}.border(.blue)`],
+  [`${S}.border(.blue, width: 8)`, "P3: colour"],
+  [`${T}.frame(width: 50).border(.red)`, "P3: colour"],
+  [`${S}.cornerRadius(20)`, "P7: colour"],
+  [`${S}.clipShape(Circle())`],
+  [`${S}.frame(width: 80).background(.blue).clipShape(.capsule)`],
+  [`${S}.clipShape(.rect(cornerRadius: 20))`, "P4: compile"],
+  [`${S}.frame(width: 20, height: 20).clipped()`],
+  [`${S}.mask { Circle() }`],
+  [`${S}.mask(Circle())`],
+  [`${S}.shadow(radius: 10)`, "P7: area"],
+  [`${S}.shadow(color: .blue, radius: 0, x: 0, y: 20)`, "P3: colour"],
+  [`${T}.font(.system(size: 40)).shadow(color: .red, radius: 0, x: 0, y: 40)`, "P7: size area colour"],
+  [`${S}.opacity(0.5)`],
+  [`${S}.blur(radius: 4)`],
+  [`${G}.brightness(0.3)`, "P7: colour"],
+  [`${G}.contrast(1.5)`],
+  [`${G}.saturation(0)`],
+  [`${G}.grayscale(1)`],
+  [`${G}.hueRotation(.degrees(90))`],
+  [`${G}.colorInvert()`],
+  [`${G}.colorMultiply(.red)`, "P3: colour"],
+  [`ZStack { ${S}; Color.blue.frame(width: 20, height: 20).blendMode(.multiply) }`],
+  [`${S}.compositingGroup()`],
+  [`${S}.drawingGroup()`],
+  [`${S}.rotationEffect(.degrees(45))`],
+  [`${S}.scaleEffect(1.5)`],
+  [`${T}.font(.system(size: 40)).scaleEffect(x: 1, y: -1)`, "P7: size"],
+  [`${S}.rotation3DEffect(.degrees(60), axis: (x: 0, y: 1, z: 0))`, "P6: compile"],
+  [`${T}.padding().glassEffect()`, "P5: throws", { only: "size" }],
+  [`${S}.contentShape(Rectangle())`, "P5: throws"],
+  [`${S}.help("x")`],
+  [`${T}.preferredColorScheme(.dark)`, { only: "size" }],
+  [`${T}.dynamicTypeSize(.large)`],
+
+  // Shapes
+  [`Circle().fill(.red)`],
+  [`Circle().fill(.red.gradient)`, "P4: compile"],
+  [`Circle().stroke(.red, lineWidth: 8).frame(width: 40, height: 40)`, "P7: area"],
+  [`Circle().strokeBorder(.red, lineWidth: 8).frame(width: 40, height: 40)`, "P4: compile"],
+  [`Circle().trim(from: 0, to: 0.5).stroke(.red, style: StrokeStyle(lineWidth: 8, lineCap: .round)).frame(width: 40, height: 40)`, "P6: compile"],
+  [`Rectangle().fill(.red).frame(width: 40, height: 20)`],
+  [`RoundedRectangle(cornerRadius: 10).fill(.red).frame(width: 40, height: 20)`],
+  [`Capsule().fill(.red).frame(width: 40, height: 20)`],
+  [`Ellipse().fill(.red).frame(width: 40, height: 20)`, "P6: compile"],
+  [`UnevenRoundedRectangle(topLeadingRadius: 20).fill(.red).frame(width: 40, height: 40)`, "P6: compile"],
+
+  // Symbols and controls
+  [`${I}`, "deliberate: compile"],
+  [`${I}.symbolRenderingMode(.hierarchical)`, "P5: throws"],
+  [`${I}.imageScale(.large)`, "P4: compile"],
+  [`${I}.symbolVariant(.fill)`, "P5: throws"],
+  [`${B}.buttonStyle(.plain)`],
+  [`${B}.buttonStyle(.borderless)`, "deliberate: size", { only: "size" }],
+  [`${B}.buttonStyle(.bordered)`, { only: "size" }],
+  [`${B}.buttonStyle(.borderedProminent)`, "P3: colour"],
+  [`${B}.buttonStyle(.borderedProminent).tint(.red)`, "P3: colour"],
+  [`${B}.buttonStyle(.glass)`, "deliberate: size", { only: "size" }],
+  [`${B}.buttonStyle(.bordered).buttonBorderShape(.capsule)`, "P4: compile", { only: "size" }],
+  [`${B}.buttonStyle(.bordered).controlSize(.large)`, "deliberate: size", { only: "size" }],
+  [`${B}.keyboardShortcut(.defaultAction)`, "deliberate: size area colour"],
+  [`Label("A", systemImage: "star").labelStyle(.titleOnly)`, "P5: throws"],
+]
