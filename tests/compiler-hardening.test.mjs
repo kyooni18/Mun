@@ -583,3 +583,17 @@ test("the Vite plugin reports where a .mun syntax error is", () => {
     return true
   })
 })
+
+test("a comment that looks like a call does not reach named-argument lowering", () => {
+  const source = [
+    "// Recent Vaults (the open one checked, or why it couldn't be listed)",
+    "/*",
+    " * Server Vaults (the ones it couldn't list)",
+    " */",
+    "const link = 'https://example.com'; const row = Row(title: link)",
+  ].join("\n")
+  const output = transformMunSource(source)
+  assert.match(output, /Recent Vaults \(the open one/)
+  assert.doesNotMatch(output, /title:\s*link\)/)
+  parses(output)
+})

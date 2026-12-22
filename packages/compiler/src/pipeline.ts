@@ -497,6 +497,13 @@ function ensureImports(source: string, includeViewBuiltins = false): string {
   return result
 }
 
+/** Whether `index` follows a `//` on its line, or sits on a block comment's continuation line. */
+function startsInComment(source: string, index: number): boolean {
+  const lineStart = source.lastIndexOf("\n", index) + 1
+  const before = source.slice(lineStart, index).replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, "")
+  return /^\s*\/?\*/.test(before) || before.includes("//")
+}
+
 export function lowerNamedMunCalls(source: string, registry: InitializerSymbolRegistry = canonicalInitializerSymbols): string {
   // A labeled call must contain a colon. Most host TypeScript modules do not,
   // so avoid even collecting uppercase call candidates in that common case.
@@ -505,7 +512,8 @@ export function lowerNamedMunCalls(source: string, registry: InitializerSymbolRe
   for (const match of source.matchAll(/\b(?:[A-Z][A-Za-z0-9_$]*\.)*[A-Z][A-Za-z0-9_$]*\s*\(/g)) {
     const start = match.index ?? 0
     const callee = /^(?:[A-Z][A-Za-z0-9_$]*\.)*[A-Z][A-Za-z0-9_$]*/.exec(match[0])?.[0]
-    if (!callee) continue
+    // Prose such as `// Recent Vaults (the open one couldn't …)` is not a call.
+    if (!callee || startsInComment(source, start)) continue
     const previous = previousSignificantCharacter(source, start)
     const word = previousWord(source, start)
     const wordBeforeStar = previous === "*" ? previousWord(source, start - 2) : undefined
