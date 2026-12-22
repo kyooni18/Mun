@@ -7,6 +7,7 @@ interface Effects {
   key?: string
   observer?: ResizeObserver
   mutations?: MutationObserver
+  colorSchemeObserver?: MutationObserver
   transformed?: boolean
   variables?: string[]
   /** The props the applied effects were derived from; equal props need no new pass. */
@@ -38,6 +39,7 @@ function updateFilters(element: HTMLElement | SVGElement, state: Effects, style:
   const luminance = style['--mun-luminance-to-alpha'] === '1'
   if (multiplies.length === 0 && !luminance) {
     state.svg?.remove(); state.svg = undefined; state.key = undefined
+    state.colorSchemeObserver?.disconnect(); state.colorSchemeObserver = undefined
     for (const variable of state.variables ?? []) element.style.removeProperty(variable)
     state.variables = []
     element.style.removeProperty('--mun-luminance-filter')
@@ -48,6 +50,7 @@ function updateFilters(element: HTMLElement | SVGElement, state: Effects, style:
   const key = JSON.stringify([colors, luminance])
   if (state.key === key) return
   state.svg?.remove()
+  state.colorSchemeObserver?.disconnect(); state.colorSchemeObserver = undefined
   for (const variable of state.variables ?? []) element.style.removeProperty(variable)
   state.variables = colors.map(([name]) => name)
   const svg = document.createElementNS(svgNS, 'svg')
@@ -67,7 +70,23 @@ function updateFilters(element: HTMLElement | SVGElement, state: Effects, style:
     defs.append(node)
     return node
   }
+  // Keep adaptive colors in CSS. Canvas fillStyle only accepts resolved colors,
+  // and baking a palette into transfer slopes would freeze the system scheme.
+  let adaptive = false
   for (const [variable, color] of colors) {
+    if (color.includes('light-dark(')) {
+      adaptive = true
+      const node = filter('multiply')
+      const flood = document.createElementNS(svgNS, 'feFlood')
+      flood.style.setProperty('flood-color', color)
+      const multiply = document.createElementNS(svgNS, 'feComposite')
+      multiply.setAttribute('in', 'SourceGraphic')
+      multiply.setAttribute('operator', 'arithmetic')
+      multiply.setAttribute('k1', '1')
+      node.append(flood, multiply)
+      element.style.setProperty(variable, `url("#${node.id}")`)
+      continue
+    }
     const channels = colorChannels(document, color)
     if (channels) {
       const node = filter('multiply')
@@ -89,6 +108,20 @@ function updateFilters(element: HTMLElement | SVGElement, state: Effects, style:
     element.style.setProperty('--mun-luminance-filter', `url("#${node.id}")`)
   } else element.style.removeProperty('--mun-luminance-filter')
   document.body.append(svg)
+  if (adaptive) {
+    const view = document.defaultView!
+    // Definitions live outside the rendered subtree. Mirror the scope's allowed
+    // schemes so the browser can select light/dark without committing the view.
+    const syncScheme = () => {
+      svg.style.colorScheme = view.getComputedStyle(element).colorScheme
+    }
+    syncScheme()
+    const observer = new view.MutationObserver(syncScheme)
+    for (let scope: Element | null = element; scope; scope = scope.parentElement) {
+      observer.observe(scope, { attributes: true, attributeFilter: ['class', 'style'] })
+    }
+    state.colorSchemeObserver = observer
+  }
   state.svg = svg; state.key = key
 }
 
@@ -154,6 +187,6 @@ export function disposeVisualEffects(element: Element): void {
   const state = effects.get(element)
   if (!state) return
   state.cancelled = true
-  state.svg?.remove(); state.observer?.disconnect(); state.mutations?.disconnect()
+  state.svg?.remove(); state.observer?.disconnect(); state.mutations?.disconnect(); state.colorSchemeObserver?.disconnect()
   effects.delete(element)
 }

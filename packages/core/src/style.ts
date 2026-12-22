@@ -63,25 +63,25 @@ function initializable<T extends new (...args: any[]) => object>(type: T): T & (
 }
 
 class ColorValue {
-  // Fixed sRGB values, matching the native color palette.
+  // macOS SwiftUI’s standard appearance, as resolved by Color.resolve(in:).
   static readonly black = new ColorValue("#000000")
-  static readonly blue = new ColorValue("#007AFF")
-  static readonly brown = new ColorValue("#A2845E")
+  static readonly blue = new ColorValue("light-dark(#0088FF, #0091FF)")
+  static readonly brown = new ColorValue("light-dark(#AC7F5E, #B78A66)")
   static readonly clear = new ColorValue("#00000000")
-  static readonly cyan = new ColorValue("#32ADE6")
-  static readonly gray = new ColorValue("#8E8E93")
-  static readonly green = new ColorValue("#34C759")
-  static readonly indigo = new ColorValue("#5856D6")
-  static readonly mint = new ColorValue("#00C7BE")
-  static readonly orange = new ColorValue("#FF9500")
-  static readonly pink = new ColorValue("#FF2D55")
-  static readonly primary = new ColorValue("#F0F0F7")
-  static readonly purple = new ColorValue("#AF52DE")
-  static readonly red = new ColorValue("#FF3B30")
-  static readonly secondary = new ColorValue("#F0F0F799")
-  static readonly teal = new ColorValue("#30B0C7")
+  static readonly cyan = new ColorValue("light-dark(#00C0E8, #3CD3FE)")
+  static readonly gray = new ColorValue("light-dark(#8E8E93, #98989D)")
+  static readonly green = new ColorValue("light-dark(#34C759, #30D158)")
+  static readonly indigo = new ColorValue("light-dark(#6155F5, #6D7CFF)")
+  static readonly mint = new ColorValue("light-dark(#00C8B3, #00DAC3)")
+  static readonly orange = new ColorValue("light-dark(#FF8D28, #FF9230)")
+  static readonly pink = new ColorValue("light-dark(#FF2D55, #FF375F)")
+  static readonly primary = new ColorValue("light-dark(#000000D8, #FFFFFFD8)")
+  static readonly purple = new ColorValue("light-dark(#CB30E0, #DB34F2)")
+  static readonly red = new ColorValue("light-dark(#FF383C, #FF4245)")
+  static readonly secondary = new ColorValue("light-dark(#0000007F, #FFFFFF8C)")
+  static readonly teal = new ColorValue("light-dark(#00C3D0, #00D2E0)")
   static readonly white = new ColorValue("#FFFFFF")
-  static readonly yellow = new ColorValue("#FFCC00")
+  static readonly yellow = new ColorValue("light-dark(#FFCC00, #FFD600)")
   readonly kind = "solid" as const
   readonly value: string
 

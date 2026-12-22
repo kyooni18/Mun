@@ -26,13 +26,6 @@ const LINES = 'Text("One\\nTwo\\nThree\\nFour")'
 
 /** Compared exactly, in light and dark, with Color.resolve(in:). */
 export const colors = ["red", "orange", "yellow", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink", "brown", "gray", "black", "white", "primary", "secondary"]
-/** Colours that differ today, with the backlog item that fixes them. */
-export const knownColors = {
-  item: "P3",
-  light: ["red", "orange", "mint", "teal", "cyan", "blue", "indigo", "purple", "brown", "primary", "secondary"],
-  dark: ["red", "orange", "yellow", "green", "mint", "teal", "cyan", "blue", "indigo", "purple", "pink", "brown", "gray", "primary", "secondary"],
-}
-
 export const rows = [
   // Order, repeats and stacking
   [`${T}`],
@@ -66,7 +59,7 @@ export const rows = [
   [`${T}.padding().background(.red).cornerRadius(8).padding().background(.blue)`],
   [`${S}.offset(x: 20).background(.blue)`],
   [`${S}.scaleEffect(2).scaleEffect(0.5)`],
-  [`${S}.padding(8).border(.blue, width: 4)`, "P7: size area colour"],
+  [`${S}.padding(8).border(.blue, width: 4)`, "P7: size area"],
   [`${S}.frame(width: 60, height: 60).background(.blue).frame(width: 80, height: 80).background(.green)`],
 
   // Foreground, background and tint
@@ -74,7 +67,7 @@ export const rows = [
   [`${T}.foregroundColor(.red)`, "P4: compile"],
   [`${T}.foregroundStyle(.red)`],
   [`${T}.foregroundStyle(.red.opacity(0.5))`, "P4: compile"],
-  [`${T}.foregroundStyle(.secondary)`, "P3: colour"],
+  [`${T}.foregroundStyle(.secondary)`],
   [`${T}.foregroundStyle(.tertiary)`, "P6: compile"],
   [`${T}.foregroundStyle(.red.gradient)`, "P4: compile"],
   [`${T}.foregroundStyle(.tint)`, "P6: compile"],
@@ -155,8 +148,8 @@ export const rows = [
 
   // Borders, clipping and effects
   [`${S}.border(.blue)`],
-  [`${S}.border(.blue, width: 8)`, "P3: colour"],
-  [`${T}.frame(width: 50).border(.red)`, "P3: colour"],
+  [`${S}.border(.blue, width: 8)`],
+  [`${T}.frame(width: 50).border(.red)`],
   [`${S}.cornerRadius(20)`, "P7: colour"],
   [`${S}.clipShape(Circle())`],
   [`${S}.frame(width: 80).background(.blue).clipShape(.capsule)`],
@@ -165,7 +158,7 @@ export const rows = [
   [`${S}.mask { Circle() }`],
   [`${S}.mask(Circle())`],
   [`${S}.shadow(radius: 10)`, "P7: area"],
-  [`${S}.shadow(color: .blue, radius: 0, x: 0, y: 20)`, "P3: colour"],
+  [`${S}.shadow(color: .blue, radius: 0, x: 0, y: 20)`],
   [`${T}.font(.system(size: 40)).shadow(color: .red, radius: 0, x: 0, y: 40)`, "P7: size area colour"],
   [`${S}.opacity(0.5)`],
   [`${S}.blur(radius: 4)`],
@@ -175,7 +168,7 @@ export const rows = [
   [`${G}.grayscale(1)`],
   [`${G}.hueRotation(.degrees(90))`],
   [`${G}.colorInvert()`],
-  [`${G}.colorMultiply(.red)`, "P3: colour"],
+  [`${G}.colorMultiply(.red)`],
   [`ZStack { ${S}; Color.blue.frame(width: 20, height: 20).blendMode(.multiply) }`],
   [`${S}.compositingGroup()`],
   [`${S}.drawingGroup()`],
@@ -209,8 +202,8 @@ export const rows = [
   [`${B}.buttonStyle(.plain)`],
   [`${B}.buttonStyle(.borderless)`, "deliberate: size", { only: "size" }],
   [`${B}.buttonStyle(.bordered)`, { only: "size" }],
-  [`${B}.buttonStyle(.borderedProminent)`, "P3: colour"],
-  [`${B}.buttonStyle(.borderedProminent).tint(.red)`, "P3: colour"],
+  [`${B}.buttonStyle(.borderedProminent)`],
+  [`${B}.buttonStyle(.borderedProminent).tint(.red)`],
   [`${B}.buttonStyle(.glass)`, "deliberate: size", { only: "size" }],
   [`${B}.buttonStyle(.bordered).buttonBorderShape(.capsule)`, "P4: compile", { only: "size" }],
   [`${B}.buttonStyle(.bordered).controlSize(.large)`, "deliberate: size", { only: "size" }],

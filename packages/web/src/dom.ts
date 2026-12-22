@@ -58,6 +58,7 @@ import { compileHtmlRow, primitiveRowValues, type HtmlRowWriter } from "./row-ht
 import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
 import { disposeContinuousCorners } from "./continuous-corners.js"
 import { disposeTextLayout, noteAuthoredText } from "./text-layout.js"
+import { installColorScheme } from "./color-scheme.js"
 import { disposeVisualEffects } from "./visual-effects.js"
 import { disposeBuiltinControls } from "./controls.js"
 import { disposeAccessibilityElement } from "./accessibility.js"
@@ -2234,6 +2235,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
   const canMaterializeDOM = typeof document?.createElement === "function" && typeof (container as Element & { replaceChildren?: unknown }).replaceChildren === "function"
 
   if (canMaterializeDOM) {
+    installColorScheme(document)
     const context: DomRenderContext = {
       document,
       experimentalResidentCompute,

@@ -169,6 +169,9 @@ A patch to the row builds it the same way.
 - **Modifier order (December 2026)** added 4.8 KB gzip to the comparison entry
   (125.7 → 130.5 KB). Mount, update and `benchmarks/modifiers.mjs` times did not
   move beyond noise.
+- **Adaptive system colors (December 2026)** added about 0.6 KB gzip to the
+  comparison entry (130.5 → 131.0 KB). The browser selects the palette in CSS
+  without re-rendering the view.
 - **Bundle:** the Web renderer statically imports GPU island (about 11 KB gzip)
   and content transition (about 7 KB) support. Loading them lazily would change
   mount timing.

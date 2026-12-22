@@ -693,7 +693,10 @@ function lowerNamedModifierCalls(source: string): string {
       // Font values keep their Swift labels (`.system(size:weight:design:)`)
       // until the Font-specific lowering reads them.
       if (candidate.name === "font") return lowerImplicitMemberShorthand(value, "Font")
-      return lowerImplicitMemberShorthand(lowerShorthand(value), ["foregroundStyle", "foreground", "background", "fill", "stroke"].includes(candidate.name) ? "ShapeStyle" : undefined)
+      const shapeStyle = ["foregroundStyle", "foreground", "background", "backgroundStyle", "fill", "stroke", "border"].includes(candidate.name)
+      const color = (label === "color" && ["shadow", "underline", "strikethrough"].includes(candidate.name))
+        || candidate.name === "tint" || candidate.name === "colorMultiply"
+      return lowerImplicitMemberShorthand(lowerShorthand(value), shapeStyle ? "ShapeStyle" : color ? "Color" : undefined)
     }
     const positional = entries.filter(entry => !entry.label).map(entry => lowerModifierValue(entry.value))
     const named = new Map<string, string>()

@@ -40,9 +40,16 @@ Each overload carries three independent facts.
 **Web** — *web parity*, *web approximation* (browser semantics stand in), or
 *web unsupported*.
 
-Global divergences apply everywhere and are listed once in the report:
-`localization` (titles are plain Strings), `appearance` (fixed dark palette),
-`defaultMetrics` (stack spacing 8, padding 16, Spacer 8) and `typography`.
+The native divergences in the report cover localization, the fixed dark
+appearance, default metrics and typography.
+
+On the web, named system colors use the standard macOS SwiftUI palette in both
+appearances. They follow the browser’s color scheme and a
+`.preferredColorScheme(.light)` or `.preferredColorScheme(.dark)` scopes the
+override to its view and descendants. Explicit CSS color strings keep their CSS
+meaning. The DOM renderer installs the default scheme once per document. An SSR
+HTML shell can include `<meta name="color-scheme" content="light dark">` in its
+head so the first paint follows the scheme.
 
 ## Source of truth
 

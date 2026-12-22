@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 import { munPlugin } from "@mun-ui/vite"
 import { createServer } from "vite"
 import { CANVAS, openBrowser } from "./measure.mjs"
-import { colors, knownColors, rows } from "./table.mjs"
+import { colors, rows } from "./table.mjs"
 
 const option = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined
 const filter = option("--filter") ?? ""
@@ -53,7 +53,8 @@ const server = await createServer({
   logLevel: "silent",
   root,
   plugins: [{ name: "cases", enforce: "pre", resolveId: id => sources.has(id) ? id : undefined, load: id => sources.get(id) }, munPlugin()],
-  server: { port: 0, host: "127.0.0.1" },
+  optimizeDeps: { noDiscovery: true },
+  server: { port: 0, host: "127.0.0.1", ws: false },
 })
 await server.listen()
 const { browser, context, measure } = await openBrowser()
@@ -67,9 +68,12 @@ try {
   const draw = async (url, { points, scheme = "light", name } = {}) => {
     await page.emulateMedia({ colorScheme: scheme })
     const size = await page.evaluate(url => window.show(url), url)
+    return { size, ...await sample(points, name) }
+  }
+  const sample = async (points, name) => {
     const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: CANVAS, height: CANVAS } })
     if (images && name) writeFileSync(join(images, `${name}.png`), png)
-    return { size, ...await measure(png, points) }
+    return measure(png, points)
   }
   const firstLine = error => String(error.message ?? error).split("\n")[0]
 
@@ -104,17 +108,32 @@ try {
     else (found.compile ? rejected : known).push([snippet, `${note.split(":")[0]}  ${details}`])
   }
 
+  if (["Color.red", "colorMultiply", "preferredColorScheme"].some(name => name.includes(filter))) {
+    // The same mounted effect should follow the browser's scheme. The outer
+    // modifier then forces dark even when the browser is set to light.
+    const snippet = "Color.white.frame(width: 40, height: 40).colorMultiply(.red)"
+    const points = [[CANVAS / 2, CANVAS / 2]]
+    const light = await draw(source(snippet), { points })
+    await page.emulateMedia({ colorScheme: "dark" })
+    const dark = await sample(points)
+    const forced = await draw(source(`VStack { ${snippet} }.preferredColorScheme(.dark)`), { points })
+    for (const [label, image, position] of [["light", light, 0], ["dark", dark, 1], ["forced dark", forced, 1]]) {
+      const actual = image.points[0][2]
+      const expected = swiftui.colors.red[position].slice(1)
+      if (colourGap(actual, expected) <= 2) matches++
+      else problems.push([snippet, `${label}: ${actual}, SwiftUI ${expected}`])
+    }
+  }
+
   for (const [position, scheme] of ["light", "dark"].entries()) {
-    const wrong = []
     for (const name of colors) {
       if (!`Color.${name}`.includes(filter)) continue
       const expected = channels(swiftui.colors[name][position].slice(1))
       const premultiplied = expected.map((value, index) => index < 3 ? value * expected[3] / 255 : value)
       const [[, , actual]] = (await draw(source(`Color.${name}.frame(width: 40, height: 40)`), { points: [[CANVAS / 2, CANVAS / 2]], scheme })).points
       const same = channels(actual).every((value, index) => Math.abs(value - premultiplied[index]) <= 2)
-      const listed = knownColors[scheme].includes(name)
-      if (same !== listed) { if (same) matches++; else wrong.push(name) } else problems.push([`Color.${name}`, same ? `${scheme}: matches SwiftUI but is still listed in knownColors` : `${scheme}: ${actual} premultiplied, SwiftUI ${swiftui.colors[name][position]}`])
-      if (!same && listed) known.push([`Color.${name}`, `${knownColors.item}  ${scheme}: ${actual} premultiplied, SwiftUI ${swiftui.colors[name][position]}`])
+      if (same) matches++
+      else problems.push([`Color.${name}`, `${scheme}: ${actual} premultiplied, SwiftUI ${swiftui.colors[name][position]}`])
     }
   }
 } finally {

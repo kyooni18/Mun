@@ -257,8 +257,8 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "fontDesign": result = { style: { fontFamily: value === "serif" ? "ui-serif, Georgia, serif" : value === "rounded" ? "ui-rounded, system-ui, sans-serif" : value === "monospaced" ? "ui-monospace, SFMono-Regular, Menlo, monospace" : value === "default" ? "system-ui, -apple-system, sans-serif" : undefined } }; break
     case "fontWidth": result = { style: { fontStretch: value === "compressed" ? "50%" : value === "condensed" ? "75%" : value === "expanded" ? "125%" : "100%" } }; break
     case "italic": result = { style: { fontStyle: value === false ? "normal" : "italic" } }; break
-    case "underline": result = { style: value === false ? { textDecorationLine: "none" } : { textDecorationLine: "underline", textDecorationStyle: modifier.arguments[1] ?? "solid", textDecorationColor: modifier.arguments[2] ?? undefined } }; break
-    case "strikethrough": result = { style: value === false ? { textDecorationLine: "none" } : { textDecorationLine: "line-through", textDecorationStyle: modifier.arguments[1] ?? "solid", textDecorationColor: modifier.arguments[2] ?? undefined } }; break
+    case "underline": result = { style: value === false ? { textDecorationLine: "none" } : { textDecorationLine: "underline", textDecorationStyle: modifier.arguments[1] ?? "solid", textDecorationColor: modifier.arguments[2] == null ? undefined : String(modifier.arguments[2]) } }; break
+    case "strikethrough": result = { style: value === false ? { textDecorationLine: "none" } : { textDecorationLine: "line-through", textDecorationStyle: modifier.arguments[1] ?? "solid", textDecorationColor: modifier.arguments[2] == null ? undefined : String(modifier.arguments[2]) } }; break
     case "monospaced": result = { style: value === false ? {} : { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" } }; break
     case "monospacedDigit": result = { style: { fontVariantNumeric: "tabular-nums" } }; break
     case "kerning":
@@ -357,7 +357,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "drawingGroup": result = { style: { isolation: "isolate", contain: "paint" } }; break
     case "luminanceToAlpha": result = { style: { filter: `${filterTemplate} grayscale(1)` } }; break
     case "tint": {
-      const tint = typeof value === "string" ? value : undefined
+      const tint = value == null ? undefined : String(value)
       result = { style: { accentColor: tint ?? "auto", "--mun-tint": tint ?? "initial" } }
       break
     }

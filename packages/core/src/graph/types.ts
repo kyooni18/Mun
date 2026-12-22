@@ -9,7 +9,7 @@ import type { ViewBuilderClosure, ViewType } from "./initializers.js"
 import type { munForeignComponent, munInitializers, munView } from "./symbols.js"
 import type { Transition } from "../transition.js"
 import type { ContentTransition } from "../content-transition.js"
-import type { Font, ShapeStyle } from "../style.js"
+import type { Font, ShapeStyle, Color } from "../style.js"
 
 export type ViewGraphLeaf = string | number | bigint | boolean | null | undefined
 export type ViewGraphValue = ViewGraphLeaf | ViewNode | readonly ViewGraphValue[]
@@ -454,8 +454,8 @@ export interface Modifiers {
   fontDesign(value: FontDesign | null): ModifiableViewNode
   fontWidth(value: FontWidth): ModifiableViewNode
   italic(isActive?: boolean): ModifiableViewNode
-  underline(isActive?: boolean, pattern?: string, color?: string | null): ModifiableViewNode
-  strikethrough(isActive?: boolean, pattern?: string, color?: string | null): ModifiableViewNode
+  underline(isActive?: boolean, pattern?: string, color?: Color | string | null): ModifiableViewNode
+  strikethrough(isActive?: boolean, pattern?: string, color?: Color | string | null): ModifiableViewNode
   monospaced(isActive?: boolean): ModifiableViewNode
   monospacedDigit(): ModifiableViewNode
   kerning(value: number): ModifiableViewNode
@@ -519,8 +519,8 @@ export interface Modifiers {
   cornerRadius(radius: Length, antialiased?: boolean): ModifiableViewNode
   /** Lets an Image fill the size it is proposed (e.g. by `frame`) instead of keeping its intrinsic size. */
   resizable(): ModifiableViewNode
-  border(style: string, width?: Length): ModifiableViewNode
-  shadow(color: string | undefined, radius: number, x?: number, y?: number): ModifiableViewNode
+  border(style: Color | string, width?: Length): ModifiableViewNode
+  shadow(color: Color | string | undefined, radius: number, x?: number, y?: number): ModifiableViewNode
   blur(radius: number, opaque?: boolean): ModifiableViewNode
   brightness(value: number): ModifiableViewNode
   contrast(value: number): ModifiableViewNode
@@ -528,13 +528,13 @@ export interface Modifiers {
   grayscale(value: number): ModifiableViewNode
   hueRotation(value: number): ModifiableViewNode
   colorInvert(): ModifiableViewNode
-  colorMultiply(value: string): ModifiableViewNode
+  colorMultiply(value: Color | string): ModifiableViewNode
   blendMode(value: BlendMode): ModifiableViewNode
   compositingGroup(): ModifiableViewNode
   drawingGroup(opaque?: boolean, colorMode?: string): ModifiableViewNode
   luminanceToAlpha(): ModifiableViewNode
-  tint(value: string | null): ModifiableViewNode
-  backgroundStyle(value: string): ModifiableViewNode
+  tint(value: Color | string | null): ModifiableViewNode
+  backgroundStyle(value: ShapeStyle): ModifiableViewNode
   dynamicTypeSize(value: string): ModifiableViewNode
   disabled(value: boolean): ModifiableViewNode
   hidden(): ModifiableViewNode

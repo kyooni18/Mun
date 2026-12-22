@@ -343,7 +343,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "hidden": style = { visibility: "hidden" }; break
     case "allowsHitTesting": style = value === false ? { "pointer-events": "none", "--mun-hit-testing": "none" } : { "pointer-events": "var(--mun-hit-testing, auto)" }; break
     case "pointerStyle": { const cursor = pointerStyleCursor(value); style = cursor === undefined ? {} : { cursor }; break }
-    case "preferredColorScheme": style = value === "light" || value === "dark" ? { "color-scheme": String(value) } : { "color-scheme": "normal" }; break
+    case "preferredColorScheme": style = value === "light" || value === "dark" ? { "color-scheme": String(value) } : { "color-scheme": "inherit" }; break
     case "controlSize": style = { "--mun-control-size": String(value) }; break
     case "buttonStyle": style = { "--mun-button-style": String(value) }; break
     case "toggleStyle": style = { "--mun-toggle-style": String(value) }; break

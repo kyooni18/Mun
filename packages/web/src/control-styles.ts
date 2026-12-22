@@ -1,3 +1,5 @@
+import { Color } from "@mun-ui/core"
+
 /** Named browser themes. These preserve native HTML controls and their input semantics. */
 const supportedStyles = {
   controlSize: ["mini", "small", "regular", "large", "extraLarge"],
@@ -45,7 +47,7 @@ const list = ':where([data-mun="List"])'
 const label = ':where([data-mun="Label"])'
 const progress = ':where([data-mun="ProgressView"])>progress'
 const toggle = ':where([data-mun="Toggle"]) input[type="checkbox"]'
-const accent = 'var(--mun-tint, #1769e0)'
+const accent = `var(--mun-tint, ${Color.blue})`
 const line = 'color-mix(in srgb, currentColor 25%, transparent)'
 
 const buttonBase = {
@@ -109,7 +111,7 @@ function groupedFormCSS(): string[] {
     `${form} :where([data-mun="Toggle"]:not([data-mun-toggle-style="checkbox"])){display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:12px}`,
     `${switchInput}{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:26px;height:15px;margin:0;border:0;border-radius:999px;background:${fill}}`,
     `${switchInput}::before{content:"";position:absolute;top:1px;left:1px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 .5px 2px rgba(0,0,0,.3)}`,
-    `${switchInput}:checked{background:var(--mun-tint,#1769e0)}`,
+    `${switchInput}:checked{background:${accent}}`,
     `${switchInput}:checked::before{transform:translateX(11px)}`,
     `${form} :where(input[data-mun="TextField"],input[data-mun="SecureField"]){appearance:none;-webkit-appearance:none;border:0;background:transparent;color:inherit;font:inherit;text-align:end;padding:2px 0}`,
     `${form} :where(select[data-mun="Picker"]){font:inherit;max-width:100%}`,
@@ -138,13 +140,13 @@ export const controlStylesCSS = [
   theme('buttonStyle', 'bordered', { ...buttonBase, 'button-border': `1px solid ${line}`, 'button-background': 'color-mix(in srgb, currentColor 7%, transparent)' }),
   theme('buttonStyle', 'borderedProminent', { ...buttonBase, 'button-background': 'initial', 'button-color': 'white' }),
   theme('buttonStyle', 'link', { ...buttonBase, 'button-color': 'initial', 'button-decoration': 'underline', 'button-padding-y': '0px', 'button-padding-x': '0px', 'button-border': '0px solid transparent' }),
-  scope('buttonStyle', button, 'appearance:var(--mun-button-appearance);background:var(--mun-button-background,var(--mun-tint,#1769e0));color:var(--mun-button-color,var(--mun-tint,#1769e0));border:var(--mun-button-border,revert);border-radius:var(--mun-button-radius,revert);padding:var(--mun-button-padding-y,var(--mun-control-padding-y,4px)) var(--mun-button-padding-x,var(--mun-control-padding-x,10px));text-decoration:var(--mun-button-decoration);font-family:inherit;cursor:pointer'),
+  scope('buttonStyle', button, `appearance:var(--mun-button-appearance);background:var(--mun-button-background,${accent});color:var(--mun-button-color,${accent});border:var(--mun-button-border,revert);border-radius:var(--mun-button-radius,revert);padding:var(--mun-button-padding-y,var(--mun-control-padding-y,4px)) var(--mun-button-padding-x,var(--mun-control-padding-x,10px));text-decoration:var(--mun-button-decoration);font-family:inherit;cursor:pointer`),
   scope('buttonStyle', `${button}:disabled`, 'cursor:default;opacity:0.5'),
 
   ...['automatic', 'checkbox'].map(value => theme('toggleStyle', value, toggleBase)),
   theme('toggleStyle', 'switch', { ...toggleBase, 'toggle-appearance': 'none', 'toggle-width': '2.25em', 'toggle-height': '1.25em', 'toggle-background': 'GrayText', 'toggle-checked-background': 'initial', 'toggle-radius': '999px', 'toggle-border': '1px solid transparent', 'toggle-thumb': '""' }),
   scope('toggleStyle', toggle, 'appearance:var(--mun-toggle-appearance);position:relative;vertical-align:middle;box-sizing:border-box;width:var(--mun-toggle-width);height:var(--mun-toggle-height);background:var(--mun-toggle-background);border:var(--mun-toggle-border,revert);border-radius:var(--mun-toggle-radius);accent-color:var(--mun-tint,auto)'),
-  scope('toggleStyle', `${toggle}:checked`, 'background:var(--mun-toggle-checked-background,var(--mun-tint,#1769e0))'),
+  scope('toggleStyle', `${toggle}:checked`, `background:var(--mun-toggle-checked-background,${accent})`),
   scope('toggleStyle', `${toggle}::before`, 'content:var(--mun-toggle-thumb);position:absolute;inset-block-start:0.1em;inset-inline-start:0.1em;width:0.9em;height:0.9em;border-radius:50%;background:white;pointer-events:none;transform:translateX(0)'),
   scope('toggleStyle', `${toggle}:checked::before`, 'transform:translateX(1em)'),
   scope('toggleStyle', `${toggle}:dir(rtl):checked::before`, 'transform:translateX(-1em)'),
@@ -158,9 +160,9 @@ export const controlStylesCSS = [
   ':where([data-mun="Picker"][data-mun-picker-style="segmented"]){gap:0;border:1px solid GrayText;border-radius:0.5em;overflow:hidden}',
   ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label{position:relative;padding:0.25em 0.75em;cursor:pointer}',
   ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label + label{border-inline-start:1px solid GrayText}',
-  ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label:has(input:checked){background:var(--mun-tint,#1769e0);color:white}',
+  `:where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label:has(input:checked){background:${accent};color:white}`,
   ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) input{position:absolute;opacity:0;pointer-events:none}',
-  ':where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label:has(input:focus-visible){outline:2px solid var(--mun-tint,#1769e0);outline-offset:-2px}',
+  `:where([data-mun="Picker"][data-mun-picker-style="segmented"]) > label:has(input:focus-visible){outline:2px solid ${accent};outline-offset:-2px}`,
 
   theme('textFieldStyle', 'automatic', fieldBase),
   theme('textFieldStyle', 'plain', { ...fieldBase, 'field-appearance': 'none', 'field-background': 'transparent', 'field-color': 'currentColor', 'field-border': '0px solid transparent', 'field-padding-y': '0px', 'field-padding-x': '0px' }),

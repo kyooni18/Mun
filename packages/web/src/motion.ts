@@ -920,8 +920,8 @@ export function cancelDomStyleAnimation(element: Element, property: string): voi
   dropChannel(element, property)
 }
 
-function hasCssVariable(value: StyleValue): boolean {
-  return typeof value === "string" && value.includes("var(")
+function needsComputedStyle(value: StyleValue): boolean {
+  return typeof value === "string" && (value.includes("var(") || value.includes("light-dark("))
 }
 
 function computedStyleValue(element: Element, property: string): string | undefined {
@@ -1008,12 +1008,11 @@ function animateDomStyleWithPlan(
     dropChannel(element, property)
     return false
   }
-  // A `var()` value has no numeric form to interpolate. Animate between the computed
-  // values instead and write the authored value once the motion settles, so a later
-  // change to the variable (a theme switch) still applies.
+  // Theme-dependent values need to resolve in this element before interpolation.
+  // Restore the authored value when motion settles so later theme changes still apply.
   // Both ends go through computed style so they share one serialization
   // (`transparent` and `var(--scrim)` on `background` both become full shorthands).
-  const authored = hasCssVariable(from) || hasCssVariable(to) ? String(to) : undefined
+  const authored = needsComputedStyle(from) || needsComputedStyle(to) ? String(to) : undefined
   if (authored !== undefined) {
     const presented = computedStyleValue(element, property)
     const resolved = resolvedStyleValue(element, property, authored, from)
