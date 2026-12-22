@@ -13,52 +13,48 @@ struct App: View {
   @State private var slow = false
 
   var body: some View {
-    ZStack {
-      // MUN-GAP: the first .background(color) change after mount is not animated.
-      Rectangle().fill(figure.ground)
-      VStack(spacing: 0) {
-        HStack {
-          ZStack(alignment: .leading) {
-            Text(figure.id)
-              .font(.system(size: 34, weight: .bold))
-              .id(figure.id)
-              .transition(.asymmetric(
-                insertion: .move(edge: .bottom).combined(with: .opacity),
-                removal: .move(edge: .top).combined(with: .opacity)
-              ))
-          }
-          Spacer()
-          Toggle("Slow motion", isOn: $slow)
-            .toggleStyle(.switch)
-            .tint(figure.ink)
+    VStack(spacing: 0) {
+      HStack {
+        ZStack(alignment: .leading) {
+          Text(figure.id)
+            .font(.system(size: 34, weight: .bold))
+            .id(figure.id)
+            .transition(.asymmetric(
+              insertion: .move(edge: .bottom).combined(with: .opacity),
+              removal: .move(edge: .top).combined(with: .opacity)
+            ))
         }
-        .padding(24)
-
-        GeometryReader { proxy in
-          Tangram(
-            index: index,
-            angles: angles,
-            spread: spread,
-            slow: slow,
-            unit: Math.min(proxy.size.width / 6.8, proxy.size.height / 6.1, 120)
-          )
-          .frame(width: proxy.size.width, height: proxy.size.height)
-        }
-        .onTapGesture { show(index + 1) }
-        .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
-          spread = pressing ? 0.2 : 0
-        })
-
-        HStack(spacing: 0) {
-          ForEach(figures, id: \.id) { item in
-            FigureButton(item: item, selected: item.id === figure.id, action: { show(figures.indexOf(item)) })
-          }
-        }
-        .padding(.vertical, 20)
+        Spacer()
+        Toggle("Slow motion", isOn: $slow)
+          .toggleStyle(.switch)
+          .tint(figure.ink)
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(24)
+
+      GeometryReader { proxy in
+        Tangram(
+          index: index,
+          angles: angles,
+          spread: spread,
+          slow: slow,
+          unit: Math.min(proxy.size.width / 6.8, proxy.size.height / 6.1, 120)
+        )
+        .frame(width: proxy.size.width, height: proxy.size.height)
+      }
+      .onTapGesture { show(index + 1) }
+      .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
+        spread = pressing ? 0.2 : 0
+      })
+
+      HStack(spacing: 0) {
+        ForEach(figures, id: \.id) { item in
+          FigureButton(item: item, selected: item.id === figure.id, action: { show(figures.indexOf(item)) })
+        }
+      }
+      .padding(.vertical, 20)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(figure.ground)
     .clipped()
     .foregroundStyle(figure.ink)
     .onKeyPress(.rightArrow) { show(index + 1) }
