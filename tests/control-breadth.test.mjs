@@ -14,6 +14,11 @@ const source = String.raw`struct P: View {
         ForEach(1...2, id: \.self) { i in Text("c\(i)") }
       }
       Picker("Pick", selection: $choice) { Text("A").tag("a"); Text("B").tag("b") }.pickerStyle(.segmented)
+      Picker("Rows", selection: $choice) {
+        ForEach(["a", "b"], id: \.self) { name in Text(name).tag(name) }
+        if (choice !== "z") { Text("New").tag("c") }
+        if (choice === "z") { Text("Never").tag("z") }
+      }
       Text("chose \(choice)")
     }
   }
@@ -35,6 +40,12 @@ test("range ForEach, two-axis ScrollView and segmented Picker compile and work",
   radios[1].click()
   await flush()
   assert.match(root.textContent, /chose b/)
+  const select = root.querySelector('select[aria-label="Rows"]')
+  assert.deepEqual([...select.options].map(option => option.textContent), ["a", "b", "New"])
+  select.value = "c"
+  select.dispatchEvent(new dom.window.Event("change", { bubbles: true }))
+  await flush()
+  assert.match(root.textContent, /chose c/)
 })
 
 test("Slider takes a SwiftUI title as its accessible name", async () => {
@@ -46,4 +57,15 @@ export default S()`, "TitledSlider")).default
   const html = renderToHTML(slider)
   assert.match(html, /aria-label="Fold"/)
   assert.match(html, /max="1"[^>]*step="0.01"/)
+})
+
+test("a body listing several Views renders all of them", async () => {
+  const app = (await loadMun(`struct P: View {
+  var body: some View {
+    Text("first")
+    Text("second")
+  }
+}
+export default P()`, "Siblings")).default
+  assert.match(renderToHTML(app), /first.*second/s)
 })

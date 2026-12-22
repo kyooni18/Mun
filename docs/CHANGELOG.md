@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A `.mun` `body` that lists several Views (`var body: some View { Text("a") Text("b") }`) renders
+  all of them; only the first was rendered before.
+- `Picker { }` rows may come from `ForEach` and from `if` blocks.
 - Settings-style forms: `Form { … }` (no submit action; a container of Sections), `Form` usable in
   `.mun` without an import, `.formStyle(.grouped)` (web: macOS grouped cards, switch Toggles,
   stacked Stepper arrows, borderless trailing text fields), `Section { } header: { } footer: { }`,

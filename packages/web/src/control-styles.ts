@@ -96,6 +96,8 @@ function groupedFormCSS(): string[] {
     `${form} :where([data-mun="Section"]){gap:6px}`,
     `${part('header')}{margin:0 8px;font-weight:600}`,
     `${part('footer')}{margin:0 8px;font-size:11px;color:${secondary}}`,
+    `${part('footer')}:empty{display:none!important}`,
+    `${form} :where([data-mun="LabeledContent"]){align-self:stretch}`,
     `${rows}{background:var(--mun-form-row-background,color-mix(in srgb,currentColor 4%,transparent));border-radius:9px;box-shadow:0 0 0 .5px ${separator}}`,
     `${rows}:empty{display:none!important}`,
     // A lifecycle host is a box-less wrapper, so its children are the rows.

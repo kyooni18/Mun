@@ -186,10 +186,15 @@ function rowText(node: unknown): string {
 
 /** `Picker { Text("A").tag("a") }`: one option per tagged row. */
 function taggedPickerOptions(rows: readonly unknown[]): readonly PickerOption<string | number>[] {
-  const flat = (value: unknown): unknown[] => {
-    const record = value as { readonly kind?: string; readonly children?: unknown } | null
-    return record && typeof record === "object" && record.kind === "fragment" && arrayCheck(record.children) === true ? (record.children as unknown[]).flatMap(flat) : [value]
+  // `ForEach` rows arrive as a collection node; an `if` as a fragment the
+  // compiler wraps in an `id` modifier, or as nothing.
+  const group = (value: unknown): readonly unknown[] | undefined => {
+    const record = value as { readonly kind?: string; readonly children?: unknown; readonly content?: unknown; readonly modifiers?: readonly { readonly name: string }[] }
+    if (typeof record !== "object") return undefined
+    if (record.kind === "modified" && record.modifiers?.every(modifier => modifier.name !== "tag")) return group(record.content)
+    return (record.kind === "fragment" || record.kind === "collection") && arrayCheck(record.children) === true ? record.children as unknown[] : undefined
   }
+  const flat = (value: unknown): unknown[] => value === null || value === undefined || typeof value === "boolean" ? [] : group(value)?.flatMap(flat) ?? [value]
   return requirePickerOptions(rows.flatMap(flat).map(row => {
     const modifiers = (row as { readonly kind?: string; readonly modifiers?: readonly { readonly name: string; readonly arguments: readonly unknown[] }[] } | null)?.modifiers ?? []
     const tag = modifiers.find(modifier => modifier.name === "tag")?.arguments[0]
