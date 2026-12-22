@@ -21,6 +21,13 @@ ports: 468 `Element(...)` calls against 44 stacks, 35 raw `<button>`s, and no
 | 7 | **Wrong `ForEach(id:)` argument found only at runtime.** `id: x => x` (a closure, not a key path) passes the compiler. | Email | `id: \.self` | low |
 | 8 | **The settings search index reads only `.vue` templates.** Inner `SearchMarker`s with their own keywords and scroll targets cannot live in `.mun`. | Email | Keywords merged onto the outer marker; jump-to-section is lost | low, misutgaru-side |
 | 9 | **Form reset skips `Stepper`.** It has no element holding its value, so `Button(role: .reset)` leaves it unchanged. | Stage 1 review | Set the Stepper's `@State` in the reset Button's action | low |
+| 10 | **`.animation(_:value:)` on a custom View does not reach the modifiers inside its body.** The change commits instantly, or uses the ambient `withAnimation` curve instead. | Tangram demo | Put `.animation` inside the child's `body` | high: silent, looks like a motion bug |
+| 11 | **`ZStack { ForEach }` lays the items out in rows.** The whole `ForEach` counts as one child, so its items do not overlap. | Tangram demo | `.frame(width: 0, height: 0)` on every item | high for any layered scene |
+| 12 | **`GeometryReader` does not fill the offered height,** and content sized from the proxy stops it from shrinking on resize. | Tangram demo | `.style({ height: "100%", contain: "size" })` | medium |
+| 13 | **The first `.background(color)` change after mount jumps.** Every later change interpolates. | Tangram demo | A full-size `Rectangle().fill(color)` behind the content | medium |
+| 14 | **`Button(action:) { label }` renders an empty button.** No diagnostic for the trailing label closure. | Tangram demo | `Button(action: a, label: { ... })` | medium: silent |
+| 15 | **Unsupported names pass the build and fail at runtime.** `new Namespace(...)` and `.contentShape` after `GeometryReader` both built cleanly, then threw. | Tangram demo | String namespace; modifier removed | medium |
+| 16 | **`.contentTransition(.numericText())` keeps the old text colour.** The overlay copies the colour at the start, so text is unreadable while the foreground also animates. | Tangram demo | `.id(text)` with an insertion/removal `.transition` | low |
 
 ## Not gaps
 

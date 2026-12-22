@@ -13,46 +13,58 @@ struct App: View {
   @State private var slow = false
 
   var body: some View {
-    VStack(spacing: 0) {
-      HStack {
-        Text(figure.id)
-          .font(.system(size: 34, weight: .bold))
-          .contentTransition(.numericText())
-        Spacer()
-        Toggle("Slow motion", isOn: $slow)
-          .toggleStyle(.switch)
-          .tint(figure.ink)
-      }
-      .padding(24)
-
-      GeometryReader { proxy in
-        Tangram(
-          index: index,
-          angles: angles,
-          spread: spread,
-          slow: slow,
-          unit: Math.min(proxy.size.width / 6.8, proxy.size.height / 6.6, 104)
-        )
-        .frame(width: proxy.size.width, height: proxy.size.height)
-      }
-      // MUN-GAP: GeometryReader fills the width it is offered but not the height.
-      .style({ height: "100%" })
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .onTapGesture { show(index + 1) }
-      .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
-        spread = pressing ? 0.3 : 0
-      })
-
-      HStack(spacing: 4) {
-        ForEach(figures, id: \.id) { item in
-          FigureButton(item: item, selected: item.id === figure.id, action: { show(figures.indexOf(item)) })
+    ZStack {
+      // MUN-GAP: the first .background(color) change after mount is not animated.
+      Rectangle().fill(figure.ground)
+      VStack(spacing: 0) {
+        HStack {
+          ZStack(alignment: .leading) {
+            Text(figure.id)
+              .font(.system(size: 34, weight: .bold))
+              .id(figure.id)
+              .transition(.asymmetric(
+                insertion: .move(edge: .bottom).combined(with: .opacity),
+                removal: .move(edge: .top).combined(with: .opacity)
+              ))
+          }
+          Spacer()
+          Toggle("Slow motion", isOn: $slow)
+            .toggleStyle(.switch)
+            .tint(figure.ink)
         }
+        .padding(24)
+
+        GeometryReader { proxy in
+          Tangram(
+            index: index,
+            angles: angles,
+            spread: spread,
+            slow: slow,
+            unit: Math.min(proxy.size.width / 6.8, proxy.size.height / 6.1, 120)
+          )
+          .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        // MUN-GAP: GeometryReader fills the width it is offered but not the height,
+        // and its content stops it from shrinking again.
+        .style({ height: "100%", contain: "size" })
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onTapGesture { show(index + 1) }
+        .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
+          spread = pressing ? 0.2 : 0
+        })
+
+        HStack(spacing: 0) {
+          ForEach(figures, id: \.id) { item in
+            FigureButton(item: item, selected: item.id === figure.id, action: { show(figures.indexOf(item)) })
+          }
+        }
+        .padding(.vertical, 20)
       }
-      .padding(20)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .clipped()
     .foregroundStyle(figure.ink)
-    .background(figure.ground)
     .onKeyPress(.rightArrow) { show(index + 1) }
     .onKeyPress(.leftArrow) { show(index - 1) }
     .onAppear { spread = 0 }
@@ -85,11 +97,8 @@ struct Tangram: View {
           angle: angles[pieces.indexOf(piece)],
           tone: figures[index].tones[pieces.indexOf(piece)],
           spread: spread,
-          unit: unit
-        )
-        .animation(
-          .spring(response: piece.response, dampingFraction: piece.damping).speed(slow ? 0.2 : 1),
-          value: `${index} ${spread}`
+          unit: unit,
+          slow: slow
         )
       }
     }
@@ -103,6 +112,7 @@ struct PieceView: View {
   var tone: string
   var spread: number
   var unit: number
+  var slow: boolean
 
   var body: some View {
     Rectangle()
@@ -112,6 +122,11 @@ struct PieceView: View {
       .scaleEffect(x: place[3], y: 1)
       .rotationEffect(angle + spread * 40 * (place[0] < 0 ? -1 : 1))
       .offset(x: place[0] * unit * (1 + spread), y: place[1] * unit * (1 + spread))
+      // MUN-GAP: applied to PieceView from outside, this never reaches these modifiers.
+      .animation(
+        .spring(response: piece.response, dampingFraction: piece.damping).speed(slow ? 0.2 : 1),
+        value: `${place} ${spread}`
+      )
       // MUN-GAP: ZStack lays ForEach children out in rows. An empty layout frame
       // puts every piece on the same centre.
       .frame(width: 0, height: 0)
@@ -124,12 +139,12 @@ struct FigureButton: View {
   var action: () => void
 
   var body: some View {
-    Button(action: action) {
+    Button(action: action, label: {
       ZStack {
         if (selected) {
           RoundedRectangle(cornerRadius: 14)
-            .fill("currentColor")
-            .opacity(0.18)
+            .fill("color-mix(in srgb, currentColor 16%, transparent)")
+            .frame(width: 44, height: 44)
             .matchedGeometryEffect(id: "selection", in: "picker")
         }
         ZStack {
@@ -140,14 +155,15 @@ struct FigureButton: View {
               angle: item.places[pieces.indexOf(piece)][2],
               tone: "currentColor",
               spread: 0,
-              unit: 5
+              unit: 5,
+              slow: false
             )
           }
         }
         .opacity(selected ? 1 : 0.6)
       }
-      .frame(width: 46, height: 46)
-    }
+      .frame(width: 44, height: 44)
+    })
     .buttonStyle(.plain)
     .accessibilityLabel(item.id)
   }
