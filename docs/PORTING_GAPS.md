@@ -37,6 +37,9 @@ ports: 468 `Element(...)` calls against 44 stacks, 35 raw `<button>`s, and no
 | 23 | **On the web a stack of custom Views takes the full offered width** where native hugs its content. | settings-dungeon demo | An explicit `.frame(width:)` on the stack | low |
 | 24 | **On the web the empty area of a framed stack is a hit target** and swallows clicks meant for the layer below. | settings-dungeon demo | `.allowsHitTesting(false)` on the upper layer | low once known |
 | 25 | **Native needs literal font sizes and animation arguments**, and its actions have no local variables. | settings-dungeon demo | An `if` with two `Text`s; scratch `@State` values | medium |
+| 26 | **On the web a `Color` or shape does not expand its stack.** `VStack { Color.red; Text("A") }` and `ZStack { Color.blue; Text("A") }` hug the text; SwiftUI fills the offered size. `acceptsProposal` in `packages/core/src/graph/proposal.ts` does not count them as flexible. | Modifier order work | `.frame(maxWidth: .infinity, maxHeight: .infinity)` on the stack | medium: silent |
+| 27 | **On the web a `ScrollView` fills the offered width** where SwiftUI takes the width of its content. | Modifier order work | An explicit `.frame(width:)` | low |
+| 28 | **An `.overlay` larger than its View is not centred on it.** `Text("A").overlay(alignment: .top) { big }` puts `big` at the leading edge. | Modifier order work | An `.offset` | low |
 
 ## Not gaps
 

@@ -47,6 +47,8 @@ const WRAPPED = 1 << 24
 const INLINE = 1 << 25
 /** The chain holds a box, so a direct patch of the host cannot reach all of it. */
 const BOXED = 1 << 26
+/** The host of `.onAppear` and the like is `display: contents`, which draws nothing itself. */
+const CONTENTS = 1 << 27
 
 const TRANSFORM = TURN | SCALE | MATRIX
 const FILLS = FILL_WIDTH | FILL_HEIGHT
@@ -64,7 +66,8 @@ interface Rule {
 
 const rules = new Map<string, Rule>()
 function rule(names: string, adds: number, after = 0, stacks = 0, kind = Kind.Plain): void {
-  for (const name of names.split(" ")) rules.set(name, { kind, adds, after, stacks })
+  const draws = kind !== Kind.Foreground && kind !== Kind.Text && (adds & ~AUTHORED) !== 0
+  for (const name of names.split(" ")) rules.set(name, { kind, adds, after: draws ? after | CONTENTS : after, stacks })
 }
 rule("padding safeAreaPadding", PAD, PAINT | BORDER | SHADOW | CLIP | LAYER, PAD, Kind.Padding)
 rule("background", PAINT, PAINT | FADE | FILTER | CLIP | MOVE | TRANSFORM | GRADIENT_TEXT, 0, Kind.Background)
@@ -88,8 +91,8 @@ rule("margin", AUTHORED)
 rule("className", AUTHORED)
 rule("resizable scaledToFill", FILLS, 0, 0, Kind.Text)
 rule("foreground foregroundStyle", FOREGROUND, 0, 0, Kind.Foreground)
-// These describe the text or image itself, so they stay with it.
-rule("font fontSize bold fontWeight fontDesign fontWidth italic underline strikethrough monospaced monospacedDigit kerning tracking baselineOffset lineSpacing lineLimit minimumScaleFactor multilineTextAlignment truncationMode textCase allowsTightening contentTransition symbolRenderingMode symbolVariant", 0, 0, 0, Kind.Text)
+// These describe the text, image or control itself, so they stay with it.
+rule("font fontSize bold fontWeight fontDesign fontWidth italic underline strikethrough monospaced monospacedDigit kerning tracking baselineOffset lineSpacing lineLimit minimumScaleFactor multilineTextAlignment truncationMode textCase allowsTightening contentTransition symbolRenderingMode symbolVariant scaledToFit buttonStyle toggleStyle pickerStyle textFieldStyle textEditorStyle listStyle progressViewStyle controlSize scrollDisabled scrollIndicators scrollBounceBehavior scrollClipDisabled scrollDismissesKeyboard keyboardShortcut", 0, 0, 0, Kind.Text)
 rule("frame", 0, 0, 0, Kind.Frame)
 rule("overlay listRowBackground", 0, 0, 0, Kind.Layer)
 rule("style", 0, 0, 0, Kind.Style)
@@ -129,9 +132,11 @@ function elementStage(type: unknown, props: Record<string, unknown> | null | und
   if (!props) return 0
   const name = props["data-mun"]
   if (shapes.has(name)) return PAINT
+  if (name === "Lifecycle" || name === "KeyPress" || name === "ContinuousHover") return CONTENTS
   if (name !== undefined || typeof type !== "string") return 0
   if (props.className !== undefined || props.class !== undefined || typeof props.style === "string") return AUTHORED
   const style = props.style as Record<string, unknown> | undefined
+  if (style?.display === "contents") return CONTENTS
   for (const key in style) {
     if (placingHostStyle.test(key) || (key === "position" && style[key] !== "relative")) return AUTHORED
   }
@@ -151,8 +156,10 @@ export function templateStage(value: CompiledTemplateValue): number {
 }
 
 function isInline(value: ViewGraphValue): boolean {
-  let node = value as { readonly kind?: unknown; readonly type?: unknown; readonly content?: unknown; readonly template?: { readonly root: unknown } } | null | undefined
-  while (node && node.kind === "modified") node = node.content as typeof node
+  let node = value as { readonly kind?: unknown; readonly type?: unknown; readonly content?: unknown; readonly props?: { readonly style?: { readonly display?: unknown } } | null; readonly children?: readonly unknown[]; readonly template?: { readonly root: unknown } } | null | undefined
+  while (node && (node.kind === "modified" || node.props?.style?.display === "contents")) {
+    node = (node.kind === "modified" ? node.content : node.children?.at(-1)) as typeof node
+  }
   if (node?.kind === "template") node = node.template!.root as typeof node
   return node?.kind === "element" && inlineElements.has(node.type)
 }

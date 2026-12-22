@@ -166,6 +166,9 @@ A patch to the row builds it the same way.
   value, keys are recollected, and every row's memo inputs are evaluated.
 - **Hydration** builds the full View graph and activates every element.
 - **Mount** builds the graph and then the DOM.
+- **Modifier order (December 2026)** added 4.8 KB gzip to the comparison entry
+  (125.7 → 130.5 KB). Mount, update and `benchmarks/modifiers.mjs` times did not
+  move beyond noise.
 - **Bundle:** the Web renderer statically imports GPU island (about 11 KB gzip)
   and content transition (about 7 KB) support. Loading them lazily would change
   mount timing.

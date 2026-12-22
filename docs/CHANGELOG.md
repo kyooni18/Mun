@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Layout change:** on the web (DOM, SSR, React, Vue) modifiers keep their order and repeats, as in
+  SwiftUI. A chain used to be merged into one style where the last value won. What an app may notice:
+  - `.background(c).padding()` no longer paints the outer padding, and `.padding().background(c).padding()`
+    has both paddings.
+  - Repeated `padding`, `offset`, `rotationEffect`, `scaleEffect`, `opacity` and `shadow` combine.
+  - `.frame(width: 40).padding(8)` is 56 wide; the padding used to come out of the 40.
+  - `.opacity`, `.offset`, turns, scales, clips and filters no longer affect a `.background` written after them.
+  - The innermost `foregroundStyle` wins, also when it is in a View's body.
+  - `.background { View }` paints behind the content; it used to cover it.
+  - Padding, background and other drawing modifiers after `.onAppear`, `.task`, `.onChange`, `.onKeyPress`
+    and the like work; they used to have no effect.
+
+  A chain gets an extra wrapper element only where its order needs one ([modifier order](SWIFTUI_PARITY.md#modifier-order-on-the-web)).
 - **Layout change:** a `ForEach`, a `Group` or an `if` with several Views inside a `ZStack` now
   overlaps its Views and follows the stack's `alignment`, as in SwiftUI. They used to form rows;
   wrap them in a `VStack` to keep that.

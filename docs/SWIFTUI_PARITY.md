@@ -248,6 +248,24 @@ native-only. The web target has no window to constrain: a page or an embedded
 island keeps the size its host gives it, and `mount()` sets no content-derived
 minimum.
 
+## Modifier order on the web
+
+The web renderers merge a chain into the style of one element as long as CSS
+paints it in the written order: padding, background and border, filter, clip,
+opacity, transform. Repeats on that element combine: paddings and offsets add,
+scales and opacities multiply, shadows collect. A modifier that has to draw
+outside what the element already has gets a plain wrapper `<div>` in front of
+it, for example the second padding of `.padding().background(c).padding()`.
+
+- Controls: font, text, image and control-style modifiers, accessibility labels
+  and `.keyboardShortcut` still reach the View itself through a wrapper.
+  `.disabled`, gestures and `.className` apply to the outermost box.
+- An element that a class or its own style places (`.className`, `.margin`,
+  `.position`, `width`, `flex` or `position` in a style) is never wrapped, because the
+  wrapper would not be placed. Its chain is merged as before.
+- `.opacity` fades the View as one picture. SwiftUI fades each layer by itself
+  unless `.compositingGroup()` is applied, so nested backgrounds show through each other there.
+
 ## Matched geometry
 
 `.matchedGeometryEffect(id:in:)` gives Views a shared identity. When a pass
