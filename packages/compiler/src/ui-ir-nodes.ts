@@ -18,6 +18,29 @@ export function skipQuoted(source: string, index: number): number {
   throw new SyntaxError("Unclosed string while reading Mün view modifiers")
 }
 
+/** Comments may stand between modifiers. Same-length blanks keep every offset. */
+function blankComments(source: string): string {
+  if (!source.includes("//") && !source.includes("/*")) return source
+  let result = ""
+  let copied = 0
+  for (let cursor = 0; cursor < source.length; cursor += 1) {
+    const character = source[cursor]
+    if (character === "\"" || character === "'" || character === "`") {
+      cursor = skipQuoted(source, cursor) - 1
+      continue
+    }
+    if (character !== "/") continue
+    const block = source[cursor + 1] === "*"
+    if (!block && source[cursor + 1] !== "/") continue
+    const close = source.indexOf(block ? "*/" : "\n", cursor + 2)
+    const end = close < 0 ? source.length : block ? close + 2 : close
+    result += source.slice(copied, cursor) + source.slice(cursor, end).replace(/[^\n]/g, " ")
+    copied = end
+    cursor = end - 1
+  }
+  return result + source.slice(copied)
+}
+
 export function findMatchingParenthesis(source: string, openIndex: number, open = "(", close = ")"): number {
   let depth = 1
   for (let cursor = openIndex + 1; cursor < source.length; cursor += 1) {
@@ -67,7 +90,7 @@ export function modifierArguments(source: string, trailing?: string): Pick<Modif
 }
 
 export function splitViewChain(source: string): { readonly base: MunBuilderNode; readonly modifiers: readonly ModifierCall[] } {
-  const trimmed = source.trim()
+  const trimmed = blankComments(source).trim()
   const firstDot = firstTopLevelModifier(trimmed)
   if (firstDot < 0) {
     const program = parseMunBuilder(trimmed)
@@ -305,7 +328,7 @@ export function pickerOptions(closure: MunClosureExpression | undefined): readon
     const source = statement.kind === "raw"
       ? statement.source.trim()
       : closure.bodySource.slice(statement.range.start - closure.body.range.start, statement.range.end - closure.body.range.start).trim()
-    const dot = firstTopLevelModifier(source)
+    const dot = firstTopLevelModifier(blankComments(source))
     const label = staticTextView(dot < 0 ? source : source.slice(0, dot), `Picker content #${index + 1}`)
     const modifiers = dot < 0 ? [] : splitViewChain(source).modifiers
     let value: MunUiScalar | undefined
