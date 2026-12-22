@@ -124,9 +124,6 @@ struct PieceView: View {
       .scaleEffect(x: place[3], y: 1)
       .rotationEffect(angle + spread * 40 * (place[0] < 0 ? -1 : 1))
       .offset(x: place[0] * unit * (1 + spread), y: place[1] * unit * (1 + spread))
-      // MUN-GAP: ZStack lays ForEach children out in rows. An empty layout frame
-      // puts every piece on the same centre.
-      .frame(width: 0, height: 0)
   }
 }
 
@@ -156,6 +153,9 @@ struct FigureButton: View {
             )
           }
         }
+        // MUN-GAP: a stack that changes size in an animation stretches its content.
+        // The fixed frame keeps the size when the selection leaves.
+        .frame(width: 44, height: 44)
         .opacity(selected ? 1 : 0.6)
       }
       .frame(width: 44, height: 44)

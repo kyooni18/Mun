@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Layout change:** a `ForEach`, a `Group` or an `if` with several Views inside a `ZStack` now
+  overlaps its Views and follows the stack's `alignment`, as in SwiftUI. They used to form rows;
+  wrap them in a `VStack` to keep that.
 - `.confirmationDialog(_:isPresented:titleVisibility:actions:message:)`, `.sheet(item:)`,
   `@Environment(\.dismiss)` inside a sheet and `.keyboardShortcut(.defaultAction / .cancelAction)`.
 - Alerts follow SwiftUI: Return presses the default button, Escape the cancel button, focus starts
