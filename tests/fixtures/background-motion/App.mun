@@ -1,0 +1,17 @@
+struct App: View {
+  @State private var on = false
+
+  var body: some View {
+    VStack {
+      Button("Change") { withAnimation(.linear(duration: 4)) { on = !on } }
+      Text("animated")
+        .background(on ? "rgb(0, 0, 200)" : "rgb(200, 0, 0)")
+        .accessibilityIdentifier("animated")
+      Text("aligned")
+        .background(on ? "linear-gradient(red, blue)" : "linear-gradient(blue, red)", alignment: "bottomTrailing")
+        .accessibilityIdentifier("aligned")
+    }
+  }
+}
+
+export default App()

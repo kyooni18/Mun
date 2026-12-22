@@ -527,6 +527,22 @@ function canFastPatchPrimitive(key: string, value: unknown): boolean {
   return value === undefined || value === null || (typeof value !== "object" && typeof value !== "function")
 }
 
+/**
+ * Writing `background` resets every background longhand. Put back the ones
+ * authored after it (`.background` places its image with `background-position`)
+ * that the style diff skipped because their own value did not change.
+ */
+function restoreBackgroundLonghands(style: CSSStyleDeclaration, before: Record<string, unknown>, after: Record<string, unknown>): void {
+  let shorthandSeen = false
+  for (const [key, value] of Object.entries(after)) {
+    const property = cssPropertyName(key)
+    if (property === "background") shorthandSeen = true
+    else if (shorthandSeen && property.startsWith("background-") && value !== undefined && value !== null && Object.is(before[key], value)) {
+      style.setProperty(property, String(value))
+    }
+  }
+}
+
 export function patchDomProps(
   element: Element,
   next: Record<string, unknown> | null | undefined,
@@ -634,6 +650,9 @@ export function patchDomProps(
           for (const change of discreteChanges) {
             cancelDomStyleAnimation(element, change.property)
             style.setProperty(change.property, String(change.value))
+          }
+          if (motionChanges.some(change => change.property === "background") || discreteChanges.some(change => change.property === "background")) {
+            restoreBackgroundLonghands(style, before, after)
           }
         }
       } else if (!Object.is(previousStyle, value)) {

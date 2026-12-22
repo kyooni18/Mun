@@ -278,23 +278,28 @@ test("Mun animates to a var() value through its computed form and settles on the
 })
 
 test("Mun animates a plain-color background shorthand between a keyword and a var()", async () => {
-  // `background` computes to a whole shorthand; a plain color background moves as its background-color.
-  const values = new Map([["background", "transparent"]])
+  // `background` computes to a whole shorthand; a plain color background moves as its background-color,
+  // so the frames leave the position, size and clip of the same background alone.
+  const values = new Map([["background", "transparent"], ["background-color", "transparent"]])
   const color = value => value === "var(--scrim)" ? "rgba(0, 0, 0, 0.5)" : value === "transparent" ? "rgba(0, 0, 0, 0)" : value
   const element = {
     style: {
-      setProperty(name, value) { values.set(name, String(value)) },
+      setProperty(name, value) {
+        values.set(name, String(value))
+        if (name === "background") values.set("background-color", String(value))
+      },
       getPropertyValue(name) { return values.get(name) ?? "" },
       getPropertyPriority() { return "" },
       removeProperty(name) { values.delete(name) },
     },
     ownerDocument: { defaultView: { getComputedStyle: () => ({ getPropertyValue: name =>
-      name === "background-image" ? "none" : name === "background-color" ? color(values.get("background") ?? "") : `${color(values.get("background") ?? "")} none repeat scroll 0% 0%` }) } },
+      name === "background-image" ? "none" : name === "background-color" ? color(values.get("background-color") ?? "") : `${color(values.get("background") ?? "")} none repeat scroll 0% 0%` }) } },
   }
   assert.equal(animateDomStyle(element, "background", "transparent", "var(--scrim)", Animation.linear(0.06)), true)
   await sleep(25)
-  assert.match(values.get("background"), /^rgba\(0, 0, 0, 0\.\d+\)$/)
-  assert.ok(await waitUntil(() => values.get("background") === "var(--scrim)", 400))
+  assert.match(values.get("background-color"), /^rgba\(0, 0, 0, 0\.\d+\)$/)
+  assert.ok(await waitUntil(() => values.get("background-color") === "var(--scrim)", 400))
+  assert.equal(values.get("background"), "transparent")
   cancelDomAnimations(element)
 })
 

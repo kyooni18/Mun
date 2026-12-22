@@ -102,6 +102,7 @@
     "test:browser:animation-scope": "node --test tests/animation-scope-browser.test.mjs",
     "test:browser:zstack-layers": "node --test tests/zstack-layers-browser.test.mjs",
     "test:browser:geometry-reader": "node --test tests/geometry-reader-browser.test.mjs",
+    "test:browser:background-motion": "node --test tests/background-motion-browser.test.mjs",
     "test:browser:focus": "node --test tests/focus-state-browser.test.mjs",
     "test:browser:progressive-blur": "node --test tests/progressive-blur-browser.test.mjs",
     "demo:progressive-blur": "node examples/progressive-blur/server.mjs",

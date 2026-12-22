@@ -5,6 +5,8 @@
 - **Layout change:** a `ForEach`, a `Group` or an `if` with several Views inside a `ZStack` now
   overlaps its Views and follows the stack's `alignment`, as in SwiftUI. They used to form rows;
   wrap them in a `VStack` to keep that.
+- **Motion change:** the first `.background(color)` change after mount animates like every later one;
+  it used to jump. A `.background` image or gradient keeps its `alignment` when it changes.
 - `.confirmationDialog(_:isPresented:titleVisibility:actions:message:)`, `.sheet(item:)`,
   `@Environment(\.dismiss)` inside a sheet and `.keyboardShortcut(.defaultAction / .cancelAction)`.
 - Alerts follow SwiftUI: Return presses the default button, Escape the cancel button, focus starts
