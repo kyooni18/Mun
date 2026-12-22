@@ -90,6 +90,27 @@ struct Feed: View {
 cancelled when the View disappears. The closure also receives an
 `AbortSignal`, which you can pass to `fetch`.
 
+## Run a single file (experimental)
+
+With [Bun](https://bun.sh) installed, one `.mun` file runs without a project or `node_modules`:
+
+```sh
+mun App.mun               # live reload; edits keep @State
+mun build App.mun         # App.html, one page that opens from disk
+```
+
+The compiler, the web runtime, the animation kernels and their workers come from Mün itself. The
+file may import other `.mun`, TypeScript and CSS files next to it, and npm packages if the folder
+has them. Without `export default`, the app is the first View that no other View in the file uses.
+
+- An edit runs every module of the app again, so values outside `@State` start over.
+- `--isolated` sends the COOP/COEP headers that let very large animations use the shared-memory
+  worker. A page opened from disk always animates on the main thread.
+- There is no type checking, server rendering or `vite.config`. Use a project for those.
+
+In a checkout, `pnpm player:build` compiles all of it into one executable, `output/player/mun`,
+which needs neither Node nor Bun and supports only these two commands.
+
 ## Developing from a checkout
 
 ```bash

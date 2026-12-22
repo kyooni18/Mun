@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Experimental: `mun App.mun` runs a single file with live reload and `mun build App.mun` writes one
+  self-contained HTML page. Both need Bun and no project. `pnpm player:build` compiles them into one
+  executable.
+- The shared-memory animation and execution workers start in browsers. They awaited a Node import
+  before listening, so the page's first message was lost and startup never finished.
 - `.contextMenu { }` on the web: Buttons, Toggles, Pickers, Sections, Dividers and submenus, opened
   by secondary click (text fields keep the platform's menu). The items are built only while it is open.
 - `Menu { content } label: { }`.

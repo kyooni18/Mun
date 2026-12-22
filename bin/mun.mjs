@@ -332,6 +332,8 @@ Usage:
   mun init [--target native|web|desktop]
   mun dev [--verbose]                         # detected project target
   mun inspect [--values] [--json]
+  mun <App.mun> [--port <number>] [--isolated] # experimental: run one file with Bun
+  mun build <App.mun> [output.html]            # experimental: one self-contained page
   mun run [input.mun]                          # project target (source file: legacy native)
   mun check
   mun fmt [--check]
@@ -484,7 +486,17 @@ async function dispatchProjectCommand(command) {
   return projectCommand(command, options)
 }
 
+/** The experimental player needs Bun; every other command stays on Node. */
+function playerCommand(args) {
+  const result = spawnSync('bun', [resolve(packageRoot, 'bin/player/cli.mjs'), ...args], { stdio: 'inherit' })
+  if (result.error?.code === 'ENOENT') throw new Error('Running a single .mun file needs Bun (https://bun.sh).')
+  if (result.error) throw result.error
+  return result.status ?? 1
+}
+
 async function main() {
+  const isSource = value => /\.mun(?:\.tsx?)?$/i.test(value ?? '')
+  if (isSource(command) || (command === 'build' && isSource(positionals[0]))) return playerCommand(argv)
   if (command === '--version' || command === '-v') { console.log(packageManifest.version); return 0 }
   if (command === '--help' || command === '-h') { printHelp(); return 0 }
   if (options.help || !command) { printHelp(); return 0 }
