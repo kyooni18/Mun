@@ -174,7 +174,19 @@ A patch to the row builds it the same way.
   without re-rendering the view.
 - **Typed web modifier arguments (December 2026)** added 1,251 bytes gzip to
   the comparison entry (131,039 → 132,290 bytes). Literal color and font
-  chains can be folded to CSS during compilation.
+  chains can be folded to CSS during compilation. Under variable system load,
+  an interleaved 5k-row Chromium run (five rounds after two warmups) measured
+  mount at 1,136.5 → 1,163.4 ms, hydration at 192.9 → 239.8 ms and steady
+  one-row updates at 43.2 → 22.6 ms. The identical SSR renderer used by both
+  labels measured 96.1 → 141.8 ms and produced the same number of bytes.
+  A separate interleaved run measured Chromium renderer-thread CPU time with
+  DevTools `Performance.getMetrics` in `threadTicks` mode. Median CPU time
+  across eight samples per label was 214.0 → 216.3 ms for mount with layout,
+  52.3 → 54.3 ms for hydration and 10.9 → 10.3 ms per row update. The before
+  and after sample ranges overlap for all three operations. Three paired Node
+  modifier runs at 10k items also had overlapping CPU-time ranges at every
+  depth. Their medians at depths 1, 5, 10 and 20 were 151.0, 259.5, 424.1 and
+  691.3 ms before, and 152.1, 271.9, 420.3 and 617.5 ms after.
 - **Bundle:** the Web renderer statically imports GPU island (about 11 KB gzip)
   and content transition (about 7 KB) support. Loading them lazily would change
   mount timing.
