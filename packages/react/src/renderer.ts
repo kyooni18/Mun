@@ -41,7 +41,7 @@ import {
   type ViewHostNode,
   type ViewModifierNode,
 } from "@mun-ui/core/compat"
-import { ignoresSafeAreaStyle, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
+import { boxStyle, ignoresSafeAreaStyle, joinStyles, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
 import {
   keyedCollectionEntryKey,
   keyedCollectionEntries,
@@ -481,7 +481,7 @@ function nativeElementProps(props: Record<string, unknown>): Record<string, unkn
   }
 }
 
-function applyProps(content: ReactNode, extra: Record<string, unknown>): ReactNode {
+function applyProps(content: ReactNode, extra: Record<string, unknown>, stacked = false): ReactNode {
   if (content && typeof content === "object" && "type" in content && "props" in content) {
     const element = content as Parameters<typeof cloneElement>[0]
     const appliedExtra = typeof element.type === "string" && !element.type.includes("-") ? nativeElementProps(extra) : extra
@@ -491,8 +491,7 @@ function applyProps(content: ReactNode, extra: Record<string, unknown>): ReactNo
     const currentClass = typeof current.className === "string" ? current.className : ""
     const nextClass = typeof appliedExtra.className === "string" ? appliedExtra.className : ""
     const className = [currentClass, nextClass].filter(Boolean).join(" ")
-    const composedStyle = nextStyle ? { ...currentStyle, ...nextStyle } : currentStyle
-    if (nextStyle?.transform && currentStyle.transform) composedStyle.transform = `${currentStyle.transform} ${nextStyle.transform}`
+    const composedStyle = joinStyles(currentStyle as Record<string, unknown>, nextStyle as Record<string, unknown> | undefined, stacked) as CSSProperties
     // Several modifiers can handle one event on one element (Button + .onTapGesture,
     // .onHover + .onLongPressGesture); run the inner handler first, then the new one.
     const composed: Record<string, unknown> = {}
@@ -1273,6 +1272,11 @@ const renderer: MunRenderer<ReactNode> = {
     return createElement(ReactCollectionHost, { key: viewIdentityKey(identity), node, renderEntry })
   },
   modifier(content, modifier, renderArgument) {
+    if (modifier.name === "box") {
+      const style = content && typeof content === "object" && "props" in content
+        ? (content.props as { readonly style?: Record<string, unknown> } | null)?.style : undefined
+      return createElement(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), style: boxStyle(modifier, property => style?.[property]) as CSSProperties }, content)
+    }
     if (modifier.name === "frame") {
       return createElement(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), ...modifierProps(modifier) }, content)
     }
@@ -1280,10 +1284,10 @@ const renderer: MunRenderer<ReactNode> = {
       // The layer rectangle never intercepts input; an overlay's own content does (matches @mun-ui/web layerStyles).
       const layer = modifier.name === "overlay" ? createElement("div", { style: { display: "contents", pointerEvents: "var(--mun-hit-testing, auto)" } }, renderArgument(0)) : renderArgument(0)
       const layerNode = createElement("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: "none" } }, layer)
-      const contentNode = createElement("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, content)
+      const contentNode = createElement("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0, ...(modifier.name === "overlay" ? {} : { position: "relative" as const }) } }, content)
       return createElement(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? layerNode : contentNode, modifier.name !== "overlay" ? contentNode : layerNode)
     }
-    return applyProps(content, modifierProps(modifier))
+    return applyProps(content, modifierProps(modifier), modifier.stacked)
   },
   view(node, _render, identity) {
     return createElement(renderStatefulView, { key: viewIdentityKey(identity), node })

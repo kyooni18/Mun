@@ -42,10 +42,10 @@ test("the shared Text/VStack/Button/Card graph has renderer-conformant SSR seman
 
 test("SwiftUI-derived transform anchors and independent transform channels stay renderer-conformant", async () => {
   const value = Text("Motion")
+    .background("linear-gradient(red, blue)", "bottomTrailing")
     .scaleEffect({ x: 1.25, y: 0.75 }, "topLeading")
     .rotationEffect(15, "topLeading")
     .offset(8, 6)
-    .background("linear-gradient(red, blue)", "bottomTrailing")
     .bold()
   const outputs = [
     renderToStaticMarkup(renderReact(value)),

@@ -54,7 +54,7 @@ import {
   viewElement,
 } from "@mun-ui/core/compat"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "@mun-ui/core/corners"
-import { ignoresSafeAreaStyle, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
+import { boxStyle, ignoresSafeAreaStyle, joinStyles, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
 import {
   keyedCollectionEntryKey,
   keyedCollectionEntries,
@@ -503,13 +503,10 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
 }
 
 // Handlers for one event compose when cloneVNode merges these props into the element.
-function mergeProps(current: Record<string, unknown> | null | undefined, extra: Record<string, unknown>): Record<string, unknown> {
+function mergeProps(current: Record<string, unknown> | null | undefined, extra: Record<string, unknown>, stacked = false): Record<string, unknown> {
   const currentStyle: Record<string, unknown> = current?.style && typeof current.style === "object" ? current.style as Record<string, unknown> : {}
   const extraStyle: Record<string, unknown> | undefined = extra.style && typeof extra.style === "object" ? extra.style as Record<string, unknown> : undefined
-  const style: Record<string, unknown> = extraStyle ? { ...currentStyle, ...extraStyle } : currentStyle
-  if (extraStyle && typeof extraStyle.transform === "string" && typeof currentStyle.transform === "string") {
-    style.transform = `${currentStyle.transform} ${extraStyle.transform}`
-  }
+  const style = joinStyles(currentStyle, extraStyle, stacked)
   return {
     ...(current ?? {}),
     ...extra,
@@ -1134,6 +1131,10 @@ const renderer: MunRenderer<VNodeChild> = {
     return h(MunCollectionHost, { key: viewIdentityKey(identity), node, renderEntry })
   },
   modifier(content, modifier, renderArgument) {
+    if (modifier.name === "box") {
+      const style = (content as VNode | null)?.props?.style as Record<string, unknown> | undefined
+      return h(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), style: boxStyle(modifier, property => style?.[property]) }, [content])
+    }
     if (modifier.name === "frame") {
       return h(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), ...modifierProps(modifier) }, [content])
     }
@@ -1141,13 +1142,13 @@ const renderer: MunRenderer<VNodeChild> = {
       // The layer rectangle never intercepts input; an overlay's own content does (matches @mun-ui/web layerStyles).
       const layerContent = modifier.name === "overlay" ? h("div", { style: { display: "contents", pointerEvents: "var(--mun-hit-testing, auto)" } }, [renderArgument(0)]) : renderArgument(0)
       const layer = h("div", { style: { gridArea: "1 / 1", placeSelf: alignmentCSSPlace(modifier.arguments[1]), pointerEvents: "none" } }, [layerContent])
-      const body = h("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0 } }, [content])
+      const body = h("div", { style: { gridArea: "1 / 1", minWidth: 0, minHeight: 0, ...(modifier.name === "overlay" ? {} : { position: "relative" as const }) } }, [content])
       return h(modifier.wrapperTag ?? "div", { ...wrapperTagProps(modifier), style: { display: "grid", position: "relative" } }, modifier.name !== "overlay" ? [layer, body] : [body, layer])
     }
     const extra = modifierProps(modifier)
     if (content && typeof content === "object" && "type" in content) {
       const vnode = content as VNode
-      const merged = mergeProps(vnode.props as Record<string, unknown> | null | undefined, extra)
+      const merged = mergeProps(vnode.props as Record<string, unknown> | null | undefined, extra, modifier.stacked)
       return cloneVNode(vnode, typeof vnode.type === "string" && !vnode.type.includes("-") ? nativeElementProps(merged) : merged)
     }
     return h(Fragment, extra, [content])

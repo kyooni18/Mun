@@ -1,34 +1,42 @@
 import { compileHtmlRow, primitiveRowValues, serializedAttribute } from "./row-html.js"
 import { isForeignComponent, renderViewNode, zeroGeometry, type CompiledTemplateValue, type MunRenderer, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
 import type { CollectionRowOperand, CollectionRowShape, GPUIslandViewNode } from "@mun-ui/core/internal/runtime"
-import { keyedCollectionEntries } from "@mun-ui/core/internal/runtime"
+import { boxStyle, composeTransform, keyedCollectionEntries, stackStyle } from "@mun-ui/core/internal/runtime"
 import { withRouterLocation } from "@mun-ui/core/router"
 import { withQueryClient, type QueryClient } from "@mun-ui/core/query"
 import { StateRecorder, type MunStatePayload } from "./state-payload.js"
-import { assertHtmlName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, modifierElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, wrapperHost, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
+import { assertHtmlName, cssPropertyName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, modifierElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, wrapperHost, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
 
 
 
-function mergeSerializedStyles(current: string, extra: string): string {
+function parseDeclarations(input: string): Map<string, string> {
   const declarations = new Map<string, string>()
-  const append = (input: string, composeTransform: boolean) => {
-    let start = 0
-    while (start <= input.length) {
-      let end = input.indexOf(";", start)
-      if (end < 0) end = input.length
-      const colon = input.indexOf(":", start)
-      const declarationStart = start
-      start = end + 1
-      if (colon < 0 || colon >= end) continue
-      const name = input.slice(declarationStart, colon).trim()
-      const value = input.slice(colon + 1, end).trim()
-      if (!name || !value) continue
-      if (composeTransform && (name === "transform" || name === "filter") && declarations.has(name)) declarations.set(name, `${declarations.get(name)} ${value}`)
-      else declarations.set(name, value)
-    }
+  let start = 0
+  while (start <= input.length) {
+    let end = input.indexOf(";", start)
+    if (end < 0) end = input.length
+    const colon = input.indexOf(":", start)
+    const declarationStart = start
+    start = end + 1
+    if (colon < 0 || colon >= end) continue
+    const name = input.slice(declarationStart, colon).trim()
+    const value = input.slice(colon + 1, end).trim()
+    if (name && value) declarations.set(name, value)
   }
-  append(current, false)
-  append(extra, true)
+  return declarations
+}
+
+function mergeSerializedStyles(current: string, extra: string, stacked = false): string {
+  const declarations = parseDeclarations(current)
+  const next: Record<string, unknown> = Object.fromEntries(parseDeclarations(extra))
+  if (stacked) stackStyle(next, name => declarations.get(name), true)
+  for (const name in next) {
+    const value = String(next[name])
+    const before = declarations.get(name)
+    if (before !== undefined && name === "transform") declarations.set(name, composeTransform(before, value))
+    else if (before !== undefined && name === "filter") declarations.set(name, `${before} ${value}`)
+    else declarations.set(name, value)
+  }
   let result = ""
   for (const [name, value] of declarations) result = result ? `${result};${name}:${value}` : `${name}:${value}`
   return result
@@ -218,6 +226,13 @@ const htmlRenderer: MunRenderer<string> = {
     return factory(renderSlot)
   },
   modifier(content, modifier, renderArgument) {
+    if (modifier.name === "box") {
+      const own = /^<[^>]*?\sstyle="([^"]*)"/.exec(content)?.[1]
+      const declarations = own ? parseDeclarations(deserializeEscapedText(own)) : undefined
+      const box = boxStyle(modifier, property => declarations?.get(cssPropertyName(property)))
+      const host = wrapperHost(modifier)
+      return `<${host.tag}${wrapperAttributes(host.props)} style="${escapeAttribute(styleAttribute(box))}">${content}</${host.tag}>`
+    }
     if (modifier.name === "frame") {
       const style = styleText(styleOf(modifier))
       const host = wrapperHost(modifier)
@@ -228,7 +243,7 @@ const htmlRenderer: MunRenderer<string> = {
       const layer = renderArgument(0)
       const styles = layerStyles(modifier)
       const layerStyle = styleText(styles.layer)
-      const contentLayer = `<div style="grid-area:1 / 1;display:flex;min-width:0;min-height:0">${content}</div>`
+      const contentLayer = `<div style="grid-area:1 / 1;display:flex;min-width:0;min-height:0${modifier.name === "overlay" ? "" : ";position:relative"}">${content}</div>`
       const layerContent = styles.content ? `<div style="${escapeAttribute(styleText({ display: "contents", ...styles.content }))}">${layer}</div>` : layer
       const modifierLayer = `<div style="${escapeAttribute(layerStyle)}">${layerContent}</div>`
       const host = wrapperHost(modifier)
@@ -254,7 +269,7 @@ const htmlRenderer: MunRenderer<string> = {
       const transformable = extraProps["data-mun-transformable"] && /^(span|a|b|i|em|strong|small|label)$/.test(rootTag ?? "") && !/(?:^|;)\s*display\s*:/.test(styleMatch?.[1] ?? "")
       const extraStyles = [transformable ? "display:inline-block" : "", extraStyle, propStyle].filter(Boolean).join(";")
       if (styleMatch && extraStyles) {
-        const merged = mergeSerializedStyles(deserializeEscapedText(styleMatch[1]), extraStyles)
+        const merged = mergeSerializedStyles(deserializeEscapedText(styleMatch[1]), extraStyles, modifier.stacked)
         nextAttributes = nextAttributes.replace(styleMatch[0], ` style="${escapeAttribute(merged)}"`)
       } else if (extraStyles) {
         nextAttributes += ` style="${escapeAttribute(extraStyles)}"`

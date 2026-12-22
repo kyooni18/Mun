@@ -2,6 +2,7 @@ import type { CompiledTemplateDescriptor, CompiledTemplateValue, ViewGraphValue,
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { isViewNode } from "./nodes.js"
 import { outermostWrapper } from "./host-modifiers.js"
+import { planStaticModifiers } from "./modifier-boxes.js"
 import { inheritEnvironmentScope } from "../observation.js"
 
 /**
@@ -129,9 +130,10 @@ export function retagHost(value: ViewGraphValue, tag: string, mapChildren?: (chi
       // A list item must be the list's direct child, so a row drawn inside a
       // frame or background box makes that outermost box the <li>.
       if (tag === "li" && !mapChildren) {
-        const outer = outermostWrapper(node.modifiers)
+        const planned = planStaticModifiers(node.content, node.modifiers)
+        const outer = outermostWrapper(planned)
         if (outer >= 0) {
-          const modifiers = node.modifiers.map((modifier, index) => index === outer ? { ...modifier, wrapperTag: tag } : modifier)
+          const modifiers = planned.map((modifier, index) => index === outer ? { ...modifier, wrapperTag: tag } : modifier)
           return { ...node, modifiers } as ViewNode
         }
       }

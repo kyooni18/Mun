@@ -79,6 +79,11 @@ export interface ViewModifierNode {
    * tag instead of a `<div>`, so the `<li>` is the list's direct child.
    */
   readonly wrapperTag?: string
+  /**
+   * Set by core when the element already carries this modifier: the renderer
+   * combines the two values (`stackStyle`) instead of replacing the first.
+   */
+  readonly stacked?: boolean
 }
 
 export interface ElementViewNode {

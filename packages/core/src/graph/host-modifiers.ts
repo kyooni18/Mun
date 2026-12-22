@@ -23,7 +23,7 @@ const hostModifierNames = new Set([
 
 /** A modifier every renderer draws as a new box around the content. */
 export function wrapsContent(modifier: ViewModifierNode): boolean {
-  if (modifier.name === "frame") return true
+  if (modifier.name === "frame" || modifier.name === "box") return true
   return (modifier.name === "background" || modifier.name === "overlay" || modifier.name === "listRowBackground")
     && typeof modifier.arguments[0] !== "string" && modifier.arguments[0] != null
 }

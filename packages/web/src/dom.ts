@@ -32,6 +32,17 @@ import {
   sameEnvironment,
   withFocusedScene,
   renderViewNodeAt,
+  boxStyle,
+  composeTransform,
+  planModifiers,
+  renderedRoot,
+  renderedStage,
+  setRendered,
+  settleRendered,
+  stackStyle,
+  stageAfterPlan,
+  stageIsBoxed,
+  templateStage,
   type KeyedCollectionEntry,
   type KeyedCollectionViewNode,
   type CompiledPatchValues,
@@ -102,6 +113,11 @@ export interface DomViewBoundary {
   mounted: boolean
   localSafe: boolean
   renderedBody: boolean
+  /** What the body's outermost element carries (core graph/modifier-boxes.ts). */
+  stage: number
+  stageRoot: ViewGraphValue
+  /** The call site draws a box around this View. */
+  boxed: boolean
 }
 
 interface DomCompiledTemplateInstance {
@@ -941,18 +957,21 @@ function mergeReusableCandidateProps(
  * carrier. The live DOM is not mutated until reconciliation succeeds, but we
  * avoid allocating a shallow clone merely to carry the next props snapshot.
  */
-// transform and filter are function lists: an outer modifier must append to
-// what inner modifiers already produced instead of replacing it.
+// transform and filter are function lists: an outer modifier must join what
+// inner modifiers already produced instead of replacing it.
 const composableStyleProperties = ["transform", "filter"] as const
 
-function stackComposableStyles(style: Record<string, unknown>, remembered: unknown, element?: Element): void {
+function stackComposableStyles(style: Record<string, unknown>, modifier: ViewModifierNode, remembered: unknown, element?: Element): void {
+  if (modifier.stacked) stackStyle(style, property => (remembered as Record<string, unknown> | null | undefined)?.[property], true)
   for (const property of composableStyleProperties) {
     const value = style[property]
     if (typeof value !== "string") continue
     const current = remembered && typeof remembered === "object"
       ? (remembered as Record<string, unknown>)[property]
       : (element as Element & { readonly style?: CSSStyleDeclaration } | undefined)?.style?.[property]
-    if (typeof current === "string" && current && current !== "none") style[property] = `${current} ${value}`
+    if (typeof current === "string" && current && current !== "none") {
+      style[property] = property === "transform" ? composeTransform(current, value) : `${current} ${value}`
+    }
   }
 }
 
@@ -963,7 +982,7 @@ function stageReusableModifierPatch(
   baseStyle: Record<string, unknown> | undefined,
   context: DomRenderContext,
 ): boolean {
-  if (modifier.name === "frame" || modifier.name === "keyed" || modifier.name === "withProps" || modifier.name === "elementRef" || modifier.name === "keyframeAnimation") return false
+  if (modifier.name === "frame" || modifier.name === "box" || modifier.name === "keyed" || modifier.name === "withProps" || modifier.name === "elementRef" || modifier.name === "keyframeAnimation") return false
   const runtime = runtimeFor(context)
   if (!runtime) return false
   const candidates = content.nodeType === 8
@@ -982,7 +1001,7 @@ function stageReusableModifierPatch(
 
   for (const { candidate, live, props: previous } of targets) {
     const style = baseStyle ? { ...baseStyle } : undefined
-    if (style) stackComposableStyles(style, previous?.style)
+    if (style) stackComposableStyles(style, modifier, previous?.style)
     const props = { ...extraProps, ...(style ? { style } : {}) }
     const appliedProps = composeModifierEvents(previous, modifierElementProps(props, live.localName, live.getAttribute("type")))
     runtime.reuseCandidateBaseProps.set(candidate, mergeReusableCandidateProps(previous, appliedProps))
@@ -1468,7 +1487,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
   let renderer!: MunRenderer<Node>
 
   const recordDirectModifiers = (content: Node, modifier: ViewModifierNode): void => {
-    if (!runtime || runtime.replayingModifiers || modifier.name === "frame") return
+    if (!runtime || runtime.replayingModifiers || modifier.name === "frame" || modifier.name === "box") return
     const seen = new Set<string>()
     for (const node of outputNodes(content)) {
       const keys = runtime.nodeKeys.get(node)
@@ -1480,6 +1499,25 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
         if (boundary) boundary.outerModifiers.push(modifier)
       }
     }
+  }
+
+  /** One plain wrapper; it takes over what the parent looks for on its child. */
+  const renderBox = (content: Node, modifier: ViewModifierNode): Element => {
+    const style = (runtime?.reuseCandidateBaseProps.get(content) ?? context.domProps.get(content as Element))?.style as Record<string, unknown> | undefined
+    const host = wrapperHost(modifier)
+    for (const key of runtime?.nodeKeys.get(content) ?? []) {
+      const boundary = runtime!.boundaries.get(key)
+      if (boundary) boundary.boxed = true
+    }
+    const box = renderElement(host.tag, {
+      ...host.props,
+      style: boxStyle(modifier, property => style?.[property] ?? style?.[cssPropertyName(property)]),
+    }, [content]) as Element
+    const key = context.domKeys.get(content)
+    if (key !== undefined) context.domKeys.set(box, key)
+    const transition = runtime?.transitionStates.get(content)
+    if (transition) runtime!.transitionStates.set(box, transition)
+    return box
   }
 
   const applyModifier = (content: Node, modifier: ViewModifierNode, renderArgument?: (index: number) => Node): Node => {
@@ -1534,6 +1572,17 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       }
       return content
     }
+    if (modifier.name === "box") {
+      if (content.nodeType !== 11) return renderBox(content, modifier)
+      // Several roots (a Group, a ForEach) get one box each.
+      for (const node of [...content.childNodes]) {
+        if (node.nodeType === 8 && !runtime?.reuseCandidates.has(node)) continue
+        const next = node.nextSibling
+        const box = renderBox(node, modifier)
+        content.insertBefore(box, next)
+      }
+      return content
+    }
     if (modifier.name === "frame") {
       const host = wrapperHost(modifier)
       const wrapper = renderElement(
@@ -1553,8 +1602,9 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       const layerWrapper = renderElement("div", { style: styles.layer }, [styles.content ? renderElement("div", { style: { display: "contents", ...styles.content } }, [layer]) : layer])
       // A flex container blockifies its content. As a plain block, a nested
       // inline-grid layer wrapper sat on a text baseline and the line's
-      // descender made the layered View taller than its content.
-      const contentWrapper = renderElement("div", { style: { gridArea: "1 / 1", display: "flex", minWidth: 0, minHeight: 0 } }, [content])
+      // descender made the layered View taller than its content. Over a
+      // background it is positioned: the layer is, and would paint on top.
+      const contentWrapper = renderElement("div", { style: { gridArea: "1 / 1", display: "flex", minWidth: 0, minHeight: 0, ...(modifier.name === "overlay" ? {} : { position: "relative" }) } }, [content])
       if (modifier.name !== "overlay") {
         appendDomChild(wrapper, layerWrapper, context)
         appendDomChild(wrapper, contentWrapper, context)
@@ -1579,7 +1629,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       if (node.nodeType !== 1) return
       const element = node as Element
       const style = baseStyle ? { ...baseStyle } as Record<string, unknown> : undefined
-      if (style) stackComposableStyles(style, context.domProps.get(element)?.style, element)
+      if (style) stackComposableStyles(style, modifier, context.domProps.get(element)?.style, element)
       const props: Record<string, unknown> = { ...extraProps, ...(style ? { style } : {}) }
       if ((modifier.name === "elementRef" || modifier.name === "keyframeAnimation") && props.ref !== undefined) props.ref = combineDomRefs(context.domProps.get(element)?.ref, props.ref)
       const appliedProps = composeModifierEvents(context.domProps.get(element), modifierElementProps(props, element.localName, element.getAttribute("type")))
@@ -1657,6 +1707,9 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
         mounted: false,
         localSafe: true,
         renderedBody: true,
+        stage: 0,
+        stageRoot: null,
+        boxed: false,
       }
       runtime.boundaries.set(key, boundary)
     }
@@ -1691,13 +1744,18 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       boundary.children.forEach(child => boundary!.nextChildren.add(child))
       boundary.children.forEach(child => retainBoundaryStateTree(child, context, runtime))
       boundary.outerModifiers = []
+      boundary.boxed = false
       const output = reusableBoundaryOutput(boundary, context)
       markBoundaryOutput(output, key, runtime)
+      setRendered(boundary.stage, boundary.stageRoot)
       return output
     }
 
     const previousOuterModifiers = force ? [...boundary.outerModifiers] : []
-    if (!force) boundary.outerModifiers = []
+    if (!force) {
+      boundary.outerModifiers = []
+      boundary.boxed = false
+    }
     boundary.renderedBody = true
     boundary.localSafe = true
     const declared = node.dependencies
@@ -1718,6 +1776,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
           const target = patchTarget ?? (force && boundary.currentNodes.length === 1 ? boundary.currentNodes[0] : undefined)
           if (target && previousOuterModifiers.length === 0 && !context.activeTransaction?.animation) {
             const graph = node.render(resolvedProps)
+            settleRendered(graph)
             const orderedText = force && boundary.children.size === 0 && patchOrderedTextRows(boundary, graph, context)
             if (!orderedText) discardOrderedTextRows(boundary)
             if (orderedText || (force && boundary.children.size === 0
@@ -1731,6 +1790,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
             }
             const patched = patchHostBody(target, graph, [...identity, "body"], key, context, runtime, hostPatchHooks)
             if (patched === "patched") {
+              settleRendered(graph)
               boundary.pendingMutations.length = 0
               return patchTarget ?? reusableBoundaryOutput(boundary, context)
             }
@@ -1745,7 +1805,9 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
             if (patched === "unsupported-after-views") runtime.forceAll = true
             runtime.suppressCollectionDirect = true
             try {
-              return renderViewNodeAt(graph, renderer, [...identity, "body"])
+              const output = renderViewNodeAt(graph, renderer, [...identity, "body"])
+              settleRendered(graph)
+              return output
             } finally {
               runtime.suppressCollectionDirect = false
               runtime.forceAll = forcedAll
@@ -1776,6 +1838,15 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
         if (isStateRef(source) && !observedDependencies.has(source)) dependencies.delete(source)
       }
     }
+    const stage = renderedStage()
+    // The modifiers at the call site were planned around the old body. Its
+    // parent has to plan them again before anything is committed.
+    if (force && stage !== boundary.stage && (boundary.boxed || previousOuterModifiers.length > 0)) {
+      boundary.localSafe = false
+      runtime.forceAll = true
+    }
+    boundary.stage = stage
+    boundary.stageRoot = renderedRoot()
     boundary.dependencies = dependencies
     boundary.scheduled = false
     boundary.pendingTransaction = undefined
@@ -1803,7 +1874,12 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       const viewIdentity = [...identity, "view-type", viewTypeIdentity(node.host, node.name), "view", node.name]
       return materializeView(
         node,
-        (props = node.props) => renderViewNodeAt(node.render(props), renderer, [...viewIdentity, "body"]),
+        (props = node.props) => {
+          const body = node.render(props)
+          const output = renderViewNodeAt(body, renderer, [...viewIdentity, "body"])
+          settleRendered(body)
+          return output
+        },
         viewIdentity,
         false,
         patchTarget,
@@ -2952,18 +3028,25 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
                 const element = root as Element
                 const previous = nextRootProps![index]
                 const style = Object.keys(extraStyle).length > 0 ? { ...extraStyle } : undefined
-                if (style) stackComposableStyles(style, previous?.style)
+                if (style) stackComposableStyles(style, modifier, previous?.style)
                 const incoming = { ...extraProps, ...(style ? { style } : {}) }
                 const applied = modifierElementProps(incoming, element.localName, element.getAttribute("type"))
                 nextRootProps![index] = mergeReusableCandidateProps(previous, applied)
               }
             }
 
+            const bodyModifiers: ViewModifierNode[] = []
             for (const spec of evaluation.modifiers ?? []) {
               if (!Array.isArray(spec) || spec.length !== 2 || typeof spec[0] !== "string"
                 || !directCompiledBodyModifierNames.has(spec[0]) || !Array.isArray(spec[1])) return false
-              mergeModifier({ name: spec[0], arguments: spec[1] } as ViewModifierNode)
+              bodyModifiers.push({ name: spec[0], arguments: spec[1] })
             }
+            // Boxes live between the template and the body's outermost element,
+            // and a changed outline changes how the parent draws its own chain.
+            if (stageIsBoxed(boundary.stage)
+              || planModifiers(bodyModifiers, templateStage(template.root), null) !== bodyModifiers
+              || stageAfterPlan() !== boundary.stage) return false
+            bodyModifiers.forEach(mergeModifier)
             // Preserve normal modifier precedence: template props → body
             // modifiers → modifiers attached to the View at the call site.
             for (const modifier of directOuterModifiers) mergeModifier(modifier)

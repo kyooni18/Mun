@@ -1,13 +1,14 @@
 import { keyedViewIdentity, viewTypeIdentity, type ViewIdentity } from "../identity.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
-import { isForeignComponent, isViewNode, keyedCollectionEntries } from "./nodes.js"
+import { isForeignComponent, isViewNode, keyedCollectionEntries, mapKeyedCollection } from "./nodes.js"
 import { isShapeStyleValue, shapeStyleView, withTraitModifiers } from "./modifiers.js"
 import { isTraitModifier } from "./accessibility-traits.js"
-import { hostModifierOrder } from "./host-modifiers.js"
+import { hostModifierOrder, wrapsContent } from "./host-modifiers.js"
+import { hostStage, planModifiers, renderedRoot, renderedStage, setRendered, settleRendered, stageAfterPlan } from "./modifier-boxes.js"
 import { zeroGeometry } from "./environment.js"
 import { inheritEnvironmentScope } from "../observation.js"
 import { listItems, retagHost, semanticHostTag, warnNoHost } from "./semantic-tags.js"
-import type { CompiledTemplateValue, GeometryProxy, LazyViewRange, MunRenderer, ViewGraphValue, ViewHostNode, ViewModifierNode } from "./types.js"
+import type { CompiledTemplateValue, GeometryProxy, LazyViewRange, MunRenderer, ViewGraphValue, ViewHostNode, ViewModifierNode, ViewNode } from "./types.js"
 
 export type { MunRenderer }
 
@@ -170,29 +171,46 @@ function renderViewNodeStack<Output>(value: ViewGraphValue, renderer: MunRendere
       // Traits on a user View resolve against the control its body renders.
       const traits = isViewNode(content) && content.kind === "view" ? value.modifiers.filter(item => isTraitModifier(item.name)) : []
       if (traits.length > 0) content = viewWithTraits(content as ViewHostNode, traits)
+      const group = isViewNode(content) && (content.kind === "fragment" || content.kind === "collection")
+        ? boxedGroup(content, value.modifiers) : undefined
+      if (group) return renderViewNodeStack(group, renderer, identity)
       let rendered = renderViewNodeStack(content, renderer, contentIdentity === identity ? identity : [...contentIdentity])
+      // A modifier that has to draw outside what the chain, or the end of the
+      // View's body, already drew gets a box (graph/modifier-boxes.ts).
+      const bodyRendered = isViewNode(content) && (content.kind === "view" || content.kind === "modified")
+      const host = bodyRendered ? renderedRoot() : content
+      const modifiers = planModifiers(value.modifiers, bodyRendered ? renderedStage() : hostStage(content), host)
+      const stage = stageAfterPlan()
       // Control semantics written after a frame/background/overlay box still
       // reach the control (graph/host-modifiers.ts).
-      const order = hostModifierOrder(value.modifiers)
-      const count = order?.length ?? value.modifiers.length
+      const order = hostModifierOrder(modifiers)
+      const count = order?.length ?? modifiers.length
       for (let position = 0; position < count; position += 1) {
         const modifierIndex = order ? order[position]! : position
-        const item = value.modifiers[modifierIndex]!
+        const item = modifiers[modifierIndex]!
         if (traits.length > 0 && isTraitModifier(item.name)) continue
         const renderArgument = (argumentIndex: number): Output => renderViewNodeStack(
           item.arguments[argumentIndex] as ViewGraphValue,
           renderer,
-          [...contentIdentity, "modifier", modifierIndex, "argument", argumentIndex],
+          [...contentIdentity, "modifier", modifiers === value.modifiers ? modifierIndex : value.modifiers.indexOf(item), "argument", argumentIndex],
         )
         rendered = renderer.modifier(rendered, item, renderArgument)
       }
+      setRendered(stage, value)
       return rendered
     }
     case "view": {
       const typeIdentity = viewTypeIdentity(value.host, value.name)
       const viewIdentity: ViewIdentity = [...identity, "view-type", typeIdentity, "view", value.name]
       const bodyIdentity: ViewIdentity = [...viewIdentity, "body"]
-      const renderWithProps = (props: Record<string, unknown> = value.props): Output => renderViewNodeStack(value.render(props), renderer, [...bodyIdentity])
+      const renderWithProps = (props: Record<string, unknown> = value.props): Output => {
+        const body = value.render(props)
+        const output = renderViewNodeStack(body, renderer, [...bodyIdentity])
+        settleRendered(body)
+        return output
+      }
+      // A renderer that defers the body leaves its outline unknown.
+      setRendered(0, value)
       if (renderer.view) return renderer.view(value, renderWithProps, viewIdentity)
       const state = value.state?.(value.props) ?? {}
       return renderWithProps({ ...value.props, ...state })
@@ -238,6 +256,21 @@ function renderViewNodeStack<Output>(value: ViewGraphValue, renderer: MunRendere
       })
     }
   }
+}
+
+/**
+ * A group of Views under a chain that needs boxes: SwiftUI applies the chain to
+ * each View, and one box would stack them. Undefined when no box is needed or
+ * the chain belongs to the group as a whole.
+ */
+function boxedGroup(group: Extract<ViewNode, { kind: "fragment" | "collection" }>, modifiers: readonly ViewModifierNode[]): ViewGraphValue | undefined {
+  const planned = planModifiers(modifiers, 0, null)
+  if (planned === modifiers || !planned.some(item => item.name === "box")
+    || modifiers.some(item => wrapsContent(item) || item.name === "keyed" || item.name === "id")) return undefined
+  const each = (child: ViewGraphValue): ViewGraphValue => isViewNode(child) ? { kind: "modified", content: child, modifiers } as ViewNode : child
+  return group.kind === "fragment"
+    ? { ...group, children: group.children.map(child => each(child as ViewGraphValue)) } as ViewNode
+    : mapKeyedCollection(group, each)
 }
 
 type Render = (props: Record<string, unknown>) => ViewGraphValue

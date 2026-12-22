@@ -1,6 +1,7 @@
 import { inheritEnvironmentScope } from "../observation.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { outermostWrapper } from "./host-modifiers.js"
+import { planStaticModifiers } from "./modifier-boxes.js"
 import { modifier } from "./modifiers.js"
 import { isViewNode, mapKeyedCollection } from "./nodes.js"
 import type { CompiledTemplateElement, CompiledTemplateValue, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
@@ -109,9 +110,10 @@ export function overlayLayers(value: ViewGraphValue, grouped = false, order = !c
       return mapKeyedCollection(node, row => overlayLayers(row, true, true))
     case "modified": {
       const ordered = order && !modifiersPlace(node.modifiers)
+      const modifiers = planStaticModifiers(node.content, node.modifiers)
       // A frame or background box holds its content, so the box is the layer.
-      if (outermostWrapper(node.modifiers) >= 0) {
-        return layer({ ...node, content: overlayLayers(node.content, false, false) } as ViewNode, grouped, ordered && !placedInside(node.content))
+      if (outermostWrapper(modifiers) >= 0) {
+        return layer({ ...node, modifiers, content: overlayLayers(node.content, false, false) } as ViewNode, grouped, ordered && !placedInside(node.content))
       }
       const content = overlayLayers(node.content, grouped, ordered)
       if (content === node.content) return node
