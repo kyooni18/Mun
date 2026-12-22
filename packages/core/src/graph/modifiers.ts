@@ -20,7 +20,7 @@ import { resolveBuilderInput } from "./initializers.js"
 import { isViewNode, viewElement, viewFragment } from "./nodes.js"
 import { withContextMenu } from "./context-menu.js"
 import { withAlert, withConfirmationDialog, withSheet } from "./presentation-dialogs.js"
-import type { ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewGraphChild, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
+import type { AxisSet, ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewGraphChild, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
 
@@ -410,9 +410,11 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   fill(this: ViewNode, style: ShapeStyle = "currentColor") { return applyModifier(this, "fill", [shapeStyleCss(style)]) },
   /** `Shape.stroke(_:lineWidth:)`: outline the shape instead of filling it. */
   stroke(this: ViewNode, style: ShapeStyle = "currentColor", lineWidth: Length = 1) { return applyModifier(this, "stroke", [shapeStyleCss(style), lineWidth]) },
+  /** `InsettableShape.strokeBorder(_:lineWidth:)`: an outline that stays inside the shape's frame. */
+  strokeBorder(this: ViewNode, style: ShapeStyle = "currentColor", lineWidth: Length = 1) { return applyModifier(this, "strokeBorder", [shapeStyleCss(style), lineWidth]) },
   overlay(this: ViewNode, value: unknown, alignment: unknown = "center", trailingContent?: unknown) {
     const layer = builderLayer([value, alignment, trailingContent])
-    return applyModifier(this, "overlay", layer ? [layerView(layer.content), layer.alignment, frameProposal(this, {})] : [value, alignment, frameProposal(this, {})])
+    return applyModifier(this, "overlay", layer ? [layerView(layer.content), layer.alignment, frameProposal(this, {})] : [layerView(value), alignment, frameProposal(this, {})])
   },
   /** `.sheet(isPresented:) { }`: present content in a modal dialog while the binding is true. */
   sheet(this: ViewNode, ...args: unknown[]) { return withSheet(this, args) },
@@ -498,6 +500,18 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   id(this: ViewNode, value: string | number) { return applyModifier(this, "id", [value]) },
   preferredColorScheme(this: ViewNode, value: unknown) { return applyModifier(this, "preferredColorScheme", [value]) },
   controlSize(this: ViewNode, value: string) { return applyModifier(this, "controlSize", [value]) },
+  /** `.automatic`, `.capsule`, `.circle` and `.roundedRectangle`, or a corner radius from `.roundedRectangle(radius:)`. */
+  buttonBorderShape(this: ViewNode, value: string | number) { return applyModifier(this, "buttonBorderShape", [value]) },
+  textSelection(this: ViewNode, value: string) { return applyModifier(this, "textSelection", [value]) },
+  imageScale(this: ViewNode, value: string) { return applyModifier(this, "imageScale", [value]) },
+  /** `.containerRelativeFrame(_:count:span:spacing:alignment:)`: a share of the nearest scroll view, or of the window. */
+  containerRelativeFrame(this: ViewNode, axes: AxisSet, count?: number, span?: number, spacing?: number, alignment: FrameOptions["alignment"] = "center") {
+    const length = (full: string) => count === undefined ? full : `calc((${full} - ${(count - 1) * (spacing ?? 0)}px) / ${count} * ${span ?? 1} + ${((span ?? 1) - 1) * (spacing ?? 0)}px)`
+    const has = (axis: string) => axes === axis || axes === "all" || (Array.isArray(axes) && (axes.includes(axis) || axes.includes("all")))
+    const frame = (this as unknown as Modifiers).frame({ ...(has("horizontal") ? { width: length("100cqw") } : {}), ...(has("vertical") ? { height: length("100cqh") } : {}), alignment })
+    // The marker makes the enclosing ScrollView a size container; without one the units mean the window.
+    return frame.withProps({ "data-mun-container-frame": has("vertical") ? "vertical" : "horizontal" })
+  },
   buttonStyle(this: ViewNode, value: string) { return applyModifier(this, "buttonStyle", [value]) },
   toggleStyle(this: ViewNode, value: string) { return applyModifier(this, "toggleStyle", [value]) },
   pickerStyle(this: ViewNode, value: string) { return applyModifier(radioPicker(this, value), "pickerStyle", [value]) },

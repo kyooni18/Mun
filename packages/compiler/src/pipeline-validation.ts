@@ -2,6 +2,8 @@
 import * as ts from "typescript"
 import { parseMunBuilder, type MunBuilderNode, type MunBuilderProgram, type MunCallExpression } from "./ast.js"
 import { matching, skipString, skipTrivia, splitTopLevel } from "./scanner.js"
+import * as Core from "@mun-ui/core/compat"
+import { blankOpaqueSpans } from "./shorthand.js"
 import { webAccessibilityMembers } from "@mun-ui/core/swiftui-manifest"
 import { resolveSemanticCall, type SemanticArgument, type SemanticCallResolution, type SemanticInitializerSymbol, type SemanticViewTypeSymbol } from "@mun-ui/core/compat"
 import { canonicalViewSymbols } from "./semantic.js"
@@ -187,6 +189,104 @@ export function validateAccessibilityTraits(source: string): void {
       if (allowed.includes(name)) continue
       const anchor = modifier.endsWith("Traits") ? "traits" : modifier === "accessibilityHeading" ? "headings" : modifier === "accessibilityContainer" ? "landmarks-and-semantic-tags" : "live-regions"
       throw new MunInitializerSyntaxError(`.${modifier}(.${name}) has no web mapping. The web supports ${allowed.map(trait => `.${trait}`).join(", ")}; see docs/ACCESSIBILITY.md#${anchor}.`, dot)
+    }
+  }
+}
+
+/** Every modifier a View has at runtime. */
+export const modifierNames: ReadonlySet<string> = new Set([
+  ...Core.swiftUIStaticModifierNames,
+  ...Object.getOwnPropertyNames(Object.getPrototypeOf(Core.Text("")) as object),
+])
+
+/** Names from other vocabularies (CSS, UIKit, guesses) and the SwiftUI modifier that does the job. */
+const modifierReplacements: Readonly<Record<string, string>> = {
+  color: ".foregroundStyle(_:)",
+  backgroundColor: ".background(_:)",
+  borderRadius: ".clipShape(.rect(cornerRadius:))",
+  boxShadow: ".shadow(color:radius:x:y:)",
+  onClick: ".onTapGesture { }",
+}
+
+/** SwiftUI modifiers Mün does not implement, with what to write meanwhile. */
+const missingModifiers: Readonly<Record<string, string>> = {
+  contentShape: "Give the View a .background(_:) that fills the area to hit.",
+  safeAreaInset: "Put the bar beside the content in a VStack.",
+  glassEffect: "Use a translucent .background(.white.opacity(0.2)).",
+}
+
+function editDistance(left: string, right: string): number {
+  let row = Array.from({ length: right.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= left.length; i += 1) {
+    const next = [i]
+    for (let j = 1; j <= right.length; j += 1) next.push(Math.min(next[j - 1]! + 1, row[j]! + 1, row[j - 1]! + (left[i - 1] === right[j - 1] ? 0 : 1)))
+    row = next
+  }
+  return row[right.length]!
+}
+
+function unknownModifierMessage(name: string, argument: string): string {
+  if (Object.hasOwn(missingModifiers, name)) return `.${name} is a SwiftUI modifier Mün does not support yet. ${missingModifiers[name]}`
+  const replacement = Object.hasOwn(modifierReplacements, name) ? modifierReplacements[name]! : undefined
+  // One unlabeled argument carries over: `.color(.red)` → `.foregroundStyle(.red)`.
+  if (replacement) return `.${name} is not a SwiftUI modifier. Use ${replacement.endsWith("(_:)") && argument && !/[,:\n]/.test(argument) ? replacement.replace(/\(_:\)$/, `(${argument})`) : replacement}.`
+  const near = [...modifierNames].map(candidate => ({ candidate, distance: editDistance(name.toLowerCase(), candidate.toLowerCase()) }))
+    .sort((a, b) => a.distance - b.distance)[0]!
+  return `.${name} is not a modifier Mün knows.${near.distance <= Math.max(1, Math.floor(name.length / 4)) ? ` Did you mean .${near.candidate}?` : " See docs/SWIFTUI_PARITY.md for the supported ones."}`
+}
+
+/** Recover a modifier name when an implicit argument has no known owner. */
+export function implicitModifierDiagnostic(source: string, offset: number): { message: string; offset: number } | undefined {
+  // The parser points at the dot; scope analysis can point at the case name.
+  const start = source[offset - 1] === "." ? offset - 1 : offset
+  const member = /^\.[A-Za-z_$][\w$]*/.exec(source.slice(start))?.[0]
+  const call = /\.\s*([A-Za-z_$][\w$]*)\s*\(\s*$/.exec(source.slice(0, start))
+  if (!call || !member || modifierNames.has(call[1]!)) return undefined
+  return { message: unknownModifierMessage(call[1]!, member), offset: call.index }
+}
+
+/**
+ * Name a modifier that does not exist, before its arguments reach the TypeScript
+ * parser. Only chains that start at a View call are read: what a method on any
+ * other value means is for that value to say.
+ */
+export function validateModifierNames(source: string, declaredViews: readonly string[]): void {
+  const views = new Set([...canonicalInitializerSymbols.keys(), "Color", "Element", ...declaredViews])
+  const text = blankOpaqueSpans(source)
+  for (const call of text.matchAll(/(?<![\w$.])(?:(Color)\s*\.\s*([A-Za-z_$][\w$]*)|([A-Z][\w$]*)(?=\s*[({]))/g)) {
+    const [, color, colorName, constructor] = call
+    if (colorName ? !Object.hasOwn(Core.Color, colorName) : !views.has(constructor!)) continue
+    if (constructor && /\b(?:struct|class|function|func|new|interface|extends|enum|extension)\s+$/.test(text.slice(Math.max(0, call.index - 24), call.index))) continue
+    let cursor = call.index + call[0].length
+    // The initializer's or the modifier's own `( … ) { … } label: { … }`.
+    const skipCall = (): void => {
+      const open = skipTrivia(text, cursor)
+      if (text[open] === "(") cursor = matching(text, open, "(", ")") + 1
+      while (true) {
+        const label = /^\s*(?:[a-z][\w$]*\s*:\s*)?(?=\{)/.exec(text.slice(cursor))
+        if (!label) return
+        cursor = matching(text, cursor + label[0].length, "{", "}") + 1
+      }
+    }
+    const initializerStart = skipTrivia(text, cursor)
+    if (!color) skipCall()
+    if (constructor && text[initializerStart] === "(" && /^\s*\./.test(text.slice(cursor)) && Object.hasOwn(webUnavailableLabels, constructor)) {
+      const close = matching(text, initializerStart, "(", ")")
+      const initializer = parseMunBuilder(source.slice(call.index, close + 1), call.index).statements[0]
+      if (initializer?.kind === "call") rejectWebUnavailable(initializer)
+    }
+    while (true) {
+      const member = /^\s*\.\s*([A-Za-z_$][\w$]*)(?=\s*[({])/.exec(text.slice(cursor))
+      if (!member) break
+      const name = member[1]!
+      const dot = cursor + member[0].indexOf(".")
+      cursor += member[0].length
+      const open = skipTrivia(text, cursor)
+      if (!modifierNames.has(name) && !(color && name === "toString")) {
+        const argument = text[open] === "(" ? source.slice(open + 1, matching(text, open, "(", ")")).trim() : ""
+        throw new MunInitializerSyntaxError(unknownModifierMessage(name, argument), dot)
+      }
+      skipCall()
     }
   }
 }

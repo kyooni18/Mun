@@ -310,7 +310,7 @@ async function run() {
       eq(document.activeElement === editor, true, 'focus')
       eq([editor.selectionStart, editor.selectionEnd], [6, 8], 'selection')
       eq(getComputedStyle(find('tap')).color, 'rgb(255, 59, 48)', 'typed .red shorthand')
-      eq(getComputedStyle(find('tap')).fontSize, '17px', 'typed .headline shorthand')
+      eq(getComputedStyle(find('tap')).fontSize, '13px', 'typed .headline shorthand')
       find('tap').click()
       await settle()
       eq(find('increment').textContent, 'Count: 2')

@@ -71,7 +71,7 @@ function rule(names: string, adds: number, after = 0, stacks = 0, kind = Kind.Pl
 }
 rule("padding safeAreaPadding", PAD, PAINT | BORDER | SHADOW | CLIP | LAYER, PAD, Kind.Padding)
 rule("background", PAINT, PAINT | FADE | FILTER | CLIP | MOVE | TRANSFORM | GRADIENT_TEXT, 0, Kind.Background)
-rule("backgroundStyle fill stroke", PAINT)
+rule("backgroundStyle fill stroke strokeBorder", PAINT)
 rule("border", BORDER, FADE | FILTER | MOVE | TRANSFORM)
 rule("shadow", SHADOW, 0, SHADOW)
 rule("cornerRadius", CLIP)
@@ -92,7 +92,7 @@ rule("className", AUTHORED)
 rule("resizable scaledToFill", FILLS, 0, 0, Kind.Text)
 rule("foreground foregroundStyle", FOREGROUND, 0, 0, Kind.Foreground)
 // These describe the text, image or control itself, so they stay with it.
-rule("font fontSize bold fontWeight fontDesign fontWidth italic underline strikethrough monospaced monospacedDigit kerning tracking baselineOffset lineSpacing lineLimit minimumScaleFactor multilineTextAlignment truncationMode textCase allowsTightening contentTransition symbolRenderingMode symbolVariant scaledToFit buttonStyle toggleStyle pickerStyle textFieldStyle textEditorStyle listStyle progressViewStyle controlSize scrollDisabled scrollIndicators scrollBounceBehavior scrollClipDisabled scrollDismissesKeyboard keyboardShortcut", 0, 0, 0, Kind.Text)
+rule("font fontSize bold fontWeight fontDesign fontWidth italic underline strikethrough monospaced monospacedDigit textSelection imageScale buttonBorderShape kerning tracking baselineOffset lineSpacing lineLimit minimumScaleFactor multilineTextAlignment truncationMode textCase allowsTightening contentTransition symbolRenderingMode symbolVariant scaledToFit buttonStyle toggleStyle pickerStyle textFieldStyle textEditorStyle listStyle progressViewStyle controlSize scrollDisabled scrollIndicators scrollBounceBehavior scrollClipDisabled scrollDismissesKeyboard keyboardShortcut", 0, 0, 0, Kind.Text)
 rule("frame", 0, 0, 0, Kind.Frame)
 rule("overlay listRowBackground", 0, 0, 0, Kind.Layer)
 rule("style", 0, 0, 0, Kind.Style)

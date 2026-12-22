@@ -131,6 +131,11 @@ export const controlStylesCSS = [
   scope('controlSize', ':where(button,input,select,textarea)', 'font-size:var(--mun-control-font-size);box-sizing:border-box'),
   scope('controlSize', ':where(button:not([role="switch"]),input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea)', 'min-height:var(--mun-control-min-height);padding:var(--mun-control-padding-y) var(--mun-control-padding-x)'),
 
+  ':where(svg[data-mun="VectorSymbol"]){zoom:var(--mun-image-scale,1)}',
+  ':where([data-mun-button-border-shape]) :where(button),:where(button[data-mun-button-border-shape]){border-radius:var(--mun-button-border-shape,revert)}',
+  // `.containerRelativeFrame` measures the nearest ScrollView, which is greedy along its axis.
+  ':where([data-mun="ScrollView"]:has([data-mun-container-frame])){container-type:inline-size}',
+  ':where([data-mun="ScrollView"]:has([data-mun-container-frame="vertical"])){container-type:size}',
   // Button(role: .destructive): red by default, before any buttonStyle so the
   // style's own colour logic sees the tint. .tint(_:) and author CSS win.
   ':where(button[data-mun-role="destructive"]){--mun-tint:var(--mun-destructive-tint,#d70015);color:var(--mun-tint)}',
@@ -140,7 +145,7 @@ export const controlStylesCSS = [
   theme('buttonStyle', 'bordered', { ...buttonBase, 'button-border': `1px solid ${line}`, 'button-background': 'color-mix(in srgb, currentColor 7%, transparent)' }),
   theme('buttonStyle', 'borderedProminent', { ...buttonBase, 'button-background': 'initial', 'button-color': 'white' }),
   theme('buttonStyle', 'link', { ...buttonBase, 'button-color': 'initial', 'button-decoration': 'underline', 'button-padding-y': '0px', 'button-padding-x': '0px', 'button-border': '0px solid transparent' }),
-  scope('buttonStyle', button, `appearance:var(--mun-button-appearance);background:var(--mun-button-background,${accent});color:var(--mun-button-color,${accent});border:var(--mun-button-border,revert);border-radius:var(--mun-button-radius,revert);padding:var(--mun-button-padding-y,var(--mun-control-padding-y,4px)) var(--mun-button-padding-x,var(--mun-control-padding-x,10px));text-decoration:var(--mun-button-decoration);font-family:inherit;cursor:pointer`),
+  scope('buttonStyle', button, `appearance:var(--mun-button-appearance);background:var(--mun-button-background,${accent});color:var(--mun-button-color,${accent});border:var(--mun-button-border,revert);border-radius:var(--mun-button-border-shape,var(--mun-button-radius,revert));padding:var(--mun-button-padding-y,var(--mun-control-padding-y,4px)) var(--mun-button-padding-x,var(--mun-control-padding-x,10px));text-decoration:var(--mun-button-decoration);font-family:inherit;cursor:pointer`),
   scope('buttonStyle', `${button}:disabled`, 'cursor:default;opacity:0.5'),
 
   ...['automatic', 'checkbox'].map(value => theme('toggleStyle', value, toggleBase)),
@@ -241,19 +246,16 @@ export const controlStylesCSS = [
 ].join('\n')
 
 const installed = new WeakSet<Document>()
-// Runs for every element until a control style first appears, so keep the
-// marker names precomputed instead of rebuilding them per call.
-// Markers set by Views themselves (a Button role, a semantic host tag) also need the sheet.
-const styleAttributes = [...Object.keys(supportedStyles).map(attribute), "data-mun-role", "data-mun-tag", "data-mun-presentation", "data-mun-menu-content"]
-function hasStyleAttribute(element: Element): boolean {
-  if (!element.hasAttributes()) return false
-  for (const name of styleAttributes) if (element.hasAttribute(name)) return true
-  return false
-}
+// Match markers in one DOM call until the sheet has been installed.
+const styleSelector = [
+  ...Object.keys(supportedStyles).map(attribute),
+  "data-mun-role", "data-mun-tag", "data-mun-presentation", "data-mun-menu-content",
+  "data-mun-image-scale", "data-mun-container-frame", "data-mun-button-border-shape",
+].map(name => `[${name}]`).join(",")
 /** A single scoped sheet; no observers, layout reads, or extra input/reconciliation layer. */
 export function syncControlStyles(element: Element): void {
   const document = element.ownerDocument
-  if (installed.has(document) || !hasStyleAttribute(element)) return
+  if (installed.has(document) || !element.matches(styleSelector)) return
   if (!document.querySelector('style[data-mun-control-styles]')) {
     const style = document.createElement('style')
     style.setAttribute('data-mun-control-styles', '')

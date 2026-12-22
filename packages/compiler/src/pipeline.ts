@@ -22,6 +22,7 @@ import {
 import * as Core from "@mun-ui/core/compat"
 import { resolveSemanticCall, swiftUIModifierLowering, type SemanticArgument, type SemanticCallResolution, type SemanticInitializerSymbol, type SemanticViewTypeSymbol } from "@mun-ui/core/compat"
 import { blankOpaqueSpans, lowerImplicitMemberShorthand, lowerNamedAnimationFactoryCalls, lowerShorthand } from "./shorthand.js"
+import { modifierArgumentType } from "./typed-members.js"
 import { foldStaticResults, hoistStaticViewSubtrees, lowerCompiledViewTemplates, lowerContentTransitionArgument, lowerStaticSemanticSpecializations, staticModifierNames } from "./specialization.js"
 import { lowerCompiledCollections } from "./collection-specialization.js"
 import { lowerStateArrayMaps } from "./state-specialization.js"
@@ -36,7 +37,7 @@ import { createMunSourceMap, mapGeneratedPosition } from "./source-map.js"
 import { bindingNames, unwrapTsExpression, directBlockBindings, importedMunValueBindings, hasCompleteStaticStateDependencies, lowerTopLevelState } from "./pipeline-analysis.js"
 import { type MunStruct, structInitializerPlans, compilerSemanticArgument, lowerStaticCanonicalCalls, semanticInitializerSymbol, lowerStructs, lowerStaticStructCalls } from "./pipeline-structs.js"
 import type { TopLevelStateDeclaration, MunApiBindings } from "./pipeline-structs.js"
-import { nestedNamedMunCallHint, validateAccessibilityTraits, validateKnownCalls, validateKnownTypeScriptCalls, closureRoleForKnownCall, closureEffects } from "./pipeline-validation.js"
+import { nestedNamedMunCallHint, validateAccessibilityTraits, validateModifierNames, modifierNames, implicitModifierDiagnostic, validateKnownCalls, validateKnownTypeScriptCalls, closureRoleForKnownCall, closureEffects } from "./pipeline-validation.js"
 import { validationSourceFile, canonicalInitializerSymbols } from "./pipeline-validation.js"
 export { validationSourceFile, canonicalInitializerSymbols, MunInitializerSyntaxError } from "./pipeline-validation.js"
 import type { InitializerSymbolRegistry } from "./pipeline-validation.js"
@@ -443,7 +444,8 @@ function importMunBuiltins(source: string, lowered: string, fileName: string, ex
     const position = file.getLineAndCharacterOfPosition(unresolved.offset)
     const mapped = mapGeneratedPosition(createMunSourceMap(source, lowered, fileName), { line: position.line + 1, column: position.character + 1 })
     const offset = source.split("\n").slice(0, mapped.line - 1).reduce((sum, line) => sum + line.length + 1, 0) + mapped.column - 1
-    throw Object.assign(new SyntaxError(unresolved.message), { offset, code: "MUN_SYNTAX" })
+    const modifier = implicitModifierDiagnostic(source, offset)
+    throw Object.assign(new SyntaxError(modifier?.message ?? unresolved.message), { offset: modifier?.offset ?? offset, code: "MUN_SYNTAX" })
   }
   let result = lowered
   for (const [module, names] of [...resolution.imports].reverse()) result = addNamedImports(result, module, names)
@@ -627,7 +629,7 @@ function lowerNamedModifierCalls(source: string): string {
       if (character === "/" && regexCanStart(output, cursor)) { cursor = skipRegex(output, cursor) - 1; continue }
       if (character !== ".") continue
       const identifier = identifierAt(output, cursor + 1)
-      if (!identifier || !staticModifierNames.has(identifier.name)) continue
+      if (!identifier || !modifierNames.has(identifier.name)) continue
       const open = skipTrivia(output, identifier.end)
       if (output[open] !== "(") continue
       const close = matching(output, open, "(", ")")
@@ -638,25 +640,26 @@ function lowerNamedModifierCalls(source: string): string {
       // A positional implicit member is not valid TypeScript: resolve it
       // before the TypeScript parser sees .font(.title) or .foregroundStyle(.blue).
       // Angle members (`.degrees(45)`) and array literals of members (`[.top, .leading]`) too.
-      const implicitMember = argumentsList.some(argument => /^\s*\.[A-Za-z_$][A-Za-z0-9_$]*\s*$/.test(argument) || /^\s*\.(?:degrees|radians)\s*\(/.test(argument) || /^\s*\[\s*\./.test(argument)
+      // Member chains and calls (`.red.opacity(0.5)`, `.rect(cornerRadius: 8)`) and labeled members (`color: .red`) count.
+      const implicitMember = argumentsList.some(argument => /^\s*(?:[A-Za-z_$][\w$]*\s*:\s*)?(?:\[\s*)?\.\s*[A-Za-z_$]/.test(argument)
         // A conditional of members: `.accessibilityAddTraits(on ? .isSelected : [])`,
         // `.foregroundStyle(on ? Color.red : .blue)`. `? .member` is never optional
         // chaining (that is `?.`), and once a ternary `?` is present `: .member` is
         // its else branch. Strings and comments are blanked first so prose such as
         // "Really? .foo" is not read as a member.
         || conditionalMember(blankOpaqueSpans(argument)))
-        // `.font(.system(size: 13, weight: .bold))` / `.font(Font.system(size:))`
-        // carry Swift labels inside the member call.
-        || (identifier.name === "font" && /^\s*(?:Font)?\.system\s*\([^)]*\bsize\s*:/.test(argumentsSource))
-        // `.transition(.move(edge: .top))`, `.transition(.scale.combined(with: .opacity))`
-        || (identifier.name === "transition" && /^\s*(?:AnyTransition)?\./.test(argumentsSource))
+        // `.font(Font.system(size: 13))`, `.font(Font.title.weight(.bold))`: Swift inside the member call.
+        || (identifier.name === "font" && /^\s*Font\s*\.[^]*(?:\b(?:size|weight|design)\s*:|\(\s*\.)/.test(argumentsSource))
+        || (identifier.name === "transition" && /^\s*AnyTransition\./.test(argumentsSource))
       if ((!swiftUIModifierLowering(identifier.name) && !swiftClosure && !implicitMember)
         || (!swiftClosure && !contentTransitionShorthand && !implicitMember && !argumentsList.some(argument => topLevelColon(argument) >= 0))) {
-        cursor = close
+        cursor = open
         continue
       }
+      // Go on inside the arguments: `.overlay(Circle().stroke(.red))` holds a modifier
+      // of its own, and the innermost one has to be lowered first.
       candidate = { name: identifier.name, open, close }
-      cursor = close
+      cursor = open
     }
     if (!candidate) return output
 
@@ -690,13 +693,14 @@ function lowerNamedModifierCalls(source: string): string {
       if (candidate.name === "onLongPressGesture" && label === "perform") return lowerCallback(value, false)
       if (candidate.name === "onLongPressGesture" && label === "onPressingChanged") return lowerCallback(value, true)
       if (candidate.name === "onHover" && label === "perform") return lowerCallback(value, true)
-      // Font values keep their Swift labels (`.system(size:weight:design:)`)
-      // until the Font-specific lowering reads them.
-      if (candidate.name === "font") return lowerImplicitMemberShorthand(value, "Font")
-      const shapeStyle = ["foregroundStyle", "foreground", "background", "backgroundStyle", "fill", "stroke", "border"].includes(candidate.name)
-      const color = (label === "color" && ["shadow", "underline", "strikethrough"].includes(candidate.name))
-        || candidate.name === "tint" || candidate.name === "colorMultiply"
-      return lowerImplicitMemberShorthand(lowerShorthand(value), shapeStyle ? "ShapeStyle" : color ? "Color" : undefined)
+      const type = modifierArgumentType(candidate.name, label)
+      try {
+        // A Font chain keeps its Swift labels until the typed lowering reads them. An overlay needs a View, not CSS.
+        return lowerImplicitMemberShorthand(type === "Font" ? value : lowerShorthand(value), type, candidate.name !== "overlay")
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        throw syntaxError(`.${candidate.name}(${label ? `${label}: ` : ""}${value}): ${error.message}`, candidate.open)
+      }
     }
     const positional = entries.filter(entry => !entry.label).map(entry => lowerModifierValue(entry.value))
     const named = new Map<string, string>()
@@ -707,6 +711,7 @@ function lowerNamedModifierCalls(source: string): string {
     }
 
     let lowered: string
+    if (!lowering && named.size > 0 && staticModifierNames.has(candidate.name)) throw syntaxError(`Unknown labeled argument ${[...named.keys()][0]}: in .${candidate.name}(...)`, candidate.open)
     if (!lowering || named.size === 0) {
       lowered = positional.join(", ")
     } else if (lowering.kind === "object") {
@@ -842,13 +847,21 @@ export interface MunTransformOptions {
   readonly externalScope?: boolean
 }
 
+/** SwiftUI's older `.foregroundColor(_:)` is `.foregroundStyle(_:)`. The names have the same length, so offsets stay true. */
+function lowerModifierAliases(source: string): string {
+  if (!source.includes(".foregroundColor")) return source
+  const text = blankOpaqueSpans(source)
+  return source.replace(/\.foregroundColor(?=\s*\()/g, (match, offset: number) => text.startsWith(match, offset) ? ".foregroundStyle" : match)
+}
+
 export function transformMunSource(authoredSource: string, fileName = "mun-source.ts", options: MunTransformOptions = {}): string {
-  const source = /\.mun$/i.test(fileName) ? lowerBareConditions(lowerBareClosureCalls(lowerLayoutStructs(authoredSource))) : authoredSource
+  const source = /\.mun$/i.test(fileName) ? lowerBareConditions(lowerBareClosureCalls(lowerLayoutStructs(lowerModifierAliases(authoredSource)))) : authoredSource
   if (/\.mun$/i.test(fileName)) {
     const originalDeclarations = parseMunStructs(source)
     validateWebBindings(originalDeclarations, initializerRegistryFor(originalDeclarations))
+    validateAccessibilityTraits(source)
+    validateModifierNames(source, originalDeclarations.map(declaration => declaration.name))
   }
-  if (/\.mun$/i.test(fileName)) validateAccessibilityTraits(source)
   const withVueImports = lowerVueComponentImports(lowerSwiftKeyPaths(lowerObservableClasses(source)))
   const withForeignImports = lowerReactComponentImports(withVueImports)
   const withAnimationArguments = lowerNamedAnimationFactoryCalls(withForeignImports)

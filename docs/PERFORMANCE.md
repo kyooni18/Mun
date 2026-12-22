@@ -172,6 +172,9 @@ A patch to the row builds it the same way.
 - **Adaptive system colors (December 2026)** added about 0.6 KB gzip to the
   comparison entry (130.5 → 131.0 KB). The browser selects the palette in CSS
   without re-rendering the view.
+- **Typed web modifier arguments (December 2026)** added 1,251 bytes gzip to
+  the comparison entry (131,039 → 132,290 bytes). Literal color and font
+  chains can be folded to CSS during compilation.
 - **Bundle:** the Web renderer statically imports GPU island (about 11 KB gzip)
   and content transition (about 7 KB) support. Loading them lazily would change
   mount timing.

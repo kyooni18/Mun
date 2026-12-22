@@ -80,7 +80,7 @@ try {
   for (const [index, [snippet, ...rest]] of rows.entries()) {
     if (!snippet.includes(filter)) continue
     const note = rest.find(entry => typeof entry === "string")
-    const { only, appleFont } = rest.find(entry => typeof entry === "object") ?? {}
+    const { only, appleFont, css, diagnostic } = rest.find(entry => typeof entry === "object") ?? {}
     if (appleFont && process.platform !== "darwin") continue
     const expected = swiftui.rows[snippet]
     if (!expected) { problems.push([snippet, "swiftui.json has no result for it: run pnpm snapshot:swiftui-rendering on a Mac"]); continue }
@@ -91,12 +91,18 @@ try {
     if (expected.rejected) {
       const name = expected.rejected.match(/no member '(\w+)'/)?.[1] ?? ""
       if (!failure) found.compile = `accepted, but SwiftUI rejects it: ${expected.rejected}`
-      else if (!failure.includes(`.${name}`)) found.message = failure
+      else if (!failure.includes(`.${name}`) || diagnostic && !failure.includes(diagnostic)) found.message = failure
     } else if (failure) {
       found.compile = failure
     } else {
       try { found = compare(expected, await draw(url, { points: expected.points, name: index })) }
       catch (error) { found.throws = firstLine(error).replace(/^page\.evaluate: (\w*Error: )?/, "") }
+    }
+    if (css && !failure && !found.throws) {
+      const [selector, property, expectedValue] = css
+      const element = page.locator(selector).first()
+      const actual = await element.count() ? await element.evaluate((node, property) => getComputedStyle(node).getPropertyValue(property), property) : "missing element"
+      if (actual !== expectedValue) found.style = `${property}: ${actual}, expected ${expectedValue}`
     }
     if (only !== undefined) for (const aspect of ["size", "area", "colour"]) if (!only.split(" ").includes(aspect)) delete found[aspect]
 

@@ -46,7 +46,7 @@ test('web Color and LinearGradient accept the initializer calls the compiler emi
   assert.equal(String(Color(namedArguments({ red: 1, green: 0.5, blue: 0 }))), 'rgb(255 128 0)')
   assert.equal(String(Color.red.opacity(0.5)), 'color-mix(in srgb, light-dark(#FF383C, #FF4245) 50%, transparent)')
   const gradient = LinearGradient(namedArguments({ colors: [Color.red, Color('#000000')], startPoint: 'top', endPoint: 'bottom' }))
-  assert.equal(String(gradient), 'linear-gradient(to bottom, light-dark(#FF383C, #FF4245), #000000)')
+  assert.equal(String(gradient), 'linear-gradient(to bottom in oklab, light-dark(#FF383C, #FF4245), #000000)')
 })
 
 test('Swift .count and .isEmpty read array and string lengths on the web', async () => {

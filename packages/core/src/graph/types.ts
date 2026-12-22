@@ -475,7 +475,8 @@ export interface Modifiers {
   background(content: () => ViewGraphValue): ModifiableViewNode
   fill(style?: ShapeStyle): ModifiableViewNode
   stroke(style?: ShapeStyle, lineWidth?: Length): ModifiableViewNode
-  overlay(value: StructuralModifierValue, alignment?: FrameAlignment): ModifiableViewNode
+  strokeBorder(style?: ShapeStyle, lineWidth?: Length): ModifiableViewNode
+  overlay(value: StructuralModifierValue | ShapeStyle, alignment?: FrameAlignment): ModifiableViewNode
   overlay(content: () => ViewGraphValue): ModifiableViewNode
   overlay(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   sheet(isPresented: BindingRef<boolean> | { readonly isPresented: BindingRef<boolean> }, content: ViewBuilderClosure): ModifiableViewNode
@@ -558,6 +559,11 @@ export interface Modifiers {
   preferredColorScheme(value: "light" | "dark" | null): ModifiableViewNode
   controlSize(value: string): ModifiableViewNode
   buttonStyle(value: string): ModifiableViewNode
+  /** `.automatic`, `.capsule`, `.circle`, `.roundedRectangle`, or a corner radius. */
+  buttonBorderShape(value: string | number): ModifiableViewNode
+  textSelection(value: "enabled" | "disabled"): ModifiableViewNode
+  imageScale(value: "small" | "medium" | "large"): ModifiableViewNode
+  containerRelativeFrame(axes: AxisSet, count?: number, span?: number, spacing?: number, alignment?: FrameAlignment): ModifiableViewNode
   toggleStyle(value: string): ModifiableViewNode
   pickerStyle(value: string): ModifiableViewNode
   formStyle(value: string): ModifiableViewNode

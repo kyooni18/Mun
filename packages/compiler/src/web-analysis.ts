@@ -1,6 +1,7 @@
 import * as ts from "typescript"
 import { parseMunBuilder, type MunBuilderProgram, type MunStructDeclaration } from "./ast.js"
 import type { SemanticInitializerSymbol } from "@mun-ui/core"
+import { implicitModifierDiagnostic } from "./pipeline-validation.js"
 import { createMunSourceMap, mapGeneratedPosition } from "./source-map.js"
 
 function fail(message: string, offset: number): never {
@@ -61,7 +62,12 @@ export function validateWebLowering(source: string, generated: string, fileName:
     return lines.slice(0, mapped.line - 1).reduce((sum, line) => sum + line.length + 1, 0) + mapped.column - 1
   }
   const diagnostics = (file as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics ?? []
-  if (diagnostics[0]) fail(`Unsupported or invalid Mun syntax: ${ts.flattenDiagnosticMessageText(diagnostics[0].messageText, " ")}`, at(diagnostics[0].start ?? 0))
+  if (diagnostics[0]) {
+    const { start = 0, messageText } = diagnostics[0]
+    const modifier = implicitModifierDiagnostic(generated, start)
+    if (modifier) fail(modifier.message, at(modifier.offset))
+    fail(`Unsupported or invalid Mun syntax: ${ts.flattenDiagnosticMessageText(messageText, " ")}`, at(start))
+  }
   const visit = (node: ts.Node): void => {
     if (ts.isAwaitExpression(node)) {
       let owner: ts.Node | undefined = node.parent

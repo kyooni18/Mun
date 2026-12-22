@@ -40,6 +40,7 @@ import {
   type ViewGraphValue,
   type ViewHostNode,
   type ViewModifierNode,
+  tabularDigitsMark,
 } from "@mun-ui/core/compat"
 import { boxStyle, ignoresSafeAreaStyle, joinStyles, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
 import {
@@ -250,7 +251,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "padding": result = { style: paddingStyle(value, modifier.arguments[1]) }; break
     case "margin": result = { style: { margin: layoutLength(value) } }; break
     case "gap": result = { style: { gap: layoutLength(value) } }; break
-    case "font": result = { style: { font: value } }; break
+    case "font": result = { style: typeof value === "string" && value.endsWith(tabularDigitsMark) ? { font: value, fontVariantNumeric: "tabular-nums" } : { font: value } }; break
     case "fontSize": result = { style: { fontSize: layoutLength(value) } }; break
     case "bold": result = { style: { fontWeight: value === false ? "normal" : 700 } }; break
     case "fontWeight": result = { style: { fontWeight: typeof value === "number" ? value : typeof value === "string" ? fontWeights[value] ?? value : undefined } }; break
@@ -260,6 +261,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "underline": result = { style: value === false ? { textDecorationLine: "none" } : { textDecorationLine: "underline", textDecorationStyle: modifier.arguments[1] ?? "solid", textDecorationColor: modifier.arguments[2] == null ? undefined : String(modifier.arguments[2]) } }; break
     case "strikethrough": result = { style: value === false ? { textDecorationLine: "none" } : { textDecorationLine: "line-through", textDecorationStyle: modifier.arguments[1] ?? "solid", textDecorationColor: modifier.arguments[2] == null ? undefined : String(modifier.arguments[2]) } }; break
     case "monospaced": result = { style: value === false ? {} : { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" } }; break
+    case "textSelection": result = { style: { userSelect: value === "disabled" ? "none" : "text" } }; break
     case "monospacedDigit": result = { style: { fontVariantNumeric: "tabular-nums" } }; break
     case "kerning":
     case "tracking": result = { style: { letterSpacing: `${finite(value, 0)}px` } }; break
@@ -339,7 +341,7 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "clipped": result = { style: { overflow: "hidden" } }; break
     case "fill": result = { style: { background: String(value) } }; break
     // CSS has no centered stroke; an inset border follows the shape's corner radius.
-    case "stroke": result = { style: { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, boxSizing: "border-box" } }; break
+    case "stroke": case "strokeBorder": result = { style: { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, boxSizing: "border-box" } }; break
     case "cornerRadius": result = { style: { borderRadius: layoutLength(value) } }; break
     case "resizable": result = { style: { width: "100%", height: "100%" } }; break
     case "border": result = { style: { border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}` } }; break

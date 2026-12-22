@@ -83,7 +83,7 @@ for (const modifier of manifest.modifiers.filter(item => item.signatures.some(si
 push("")
 const compatOnly = manifest.modifiers.filter(item => !item.signatures.some(signature => signature.native))
 push(
-  `Compatibility-only modifiers (legacy graph for \`.mun.ts\`, React, Vue and DOM; rejected by canonical \`.mun\`): ${compatOnly.map(item => code(`.${item.name}`)).join(", ")}.`,
+  `Compatibility-graph modifiers (outside the native Semantic UI contract): ${compatOnly.map(item => code(`.${item.name}`)).join(", ")}.`,
   "",
 )
 

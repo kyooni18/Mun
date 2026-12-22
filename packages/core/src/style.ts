@@ -106,9 +106,32 @@ class ColorValue {
     return new ColorValue(`color-mix(in srgb, ${this.value} ${percent}%, transparent)`)
   }
 
+  /**
+   * `Color.gradient`: the standard subtle gradient SwiftUI derives from a color,
+   * from a lighter top down to the color itself. A color that is already light
+   * keeps its top and gets a darker bottom instead. Measured on macOS 27.4.
+   */
+  get gradient(): LinearGradient {
+    const light = isLightColor(this.value)
+    const shade = (scale: number, lift: number) => new ColorValue(`color(from ${this.value} srgb ${["r", "g", "b"].map(channel => `calc(${channel} * ${scale} + ${lift})`).join(" ")} / alpha)`)
+    return light
+      ? new LinearGradientValue(this, shade(0.9, 0), "top", "bottom", [0.3, 1])
+      : new LinearGradientValue(shade(0.84, 0.2), this, "top", "bottom", [0, 0.7])
+  }
+
   toString(): string {
     return this.value
   }
+}
+
+/** Whether SwiftUI shades this color downwards in `Color.gradient`. Reads the light appearance. */
+function isLightColor(value: string): boolean {
+  const hex = /#([0-9a-f]{6})/i.exec(value)?.[1]
+  const rgb = hex ? [0, 2, 4].map(index => parseInt(hex.slice(index, index + 2), 16))
+    : /rgb\((\d+) (\d+) (\d+)/.exec(value)?.slice(1).map(Number)
+  if (!rgb) return false
+  const [red, green, blue] = rgb.map(channel => (channel / 255) ** 2.2) as [number, number, number]
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.6
 }
 
 export type Color = ColorValue
@@ -127,19 +150,28 @@ class LinearGradientValue {
   readonly end: Color
   readonly startPoint: UnitPoint
   readonly endPoint: UnitPoint
+  /** Every color in order; `start` and `end` are the outer two. */
+  readonly colors: readonly Color[]
+  /** Unit positions of the colors; evenly spread when absent. */
+  readonly locations?: readonly number[]
 
   constructor(
     start: Color | string | LabeledArguments,
     end?: Color | string,
     startPoint: UnitPoint = "leading",
     endPoint: UnitPoint = "trailing",
+    locations?: readonly number[],
   ) {
+    let inner: readonly (Color | string)[] = []
     // `LinearGradient(colors: [a, b], startPoint:, endPoint:)`.
     const labeled = labeledArguments(start)
     if (labeled) {
       const colors = labeled.colors
-      if (!Array.isArray(colors) || colors.length !== 2) throw new TypeError("LinearGradient requires exactly two colors")
-      ;[start, end] = (colors as [Color | string, Color | string]).map(namedColor) as [Color | string, Color | string]
+      if (!Array.isArray(colors) || colors.length < 2) throw new TypeError("LinearGradient requires at least two colors")
+      const resolved = (colors as (Color | string)[]).map(namedColor)
+      start = resolved[0]!
+      end = resolved.at(-1)!
+      inner = resolved.slice(1, -1)
       startPoint = (labeled.startPoint ?? "leading") as UnitPoint
       endPoint = (labeled.endPoint ?? "trailing") as UnitPoint
     }
@@ -148,11 +180,16 @@ class LinearGradientValue {
     this.end = end instanceof Color ? end : new Color(end)
     this.startPoint = startPoint
     this.endPoint = endPoint
+    this.colors = Object.freeze([this.start, ...inner.map(color => color instanceof Color ? color : new Color(color)), this.end])
+    if (locations) this.locations = Object.freeze([...locations])
     Object.freeze(this)
   }
 
   toString(): string {
-    return `linear-gradient(${gradientDirection(this.startPoint, this.endPoint)}, ${this.start}, ${this.end})`
+    const direction = gradientDirection(this.startPoint, this.endPoint)
+    if (!this.locations && this.colors.length === 2) return `linear-gradient(${direction} in oklab, ${this.start}, ${this.end})`
+    const stops = this.colors.map((color, index) => this.locations ? `${color} ${this.locations[index]! * 100}%` : `${color}`)
+    return `linear-gradient(${direction}${this.locations ? "" : " in oklab"}, ${stops.join(", ")})`
   }
 }
 
@@ -179,37 +216,61 @@ function gradientDirection(start: UnitPoint, end: UnitPoint): string {
   }
 }
 
+const fontWeights: Readonly<Record<string, number>> = Object.freeze({ ultraLight: 100, thin: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800, black: 900 })
+const fontFamilies: Readonly<Record<string, string>> = Object.freeze({
+  monospaced: "ui-monospace, SFMono-Regular, Menlo, monospace",
+  rounded: "ui-rounded, system-ui, sans-serif",
+  serif: "ui-serif, Georgia, serif",
+})
+const fontFamily = (design: string | undefined): string => fontFamilies[(design ?? "default").replace(/^\./, "")] ?? "system-ui"
+const fontWeight = (weight: string | number): number => typeof weight === "number" ? weight : fontWeights[weight.replace(/^\./, "")] ?? 400
+
+/**
+ * Ends the value of a font with `Font.monospacedDigit()`. The CSS `font`
+ * shorthand cannot carry tabular digits (it resets them), so renderers that
+ * see this comment set `font-variant-numeric` beside it.
+ */
+export const tabularDigitsMark = " /*tabular-nums*/"
+
 /** Semantic typography shared by all renderers; values are CSS font shorthands. */
 export class Font {
   private constructor(readonly css: string) { Object.freeze(this) }
   toString(): string { return this.css }
-  static readonly largeTitle = new Font("400 34px/41px system-ui")
-  static readonly title = new Font("400 28px/34px system-ui")
-  static readonly title2 = new Font("400 22px/28px system-ui")
-  static readonly title3 = new Font("400 20px/25px system-ui")
-  static readonly headline = new Font("600 17px/22px system-ui")
-  static readonly subheadline = new Font("400 15px/20px system-ui")
-  static readonly body = new Font("400 17px/22px system-ui")
-  static readonly callout = new Font("400 16px/21px system-ui")
-  static readonly footnote = new Font("400 13px/18px system-ui")
-  static readonly caption = new Font("400 12px/16px system-ui")
-  static readonly caption2 = new Font("400 11px/13px system-ui")
+  /** `[italic] weight size/line family[mark]`, the one form every Font here has. */
+  private with(changes: { readonly weight?: number; readonly italic?: boolean; readonly family?: string; readonly tabular?: boolean }): Font {
+    const [, italic, weight, size, family, tabular] = /^(italic )?(\d+) (\S+) (.*?)( \/\*tabular-nums\*\/)?$/.exec(this.css)!
+    return new Font(`${changes.italic || italic ? "italic " : ""}${changes.weight ?? weight} ${size} ${changes.family ?? family}${changes.tabular || tabular ? tabularDigitsMark : ""}`)
+  }
+  bold(): Font { return this.with({ weight: 700 }) }
+  italic(): Font { return this.with({ italic: true }) }
+  weight(weight: string | number): Font { return this.with({ weight: fontWeight(weight) }) }
+  monospaced(): Font { return this.with({ family: fontFamilies.monospaced! }) }
+  monospacedDigit(): Font { return this.with({ tabular: true }) }
+  static readonly largeTitle = new Font("400 26px/32px system-ui")
+  static readonly title = new Font("400 22px/26px system-ui")
+  static readonly title2 = new Font("400 17px/21px system-ui")
+  static readonly title3 = new Font("400 15px/18px system-ui")
+  static readonly headline = new Font("600 13px/16px system-ui")
+  static readonly subheadline = new Font("400 11px/14px system-ui")
+  static readonly body = new Font("400 13px/16px system-ui")
+  static readonly callout = new Font("400 12px/15px system-ui")
+  static readonly footnote = new Font("400 10px/13px system-ui")
+  static readonly caption = new Font("400 10px/13px system-ui")
+  static readonly caption2 = new Font("400 10px/13px system-ui")
 
   /**
-   * `Font.system(size:weight:design:)`: a fixed-size system font. Weight is a
-   * `Font.Weight` name or CSS number; design selects the family. The line
-   * height is 1.25× the size, matching the native renderer.
+   * `Font.system(size:weight:design:)`: a fixed-size system font, or
+   * `Font.system(_:design:weight:)`: a text style by name. Weight is a
+   * `Font.Weight` name or CSS number; design selects the family. A fixed size
+   * has a line height of 1.25× the size, matching the native renderer.
    */
-  static system(size: number, weight?: string | number, design?: string): Font {
-    const weights: Record<string, number> = { ultraLight: 100, thin: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800, black: 900 }
-    const resolvedWeight = typeof weight === "number" ? weight : weight ? weights[weight.replace(/^\./, "")] ?? 400 : 400
-    const families: Record<string, string> = {
-      monospaced: "ui-monospace, SFMono-Regular, Menlo, monospace",
-      rounded: "ui-rounded, system-ui, sans-serif",
-      serif: "ui-serif, Georgia, serif",
+  static system(size: number | string, weight?: string | number, design?: string): Font {
+    if (typeof size === "string") {
+      const style = Object.hasOwn(Font, size) ? (Font as unknown as Record<string, unknown>)[size] : undefined
+      if (!(style instanceof Font)) throw new TypeError(`Unknown Font text style .${size}`)
+      return style.with({ ...(weight == null ? {} : { weight: fontWeight(weight) }), family: fontFamily(design) })
     }
-    const family = families[(design ?? "default").replace(/^\./, "")] ?? "system-ui"
     const px = Number.isFinite(size) && size > 0 ? size : 17
-    return new Font(`${resolvedWeight} ${px}px/${Math.round(px * 1.25 * 100) / 100}px ${family}`)
+    return new Font(`${weight == null ? 400 : fontWeight(weight)} ${px}px/${Math.round(px * 1.25 * 100) / 100}px ${fontFamily(design)}`)
   }
 }

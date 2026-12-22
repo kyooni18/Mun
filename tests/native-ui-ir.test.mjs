@@ -1188,8 +1188,8 @@ export default Type()`
     { size: 12, lineLimit: 2, alignment: "center" },
     { size: 12, weight: 300 },
   ])
-  // The web target keeps the same spellings.
-  assert.match(transformMunSource(source, "Type.mun"), /Font\.system\(13, "medium", "monospaced"\)/)
+  // The web target folds the literal font to CSS.
+  assert.match(transformMunSource(source, "Type.mun"), /font\("500 13px\/16\.25px ui-monospace,/)
   assert.throws(() => compileMunUiProgram(source.replace(".font(.caption)", ".font(.bogus)"), "Type.mun"), /Font\.bogus is not a SwiftUI Font member/)
   assert.throws(() => compileMunUiProgram(source.replace(".lineLimit(2)", ".lineLimit(0)"), "Type.mun"), /positive Int/)
 })

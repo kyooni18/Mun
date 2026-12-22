@@ -1,5 +1,6 @@
 import * as ts from "typescript"
 import { Color, Font, swiftUIAnimationFactoryArgumentLabels } from "@mun-ui/core"
+import { lowerTypedMember, type MemberType } from "./typed-members.js"
 import { identifierAt, matching, skipComment, skipString, skipTrivia, splitTopLevel, syntaxError, topLevelColon } from "./scanner.js"
 
 function isIdentifierDeclaration(node: ts.Identifier): boolean {
@@ -169,46 +170,14 @@ function replaceOutsideOpaqueSpans(
  * existing Alignment/Edge-style runtime representation. Animation factories
  * keep their value semantics and are qualified with Animation instead.
  */
-export function lowerImplicitMemberShorthand(source: string, expectedType?: "ShapeStyle" | "Color" | "Font"): string {
+export function lowerImplicitMemberShorthand(source: string, expectedType?: MemberType, fold = false): string {
   if (expectedType) {
     // `on ? .red : Color.blue`: each branch has the expected type, so each is
     // qualified like a lone argument (`Color.red`, not the CSS keyword "red").
     const ternary = splitTernary(source)
-    if (ternary) return `${ternary[0]}? ${lowerImplicitMemberShorthand(ternary[1], expectedType)} : ${lowerImplicitMemberShorthand(ternary[2], expectedType)}`
-    // Parse the isolated argument as a member chain, not a source substitution.
-    const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, source)
-    const tokens: { kind: ts.SyntaxKind; text: string }[] = []
-    for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) tokens.push({ kind, text: scanner.getTokenText() })
-    const implicit = tokens[0]?.kind === ts.SyntaxKind.DotToken
-    const owner = expectedType === "Font" ? "Font" : "Color"
-    const explicit = tokens[0]?.text === owner && tokens[1]?.kind === ts.SyntaxKind.DotToken
-    if (implicit || explicit) {
-      const member = tokens[implicit ? 1 : 2]?.text
-      const type = owner === "Font" ? Font : Color
-      const members = Object.keys(type)
-      if (!member || !Object.hasOwn(type, member)) throw new SyntaxError(`Unknown ${owner} member '.${member ?? ""}'. Expected one of: ${members.join(", ")}`)
-      const qualified = implicit ? `${owner}${source.trim()}` : source.trim()
-      // `Font.system(size:weight:design:)` is the one Font member with Swift
-      // labels; lower it to the positional JavaScript signature.
-      if (owner === "Font" && member === "system") {
-        const open = qualified.indexOf("(")
-        if (open < 0 || !qualified.endsWith(")")) throw new SyntaxError("Font.system requires (size:weight:design:) arguments")
-        const parts = splitTopLevel(qualified.slice(open + 1, -1))
-        // Already positional (a second pass over lowered output): leave it.
-        if (!parts.some(part => topLevelColon(part) >= 0)) return qualified
-        const slots: Record<string, string> = {}
-        for (const part of parts) {
-          const colon = topLevelColon(part)
-          const label = colon < 0 ? undefined : part.slice(0, colon).trim()
-          if (!label || !["size", "weight", "design"].includes(label)) throw new SyntaxError(`Font.system(size:weight:design:) takes labeled arguments size:, weight: and design: — got ${part.trim()}`)
-          slots[label] = part.slice(colon + 1).trim()
-        }
-        if (!slots.size) throw new SyntaxError("Font.system(size:weight:design:) requires size:")
-        const literal = (value: string | undefined) => value === undefined ? "undefined" : JSON.stringify(value.replace(/^(?:Font\.)?(?:Weight|Design)?\./, ""))
-        return `Font.system(${slots.size}, ${literal(slots.weight)}, ${literal(slots.design)})`
-      }
-      return qualified
-    }
+    if (ternary) return `${ternary[0]}? ${lowerImplicitMemberShorthand(ternary[1], expectedType, fold)} : ${lowerImplicitMemberShorthand(ternary[2], expectedType, fold)}`
+    const typed = lowerTypedMember(source, expectedType, value => lowerImplicitMemberShorthand(value), fold)
+    if (typed !== undefined) return typed
   }
 
   const animationFactories = new Set(["linear", "easeIn", "easeOut", "easeInOut", "spring", "interactiveSpring", "smooth", "snappy", "bouncy"])
@@ -236,7 +205,14 @@ export function lowerImplicitMemberShorthand(source: string, expectedType?: "Sha
     result,
     new RegExp(prefixPattern + "\\.([A-Za-z_$][A-Za-z0-9_$]*)(?!\\s*\\()", "g"),
     match => {
-      const [matchText, prefix, name] = match as unknown as [string, string, string]
+      const [, prefix, name] = match as unknown as [string, string, string]
+      // `[.red.opacity(0.5), .blue]`: a chained case is a value, not an enum name.
+      const next = /^\s*\.\s*([A-Za-z_$][\w$]*)/.exec(match.input.slice(match.index + match[0].length))?.[1]
+      if (next && !animationProperties.has(name) && !animationFactories.has(name)) {
+        if (Object.hasOwn(Color, name)) return `${prefix}Color.${name}`
+        if (Object.hasOwn(Font, name)) return `${prefix}Font.${name}`
+        throw syntaxError(`Implicit member .${name}.${next} is not supported here. Write the owning type, for example Type.${name}.${next}.`, 0)
+      }
       if (animationProperties.has(name)) return `${prefix}Animation.${name}`
       // SwiftUI exposes common timing curves as static Animation values as
       // well as duration-taking factories. The JavaScript runtime keeps only

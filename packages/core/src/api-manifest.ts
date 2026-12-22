@@ -68,7 +68,7 @@ export interface SwiftUIModifierSpec {
   readonly kind: "modifier"
   readonly name: string
   /** SDK type that declares the modifier; `View` when absent. */
-  readonly owner?: "View" | "Shape" | "Image"
+  readonly owner?: "View" | "Shape" | "InsettableShape" | "Image"
   /** SDK-backed overloads. Empty for a Mün-only compatibility modifier. */
   readonly signatures: readonly SwiftUIOverloadSpec[]
   readonly compat?: {
@@ -410,6 +410,7 @@ const values = Object.freeze([
       { signature: "init(_:white:opacity:)", parameters: [positional("colorSpace", "string", false), labeled("white", "number"), labeled("opacity", "number", false)], contract: "subset", subset: "Components are static numbers; only the .sRGB color space.", native: "parity", web: "parity" },
       { signature: "init(hue:saturation:brightness:opacity:)", parameters: [labeled("hue", "number"), labeled("saturation", "number"), labeled("brightness", "number"), labeled("opacity", "number", false)], contract: "subset", subset: "Components are static numbers.", native: "parity", web: "parity" },
       { signature: "opacity(_:)", parameters: [positional("opacity", "number")], contract: "exact", native: "parity", web: "parity" },
+      { signature: "gradient", contract: "subset", subset: "The web approximates SwiftUI's color shading in CSS.", web: "approximation" },
       ...["black", "blue", "brown", "clear", "cyan", "gray", "green", "indigo", "mint", "orange", "pink", "primary", "purple", "red", "secondary", "teal", "white", "yellow"].map(name => ({
         signature: name, contract: "exact" as const, native: "divergent" as const, divergence: "Fixed sRGB value (see global divergence `appearance`).", web: "parity" as const,
       })),
@@ -419,7 +420,7 @@ const values = Object.freeze([
     kind: "value",
     name: "LinearGradient",
     members: [
-      { signature: "init(colors:startPoint:endPoint:)", parameters: [labeled("colors", "array"), labeled("startPoint", unitPoint), labeled("endPoint", unitPoint)], contract: "subset", subset: "Exactly two static colors; unit points are the nine named points.", native: "parity", web: "parity" },
+      { signature: "init(colors:startPoint:endPoint:)", parameters: [labeled("colors", "array"), labeled("startPoint", unitPoint), labeled("endPoint", unitPoint)], contract: "subset", subset: "Two static colors on native, two or more on the web; unit points are the nine named points.", native: "parity", web: "parity" },
     ],
   },
   {
@@ -505,7 +506,7 @@ function compatModifier(
   name: string,
   signatures: readonly string[],
   web: SwiftUIWebSemantics,
-  options: { readonly lowering?: SwiftUIModifierLoweringSpec; readonly animatable?: boolean; readonly exact?: boolean; readonly extensions?: readonly string[]; readonly deprecated?: string; readonly owner?: "View" | "Shape" | "Image"; readonly note?: string } = {},
+  options: { readonly lowering?: SwiftUIModifierLoweringSpec; readonly animatable?: boolean; readonly exact?: boolean; readonly extensions?: readonly string[]; readonly deprecated?: string; readonly owner?: "View" | "Shape" | "InsettableShape" | "Image"; readonly note?: string } = {},
 ): SwiftUIModifierSpec {
   return {
     kind: "modifier",
@@ -744,6 +745,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("resizable", ["resizable(capInsets:resizingMode:)"], "approximation", { owner: "Image" }),
   compatModifier("border", ["border(_:width:)"], "approximation", { lowering: { kind: "slots", labels: [null, "width"] } }),
   compatModifier("stroke", ["stroke(_:lineWidth:)"], "approximation", { owner: "Shape", lowering: { kind: "slots", labels: [null, "lineWidth"] } }),
+  compatModifier("strokeBorder", ["strokeBorder(_:lineWidth:antialiased:)"], "approximation", { owner: "InsettableShape", note: "The web supports lineWidth; antialiasing is handled by the browser.", lowering: { kind: "slots", labels: [null, "lineWidth"] } }),
   compatModifier("shadow", ["shadow(color:radius:x:y:)"], "approximation", { animatable: true, lowering: { kind: "slots", labels: ["color", "radius", "x", "y"] } }),
   compatModifier("blur", ["blur(radius:opaque:)"], "approximation", { animatable: true, lowering: { kind: "slots", labels: ["radius", "opaque"] } }),
   compatModifier("brightness", ["brightness(_:)"], "approximation", { animatable: true }),
@@ -841,6 +843,10 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("backgroundStyle", ["backgroundStyle(_:)"], "approximation"),
   compatModifier("dynamicTypeSize", ["dynamicTypeSize(_:)"], "approximation"),
   compatModifier("focusable", ["focusable(_:)"], "approximation"),
+  compatModifier("buttonBorderShape", ["buttonBorderShape(_:)"], "approximation"),
+  compatModifier("textSelection", ["textSelection(_:)"], "approximation"),
+  compatModifier("imageScale", ["imageScale(_:)"], "approximation", { note: "Scales Mün vector symbols that have a width; the web has no SF Symbols." }),
+  compatModifier("containerRelativeFrame", ["containerRelativeFrame(_:alignment:)", "containerRelativeFrame(_:count:span:spacing:alignment:)"], "approximation", { note: "The container is the nearest ScrollView, or the window.", lowering: { kind: "slots", labels: [null, "count", "span", "spacing", "alignment"] } }),
   compatModifier("buttonStyle", ["buttonStyle(_:)"], "approximation"),
   compatModifier("toggleStyle", ["toggleStyle(_:)"], "approximation"),
   compatModifier("formStyle", ["formStyle(_:)"], "approximation", { note: "Web: .grouped draws a Form's Sections as macOS grouped cards; .automatic/.columns leave a plain column." }),

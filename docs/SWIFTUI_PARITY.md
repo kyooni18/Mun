@@ -142,17 +142,25 @@ Known differences are listed in the table with the work item that will fix them.
 The run fails on a difference that is not listed and on a listed one that is gone.
 A row marked `deliberate` stays different:
 
-- `Image(systemName:)` is a compile error on the web, which has no SF Symbols.
+- `Image(systemName:)` is a compile error on the web, including when chained with
+  `.imageScale`. Use a Mün vector symbol for scalable artwork.
 - `buttonStyle` and `controlSize` are [web themes](WEB_CONTROL_STYLES.md) and do
   not copy the size of macOS buttons. An unstyled Button, including one with
   `.keyboardShortcut(.defaultAction)`, looks as the browser draws it.
 
-The reference is SwiftUI on macOS. `Text` without a font takes the page's font, so
+Named web fonts use macOS SwiftUI metrics to match the rendering reference.
+Browser font families supply the glyphs, and native font metrics remain target-specific.
+`Text` without a font takes the page's font, so
 the test page sets the macOS body text: `13px/16px system-ui`. `ImageRenderer`
 cannot draw glass, AppKit-backed controls or a material over a page; those rows
 compare the size only, or the size and area.
 
 ## Diagnostics
+
+The web compiler resolves implicit members using the modifier argument's type.
+For example, `.foregroundStyle(.red.opacity(0.5))` supplies a color, and
+`.font(.title.bold())` supplies a font. An unknown modifier such as
+`.color(.red)` reports its source position and suggests `.foregroundStyle(.red)`.
 
 A canonical call resolves against the manifest's overloads for that name. A
 call that fits none of them is a compile error naming the closest overload and

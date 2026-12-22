@@ -302,7 +302,7 @@ function staticModifierChain(node: ts.CallExpression): { readonly base: ts.Expre
   return calls.length > 0 ? { base: current, calls } : undefined
 }
 
-const runtimeNormalizedModifiers = new Set(["onTapGesture", "background", "overlay", "listRowBackground", "shadow"])
+const runtimeNormalizedModifiers = new Set(["onTapGesture", "background", "overlay", "listRowBackground", "shadow", "containerRelativeFrame"])
 
 function requiresRuntimeModifier(name: string, call: ts.CallExpression): boolean {
   if (!runtimeNormalizedModifiers.has(name)) return false
@@ -1535,7 +1535,7 @@ function exactFunctionReturn(fn: ts.ArrowFunction): ts.Expression | undefined {
 const directCompiledBodyModifierNames = new Set([
   "padding", "margin", "gap", "font", "fontSize", "bold",
   "foreground", "foregroundStyle", "opacity",
-  "fontWeight", "fontDesign", "fontWidth", "italic", "underline", "strikethrough", "monospaced", "monospacedDigit",
+  "fontWeight", "fontDesign", "fontWidth", "italic", "underline", "strikethrough", "monospaced", "monospacedDigit", "textSelection",
   "kerning", "tracking", "baselineOffset", "lineSpacing", "lineLimit", "minimumScaleFactor", "multilineTextAlignment", "truncationMode", "textCase", "allowsTightening",
   "scaleEffect", "rotationEffect", "offset", "aspectRatio", "scaledToFit", "scaledToFill", "fixedSize", "layoutPriority", "position", "zIndex",
   "clipShape", "clipped", "cornerRadius", "resizable", "border", "shadow", "blur", "brightness", "contrast", "saturation", "grayscale", "hueRotation", "colorInvert", "colorMultiply", "blendMode", "compositingGroup", "drawingGroup", "luminanceToAlpha", "tint",

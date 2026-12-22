@@ -1,5 +1,5 @@
 import type { LazyMeasurementIndex } from "./lazy-index.js"
-import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
+import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, tabularDigitsMark, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "@mun-ui/core/corners"
 import { ignoresSafeAreaStyle, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
 import { controlStyleProps } from "./control-styles.js"
@@ -182,6 +182,12 @@ export function layerStyles(modifier: ViewModifierNode): { wrapper: Record<strin
   }
 }
 
+/** A CSS radius for `.buttonBorderShape(_:)`; `initial` leaves the shape to the button style. */
+function buttonBorderRadius(value: unknown): string {
+  if (typeof value === "number") return `${Math.max(0, value)}px`
+  return value === "capsule" ? "999px" : value === "circle" ? "50%" : value === "roundedRectangle" ? "6px" : "initial"
+}
+
 export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = true): Record<string, string> {
   const value = modifier.arguments[0]
   let style: Record<string, string>
@@ -189,7 +195,12 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "padding": style = Object.fromEntries(Object.entries(paddingStyle(value, modifier.arguments[1])).map(([key, item]) => [cssPropertyName(key), item])); break
     case "margin": style = { margin: layoutLength(value) ?? "" }; break
     case "gap": style = { gap: layoutLength(value) ?? "" }; break
-    case "font": style = { font: String(value) }; break
+    case "font": {
+      const font = String(value)
+      // The `font` shorthand resets the digit style, so it comes second.
+      style = font.endsWith(tabularDigitsMark) ? { font, "font-variant-numeric": "tabular-nums" } : { font }
+      break
+    }
     case "fontSize": style = { "font-size": layoutLength(value) ?? "" }; break
     case "bold": style = { "font-weight": value === false ? "normal" : "700" }; break
     case "fontWeight": style = { "font-weight": fontWeight(value) }; break
@@ -319,7 +330,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     }
     case "fill": style = { background: String(value) }; break
     // CSS has no centered stroke; an inset border follows the shape's corner radius.
-    case "stroke": style = { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, "box-sizing": "border-box" }; break
+    case "stroke": case "strokeBorder": style = { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, "box-sizing": "border-box" }; break
     case "clipped": style = { overflow: "hidden" }; break
     case "cornerRadius": style = { "border-radius": layoutLength(value) ?? "" }; break
     case "resizable": style = { width: "100%", height: "100%" }; break
@@ -345,6 +356,9 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "pointerStyle": { const cursor = pointerStyleCursor(value); style = cursor === undefined ? {} : { cursor }; break }
     case "preferredColorScheme": style = value === "light" || value === "dark" ? { "color-scheme": String(value) } : { "color-scheme": "inherit" }; break
     case "controlSize": style = { "--mun-control-size": String(value) }; break
+    case "buttonBorderShape": style = { "--mun-button-border-shape": buttonBorderRadius(value) }; break
+    case "textSelection": { const select = value === "disabled" ? "none" : "text"; style = { "-webkit-user-select": select, "user-select": select }; break }
+    case "imageScale": style = { "--mun-image-scale": value === "small" ? "0.8" : value === "large" ? "1.28" : "1" }; break
     case "buttonStyle": style = { "--mun-button-style": String(value) }; break
     case "toggleStyle": style = { "--mun-toggle-style": String(value) }; break
     case "pickerStyle": style = { "--mun-picker-style": String(value) }; break
@@ -411,6 +425,8 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "scaleEffect": case "rotationEffect": case "offset": case "transformEffect": case "projectionEffect": case "rotation3DEffect":
       return { "data-mun-transformable": true }
     case "scrollBounceBehavior": return { "data-mun-scroll-bounce": String(value), "data-mun-scroll-bounce-axes": String(modifier.arguments[1] ?? "all") }
+    case "buttonBorderShape": return { "data-mun-button-border-shape": true }
+    case "imageScale": return { "data-mun-image-scale": String(value) }
     case "className": return { class: classNameOf(value) }
     case "elementRef": return { ref: value }
     case "keyframeAnimation": {
