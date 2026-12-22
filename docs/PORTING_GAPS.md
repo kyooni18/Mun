@@ -21,6 +21,10 @@ ports: 468 `Element(...)` calls against 44 stacks, 35 raw `<button>`s, and no
 | 7 | **Wrong `ForEach(id:)` argument found only at runtime.** `id: x => x` (a closure, not a key path) passes the compiler. | Email | `id: \.self` | low |
 | 8 | **The settings search index reads only `.vue` templates.** Inner `SearchMarker`s with their own keywords and scroll targets cannot live in `.mun`. | Email | Keywords merged onto the outer marker; jump-to-section is lost | low, misutgaru-side |
 | 9 | **Form reset skips `Stepper`.** It has no element holding its value, so `Button(role: .reset)` leaves it unchanged. | Stage 1 review | Set the Stepper's `@State` in the reset Button's action | low |
+| 10 | **A native `Button` always draws its own bezel**, takes only a literal title at 16pt, and keeps its intrinsic size inside a smaller `.frame`. | settings-dungeon demo | A Button at `.opacity(0.01)` with the look in a layer above it, `.allowsHitTesting(false)` | medium: every custom control |
+| 11 | **On the web a stack of custom Views takes the full offered width** where native hugs its content. | settings-dungeon demo | An explicit `.frame(width:)` on the stack | low |
+| 12 | **On the web the empty area of a framed stack is a hit target** and swallows clicks meant for the layer below. | settings-dungeon demo | `.allowsHitTesting(false)` on the upper layer | low once known |
+| 13 | **Native needs literal font sizes and animation arguments**, and its actions have no local variables. | settings-dungeon demo | An `if` with two `Text`s; scratch `@State` values | medium |
 
 ## Not gaps
 
