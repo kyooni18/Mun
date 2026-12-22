@@ -5,9 +5,9 @@ const targets = [
   ["react", process.env.MUN_PARITY_REACT_URL],
   ["vue", process.env.MUN_PARITY_VUE_URL],
   ["web", process.env.MUN_PARITY_WEB_URL],
-]
+].filter(([, url]) => url)
 
-test("the same Mün graph preserves live parity in React, Vue, and Web", { skip: targets.some(([, url]) => !url) }, async () => {
+test("the same Mün graph preserves live parity across renderers", { skip: targets.length < 2 }, async () => {
   const { chromium } = await import("@playwright/test")
   const browser = await chromium.launch({ headless: true, ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
   try {

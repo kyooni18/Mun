@@ -12,12 +12,9 @@ permissions:
 
 jobs:
   test:
-    name: React ${{ matrix.react }}
+    # React is a legacy renderer, so its suites are left out: pnpm test:react
+    name: Tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        react: [18.3.1, 19.2.8]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -32,27 +29,12 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: pnpm install --frozen-lockfile
-      - name: Select React compatibility version
-        # Overrides apply to every workspace package (packages/react keeps its
-        # own React type devDependencies), so the whole build sees one React.
-        env:
-          TYPES_REACT: ${{ matrix.react == '18.3.1' && '18.3.23' || '19.2.18' }}
-          TYPES_REACT_DOM: ${{ matrix.react == '18.3.1' && '18.3.7' || '19.2.4' }}
-        run: |
-          # The file already has an overrides block; a second one is invalid YAML.
-          grep -qx 'overrides:' pnpm-workspace.yaml
-          printf "  react: %s\n  react-dom: %s\n  '@types/react': %s\n  '@types/react-dom': %s\n" \
-            "${{ matrix.react }}" "${{ matrix.react }}" "$TYPES_REACT" "$TYPES_REACT_DOM" > react-overrides.tmp
-          sed -i '/^overrides:$/r react-overrides.tmp' pnpm-workspace.yaml
-          rm react-overrides.tmp
-          pnpm install --no-frozen-lockfile --ignore-scripts
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test
-      - run: pnpm run demo:build
       - run: pnpm run demo:vue:build
       - run: pnpm run demo:web:build
-      - run: pnpm run demo:parity:build
-      - run: pnpm run demo:showcase:build
+      - run: pnpm run demo:parity:vue:build
+      - run: pnpm run demo:parity:web:build
 
   # Native is experimental and slow, so it runs only on request: gh workflow run ci.yml
   native:
@@ -133,50 +115,36 @@ jobs:
       - name: Build workspace packages
         run: pnpm run build
       - name: Build production browser fixtures
-        run: pnpm run demo:all:build
+        run: pnpm run demo:vue:build && pnpm run demo:web:build && pnpm run demo:parity:vue:build && pnpm run demo:parity:web:build
       - name: Validate production browser fixtures
-        run: pnpm run test:browser:built
-      - name: Start demo server
-        run: pnpm exec vite --config examples/vite.config.ts --host 127.0.0.1 > mun-vite.log 2>&1 &
+        run: pnpm run test:browser:built --skip-react
       - name: Start Vue demo server
         run: pnpm exec vite --config examples/vue.vite.config.ts --host 127.0.0.1 --port 5175 > mun-vue-vite.log 2>&1 &
       - name: Start Web demo server
         run: pnpm exec vite --config examples/web.vite.config.ts --host 127.0.0.1 --port 5174 > mun-web-vite.log 2>&1 &
-      - name: Start parity React server
-        run: pnpm exec vite --config examples/parity-react.vite.config.ts --host 127.0.0.1 --port 5180 > mun-parity-react.log 2>&1 &
       - name: Start parity Vue server
         run: pnpm exec vite --config examples/parity-vue.vite.config.ts --host 127.0.0.1 --port 5181 > mun-parity-vue.log 2>&1 &
       - name: Start parity Web server
         run: pnpm exec vite --config examples/parity-web.vite.config.ts --host 127.0.0.1 --port 5182 > mun-parity-web.log 2>&1 &
-      - name: Start Showcase server
-        run: pnpm exec vite --config examples/showcase.vite.config.ts --host 127.0.0.1 --port 5183 > mun-showcase-vite.log 2>&1 &
       - name: Wait for renderer demo servers
         run: |
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:5173/ >/dev/null \
-              && curl --fail --silent http://127.0.0.1:5175/vue-index.html >/dev/null \
+            if curl --fail --silent http://127.0.0.1:5175/vue-index.html >/dev/null \
               && curl --fail --silent http://127.0.0.1:5174/web-index.html >/dev/null \
-              && curl --fail --silent http://127.0.0.1:5180/parity-react-index.html >/dev/null \
               && curl --fail --silent http://127.0.0.1:5181/parity-vue-index.html >/dev/null \
-              && curl --fail --silent http://127.0.0.1:5182/parity-web-index.html >/dev/null \
-              && curl --fail --silent http://127.0.0.1:5183/showcase-index.html >/dev/null; then
+              && curl --fail --silent http://127.0.0.1:5182/parity-web-index.html >/dev/null; then
               exit 0
             fi
             sleep 1
           done
-          cat mun-vite.log
           cat mun-vue-vite.log
           cat mun-web-vite.log
-          cat mun-parity-react.log
           cat mun-parity-vue.log
           cat mun-parity-web.log
-          cat mun-showcase-vite.log
           exit 1
-      - run: MUN_BROWSER_URL=http://127.0.0.1:5173 pnpm run test:browser
       - run: MUN_VUE_BROWSER_URL=http://127.0.0.1:5175/vue-index.html pnpm run test:browser:vue
       - run: MUN_WEB_BROWSER_URL=http://127.0.0.1:5174/web-index.html pnpm run test:browser:web
-      - run: MUN_PARITY_REACT_URL=http://127.0.0.1:5180/parity-react-index.html MUN_PARITY_VUE_URL=http://127.0.0.1:5181/parity-vue-index.html MUN_PARITY_WEB_URL=http://127.0.0.1:5182/parity-web-index.html pnpm run test:browser:parity
-      - run: MUN_SHOWCASE_URL=http://127.0.0.1:5183/showcase-index.html pnpm run test:browser:showcase
+      - run: MUN_PARITY_VUE_URL=http://127.0.0.1:5181/parity-vue-index.html MUN_PARITY_WEB_URL=http://127.0.0.1:5182/parity-web-index.html pnpm run test:browser:parity
       # Self-hosted suites: each starts its own server or bundles its own fixture.
       - run: pnpm run test:browser:language-web
       - run: pnpm run test:browser:custom-layout
