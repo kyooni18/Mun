@@ -1,5 +1,7 @@
 import { applyEnvironment } from "../observation.js"
 import { focusedSceneValueView } from "../focused-scene.js"
+import { exitCommandView, focusedView } from "../focus-state.js"
+import type { BindingRef } from "../state.js"
 import { lifecycleView, type TaskSignal } from "../lifecycle.js"
 import { continuousHoverView, keyPressView, type HoverPhase, type KeyPressPhase } from "../input-events.js"
 import { Animation } from "../animation.js"
@@ -350,6 +352,9 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
     return decorate(this)
   },
   focusedSceneValue(this: ViewNode, key: string, value: unknown) { return focusedSceneValueView(this, key, value) },
+  /** SwiftUI `.focused($flag)` / `.focused($field, equals: value)`. */
+  focused(this: ViewNode, binding: BindingRef<unknown>, equals?: unknown) { return focusedView(this, binding, equals) },
+  onExitCommand(this: ViewNode, action: () => unknown) { return exitCommandView(this, action) },
   gap(this: ViewNode, value: Length) { return applyModifier(this, "gap", [value]) },
   frame(this: ViewNode, authored: FrameOptions = {}) {
     // JavaScript callers write SwiftUI's `.infinity` as the number Infinity.

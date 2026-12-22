@@ -1,0 +1,54 @@
+struct NameRow: View {
+  @FocusState private var isFocused: Bool
+  @State private var name = "draft"
+  @State private var commits = 0
+  @State private var exits = 0
+  @State private var rowExits = 0
+  @State private var submits = 0
+
+  var body: some View {
+    VStack {
+      HStack {
+        TextField($name, "Name")
+          .focused($isFocused)
+          .onSubmit { submits += 1 }
+          .onExitCommand { exits += 1; isFocused = false }
+          .onChange(of: isFocused) { if (!isFocused) { commits += 1 } }
+      }
+      .onExitCommand { rowExits += 1 }
+      Button("Focus") { isFocused = true }
+      Text(`name ${isFocused} commits ${commits} exits ${exits} ${rowExits} submits ${submits}`)
+    }
+  }
+}
+
+struct Fields: View {
+  @FocusState private var field: String?
+  @State private var find = ""
+  @State private var replace = ""
+  @State private var shown = true
+
+  var body: some View {
+    VStack {
+      if (shown) {
+        TextField($find, "Find").focused($field, equals: "find")
+        TextField($replace, "Replace").focused($field, equals: "replace")
+      }
+      Button("Go to replace") { field = "replace" }
+      Button(shown ? "Hide" : "Show") { shown = !shown }
+      Text(`field ${field}`)
+    }
+    .onAppear { field = "find" }
+  }
+}
+
+struct FocusApp: View {
+  var body: some View {
+    VStack(spacing: 20) {
+      NameRow()
+      Fields()
+    }
+  }
+}
+
+export default FocusApp()

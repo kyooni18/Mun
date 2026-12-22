@@ -494,7 +494,7 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
         // submit trigger, so handle it here; a field inside a form keeps the
         // browser's implicit submission and is not reported twice.
         onKeyDown(event: { key?: string; isComposing?: boolean; defaultPrevented?: boolean; shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; target?: unknown }) {
-          if (event?.key !== "Enter" || event.isComposing || event.defaultPrevented || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+          if (event?.key !== "Enter" || event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
           const target = event.target as { localName?: string; type?: string; form?: unknown } | null | undefined
           if (target?.localName !== "input" || target.form) return
           if (/^(?:button|submit|reset|checkbox|radio|file|image|color|range)$/.test(String(target.type ?? "text"))) return

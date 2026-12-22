@@ -782,7 +782,7 @@ function parseStructMembers(body: string, baseOffset: number): { fields: MunStru
   // inside the type span instead of truncating the type and inventing a
   // default value such as `> void`.
   // `@State private var`, `private @State var`, `private let` …
-  const fieldPattern = /(?:^|[;\n])\s*(?:(private|fileprivate|internal|public)\s+)?(?:(@State|@Binding|@AppStorage\s*\(([^\n]*?)\))\s+)?(?:(private|fileprivate|internal|public)\s+)?(?:let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*((?:(?:=>)|[^=\n;])+))?(?:\s*=(?!>)\s*([^\n;]+))?/g
+  const fieldPattern = /(?:^|[;\n])\s*(?:(private|fileprivate|internal|public)\s+)?(?:(@State|@FocusState|@Binding|@AppStorage\s*\(([^\n]*?)\))\s+)?(?:(private|fileprivate|internal|public)\s+)?(?:let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*((?:(?:=>)|[^=\n;])+))?(?:\s*=(?!>)\s*([^\n;]+))?/g
   for (const match of maskedBody.matchAll(fieldPattern)) {
     const [, accessBefore, wrapper, keySource, accessAfter, name, type, initializerSource] = match
     if (name === "body") continue
@@ -802,8 +802,9 @@ function parseStructMembers(body: string, baseOffset: number): { fields: MunStru
       }
       if (!initializer) throw syntaxError("@AppStorage requires a default value", start)
     }
-    const kind = wrapper === "@State" || appStorageKey !== undefined ? "state" : wrapper === "@Binding" ? "binding" : "stored"
-    fields.push({ name, kind, ...(appStorageKey !== undefined ? { appStorageKey } : {}), ...(access ? { access } : {}), type: type?.trim(), initializer, range: { start, end: start + name.length } })
+    if (wrapper === "@FocusState" && initializerSource !== undefined) throw syntaxError("@FocusState has no initial value", start)
+    const kind = wrapper === "@State" || wrapper === "@FocusState" || appStorageKey !== undefined ? "state" : wrapper === "@Binding" ? "binding" : "stored"
+    fields.push({ name, kind, ...(appStorageKey !== undefined ? { appStorageKey } : {}), ...(access ? { access } : {}), type: type?.trim(), initializer: wrapper === "@FocusState" ? (/^(?:Bool|boolean)$/.test(type?.trim() ?? "") ? "false" : "null") : initializer, range: { start, end: start + name.length } })
   }
   let cursor = 0
   while (true) {

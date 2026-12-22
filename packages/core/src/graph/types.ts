@@ -543,6 +543,10 @@ export interface Modifiers {
   onLongPressGesture(minimumDuration: number | undefined, maximumDistance: number | undefined, action: () => void, onPressingChanged?: (pressing: boolean) => void): ModifiableViewNode
   onHover(action: (hovering: boolean) => void): ModifiableViewNode
   onSubmit(action: () => void): ModifiableViewNode
+  /** SwiftUI `.focused(_:)` / `.focused(_:equals:)`: the Bool, or `equals` value, follows the focus and moves it. */
+  focused(binding: BindingRef<unknown> | BindingRef<boolean> | BindingRef<string | null>, equals?: unknown): ModifiableViewNode
+  /** SwiftUI `.onExitCommand`: Escape while the focus is inside. */
+  onExitCommand(action: () => unknown): ModifiableViewNode
   focusable(isFocusable?: boolean, onFocusChange?: (focused: boolean) => void): ModifiableViewNode
   id(value: string | number): ModifiableViewNode
   preferredColorScheme(value: "light" | "dark" | null): ModifiableViewNode

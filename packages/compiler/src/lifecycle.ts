@@ -90,7 +90,7 @@ export function lowerLifecycleModifiers(source: string): string {
   return output
 }
 
-const bareClosureCall = /(?:\.(onTapGesture|onLongPressGesture|onHover|onSubmit|overlay|background|mask)|(?<![.\w$])(withAnimation))(?=\s*\{)/y
+const bareClosureCall = /(?:\.(onTapGesture|onLongPressGesture|onHover|onSubmit|onExitCommand|overlay|background|mask)|(?<![.\w$])(withAnimation))(?=\s*\{)/y
 
 /**
  * SwiftUI omits the empty argument list before a trailing closure:
@@ -99,7 +99,7 @@ const bareClosureCall = /(?:\.(onTapGesture|onLongPressGesture|onHover|onSubmit|
  * calls gain the explicit `()` the rest of the pipeline already lowers.
  */
 export function lowerBareClosureCalls(source: string): string {
-  if (!/(?:onTapGesture|onLongPressGesture|onHover|onSubmit|overlay|background|mask|withAnimation)\s*\{/.test(source)) return source
+  if (!/(?:onTapGesture|onLongPressGesture|onHover|onSubmit|onExitCommand|overlay|background|mask|withAnimation)\s*\{/.test(source)) return source
   let output = ""
   let cursor = 0
   while (cursor < source.length) {
