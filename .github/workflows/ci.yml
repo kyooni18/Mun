@@ -38,8 +38,12 @@ jobs:
           TYPES_REACT: ${{ matrix.react == '18.3.1' && '18.3.23' || '19.2.18' }}
           TYPES_REACT_DOM: ${{ matrix.react == '18.3.1' && '18.3.7' || '19.2.4' }}
         run: |
-          printf "overrides:\n  react: %s\n  react-dom: %s\n  '@types/react': %s\n  '@types/react-dom': %s\n" \
-            "${{ matrix.react }}" "${{ matrix.react }}" "$TYPES_REACT" "$TYPES_REACT_DOM" >> pnpm-workspace.yaml
+          # The file already has an overrides block; a second one is invalid YAML.
+          grep -qx 'overrides:' pnpm-workspace.yaml
+          printf "  react: %s\n  react-dom: %s\n  '@types/react': %s\n  '@types/react-dom': %s\n" \
+            "${{ matrix.react }}" "${{ matrix.react }}" "$TYPES_REACT" "$TYPES_REACT_DOM" > react-overrides.tmp
+          sed -i '/^overrides:$/r react-overrides.tmp' pnpm-workspace.yaml
+          rm react-overrides.tmp
           pnpm install --no-frozen-lockfile --ignore-scripts
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test
