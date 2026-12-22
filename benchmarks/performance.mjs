@@ -78,16 +78,16 @@ function retainedHeap(factory) {
   return Math.max(0, after - before)
 }
 
-function measure(name, factory) {
+function measure(name, factory, sampleRounds = rounds, warmups = warmupRounds) {
   const samples = []
-  for (let round = 0; round < warmupRounds; round += 1) factory()
-  for (let round = 0; round < rounds; round += 1) {
+  for (let round = 0; round < warmups; round += 1) factory()
+  for (let round = 0; round < sampleRounds; round += 1) {
     const start = performance.now()
     factory()
     samples.push(performance.now() - start)
   }
   const value = median(samples)
-  console.log(`${name}: ${value.toFixed(2)} ms (median of ${rounds} rounds)`)
+  console.log(`${name}: ${value.toFixed(2)} ms (median of ${sampleRounds} rounds)`)
   return value
 }
 
@@ -151,10 +151,13 @@ const PerformanceCard = defineView("PerformanceCard", {
 })
 
 const specializationCount = Number(process.env.MUN_BENCH_SPECIALIZATION_ITEMS ?? (ci ? 1000 : 10000))
-const dynamicInitializer = measure(`dynamic initializer resolution ${specializationCount}`, () => Array.from({ length: specializationCount }, () => PerformanceCard("static")))
-const specializedInitializer = measure(`specialized initializer construction ${specializationCount}`, () => Array.from({ length: specializationCount }, () => PerformanceCard.viewType.createNodeSpecialized(0, ["static"])))
+// These loops last about a millisecond, so a few rounds measure how far the JIT got, not the
+// code. Warm them up until the compared paths are optimized.
+const constructionRounds = [Math.max(rounds, 25), Math.max(warmupRounds, 50)]
+const dynamicInitializer = measure(`dynamic initializer resolution ${specializationCount}`, () => Array.from({ length: specializationCount }, () => PerformanceCard("static")), ...constructionRounds)
+const specializedInitializer = measure(`specialized initializer construction ${specializationCount}`, () => Array.from({ length: specializationCount }, () => PerformanceCard.viewType.createNodeSpecialized(0, ["static"])), ...constructionRounds)
 ratio("specialized initializer construction", specializedInitializer, dynamicInitializer, budgets.specialization)
-const compiledInitializer = measure(`compiled initializer construction ${specializationCount}`, () => Array.from({ length: specializationCount }, () => PerformanceCard.viewType.createNodeCompiled(0, ["static"])))
+const compiledInitializer = measure(`compiled initializer construction ${specializationCount}`, () => Array.from({ length: specializationCount }, () => PerformanceCard.viewType.createNodeCompiled(0, ["static"])), ...constructionRounds)
 ratio("compiled initializer construction", compiledInitializer, specializedInitializer, budgets.specialization)
 
 const templateConstructionCount = Number(process.env.MUN_BENCH_TEMPLATE_ITEMS ?? (ci ? 1000 : 10000))
