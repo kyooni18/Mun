@@ -59,7 +59,7 @@ struct MoveSheet: View {
       .keyboardShortcut(.defaultAction)
       .disabled(path === "")
       Button("Check") { checking = true }
-        .sheet(isPresented: $checking) {
+        .sheet(isPresented: $checking, onDismiss: { shown = shown + 10 }) {
           Button("Close") { checking = false }
           Element("iframe", { title: "Elsewhere", srcdoc: "<button>Inside</button>" })
         }

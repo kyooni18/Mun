@@ -91,6 +91,8 @@ test("alerts, confirmation dialogs and sheets answer roles, Return, Escape and f
     await opener("Close").click()
     await expect(sheet).toHaveCount(1)
     await expect(opener("Check")).toBeFocused()
+    // onDismiss runs once, also when the binding closed it.
+    await expect(sheet).toContainText("shown 11")
     await path.focus()
     await page.keyboard.press("Enter")
     await expect(sheet).toHaveCount(0)

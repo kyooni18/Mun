@@ -1,3 +1,4 @@
+import { lifecycleView } from "../lifecycle.js"
 import { applyEnvironment } from "../observation.js"
 import { isBinding, type BindingRef } from "../state.js"
 import { resolveBuilderInput } from "./initializers.js"
@@ -11,16 +12,17 @@ import type { ModifiableViewNode, ViewNode, ViewValue } from "./types.js"
  * modifiers.ts is evaluated while graph.ts is still loading (an import cycle).
  */
 export function sheetDialog(isPresented: BindingRef<boolean>, content: readonly ViewValue[], onDismiss?: () => unknown): ViewValue {
-  return isPresented.value
-    ? viewElement("dialog", {
-        role: "dialog",
-        "data-mun": "Sheet",
-        "data-mun-presentation": "modal",
-        "aria-modal": true,
-        onCancel: () => { isPresented.value = false },
-        onClose: () => { if (isPresented.value) isPresented.value = false; onDismiss?.() },
-      }, [...content])
-    : viewFragment([])
+  if (!isPresented.value) return viewFragment([])
+  const dialog = viewElement("dialog", {
+    role: "dialog",
+    "data-mun": "Sheet",
+    "data-mun-presentation": "modal",
+    "aria-modal": true,
+    onCancel: () => { isPresented.value = false },
+    onClose: () => { if (isPresented.value) isPresented.value = false },
+  }, [...content])
+  // Not on "close": that event comes later, and never reaches a dialog that the binding or `dismiss` has removed.
+  return onDismiss ? lifecycleView(dialog, { kind: "disappear", action: onDismiss }) : dialog
 }
 
 export interface AlertOptions {
