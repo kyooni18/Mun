@@ -204,6 +204,12 @@ A patch to the row builds it the same way.
   modifier runs at 10k items also had overlapping CPU-time ranges at every
   depth. Their medians at depths 1, 5, 10 and 20 were 151.0, 259.5, 424.1 and
   691.3 ms before, and 152.1, 271.9, 420.3 and 617.5 ms after.
+- **SwiftUI effects and text rules (December 2026)** added 1.2 KB (core) and 1.3 KB (web) gzip of
+  unminified code. Four interleaved Node modifier runs at 10k items measured the same or faster at
+  every depth, within noise (depth 1: 33.0-37.8 -> 33.6-37.0 ms in the last three). Chromium medians of
+  seven runs were 8.9 -> 9.0 ms for a compiled full update, 10.1 -> 10.8 ms for static hydration and
+  12.0 -> 12.3 ms for hydration with State, with overlapping ranges. A shadow on a View that paints no
+  box of its own is now a `drop-shadow()` filter. Its paint cost was not measured.
 - **Bundle:** the Web renderer statically imports GPU island (about 11 KB gzip)
   and content transition (about 7 KB) support. Loading them lazily would change
   mount timing.
