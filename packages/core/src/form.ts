@@ -1,4 +1,4 @@
-import { defineView, initializer, initializerKinds } from "./graph/initializers.js"
+import { defineView, initializer, viewBuilderParameter, actionParameter } from "./graph/initializers.js"
 import { resolveBuilderInput, viewElement } from "./graph.js"
 import type { ViewValue } from "./graph/types.js"
 import { environmentValue } from "./observation.js"
@@ -177,7 +177,7 @@ export const Form = defineView<FormProps>("Form", {
     // `Form(save) { fields }` submits; `Form { sections }` is SwiftUI's and submits nothing.
     args => typeof args.at(-1) === "function" && args.slice(0, -1).every(arg => arg === undefined || typeof arg === "function"),
     args => ({ action: args.length === 2 ? args[0] as FormAction | undefined : undefined, content: resolveBuilderInput(args.at(-1)) }),
-    [initializerKinds.action(false), initializerKinds.viewBuilder(true, "content")],
+    [actionParameter(false), viewBuilderParameter(true, "content")],
   )],
   state: () => ({ errors: State<FieldErrors>({}), busy: State(false), failure: State(""), session: { attempted: false } }),
   body: props => {

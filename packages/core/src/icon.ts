@@ -1,4 +1,5 @@
-import { defineBuiltinView, initializer, initializerKinds, type ModifiableViewNode, type TypedViewConstructor } from "./graph.js"
+import { defineBuiltinView, initializer, type ModifiableViewNode, type TypedViewConstructor } from "./graph.js"
+import { valueParameter } from "./graph/initializers.js"
 import { Image } from "./controls.js"
 import { requireOptionRecord } from "./options.js"
 import { resolveValue, type Value } from "./state.js"
@@ -31,7 +32,7 @@ export const Icon = defineBuiltinView<IconProps>(
       const options = args[1] === undefined ? {} : requireOptionRecord(args[1], ["alt", "name", "viewBox", "width", "height", "fill", "stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin"], "Icon")
       return { source, options: options as IconOptions }
     },
-    [initializerKinds.value(true, "source"), initializerKinds.value(false, "options")],
+    [valueParameter(true, "source"), valueParameter(false, "options")],
   )],
   ({ source, options }) => {
     const symbol = typeof source === "string" || isVectorSymbol(source) ? source

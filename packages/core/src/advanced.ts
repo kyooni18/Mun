@@ -2,7 +2,6 @@ import {
   ViewBuilder,
   defineBuiltinView,
   initializer,
-  initializerKinds,
   lazyView,
   resolveBuilderInput,
   type ModifiableViewNode,
@@ -12,6 +11,7 @@ import {
   type ViewValue,
   viewElement,
 } from "./graph.js"
+import { valueParameter, bindingParameter, viewBuilderParameter } from "./graph/initializers.js"
 import { isBinding, isStateRef, resolveValue, type BindingRef, type Value } from "./state.js"
 import { layoutLength } from "./layout.js"
 import { requireOptionRecord, snapshotOptionRecord } from "./options.js"
@@ -35,7 +35,7 @@ interface BoxCall {
 export const Box = defineBuiltinView<BoxProps>(
   "Box",
   [
-    initializer("Box(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ children: resolveBuilderInput(args[0]) }), [initializerKinds.viewBuilder(true, "content")]),
+    initializer("Box(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ children: resolveBuilderInput(args[0]) }), [viewBuilderParameter(true, "content")]),
     initializer("Box(...children)", staticChildren, args => ({ children: flattenChildren(args as ViewBuilderContent[]) })),
   ],
   ({ children }) => viewElement("div", { "data-mun": "Box" }, children),
@@ -49,13 +49,13 @@ export const Box = defineBuiltinView<BoxProps>(
  */
 const shapeFillStyle: Record<string, unknown> = { background: "currentColor", placeSelf: "stretch", minWidth: 0, minHeight: 0 }
 
-const emptyView = (name: string, style?: Record<string, unknown>) => defineBuiltinView(
+const emptyView = /* @__NO_SIDE_EFFECTS__ */ (name: string, style?: Record<string, unknown>) => defineBuiltinView(
   name,
   [initializer(`${name}()`, args => args.length === 0)],
   () => viewElement("div", { "data-mun": name, style: { ...shapeFillStyle, ...style } }),
 )
 
-const continuousCornerStyle = (borderRadius: string): Record<string, unknown> => ({
+const continuousCornerStyle = /* @__NO_SIDE_EFFECTS__ */ (borderRadius: string): Record<string, unknown> => ({
   borderRadius,
   cornerShape: "squircle",
   "--mun-corner-style": "continuous",
@@ -74,7 +74,7 @@ export const RoundedRectangle = defineBuiltinView<RoundedRectangleProps>(
   "RoundedRectangle",
   // The parameter carries SwiftUI's label. With the label `radius`,
   // `RoundedRectangle(cornerRadius: 8)` compiled and then threw at View creation.
-  [initializer("RoundedRectangle(cornerRadius?)", args => args.length <= 1 && (args[0] === undefined || typeof args[0] === "number" || typeof args[0] === "string"), args => ({ radius: args[0] as number | string | undefined }), [initializerKinds.value(false, "cornerRadius", undefined, "number | string", false, "radius")])],
+  [initializer("RoundedRectangle(cornerRadius?)", args => args.length <= 1 && (args[0] === undefined || typeof args[0] === "number" || typeof args[0] === "string"), args => ({ radius: args[0] as number | string | undefined }), [valueParameter(false, "cornerRadius", undefined, "number | string", false, "radius")])],
   ({ radius = 8 }) => viewElement("div", {
     "data-mun": "RoundedRectangle",
     style: { ...shapeFillStyle, ...continuousCornerStyle(layoutLength(radius) ?? "8px") },
@@ -103,7 +103,7 @@ export const UnevenRoundedRectangle = defineBuiltinView<UnevenRoundedRectanglePr
       topTrailingRadius: args[3] as number | undefined,
       style: args[4] as UnevenRoundedRectangleProps["style"],
     }),
-    [...cornerLabels.map(label => initializerKinds.value(false, label, undefined, "number")), initializerKinds.value(false, "style", undefined, "string")])],
+    [...cornerLabels.map(label => valueParameter(false, label, undefined, "number")), valueParameter(false, "style", undefined, "string")])],
   ({ topLeadingRadius = 0, bottomLeadingRadius = 0, bottomTrailingRadius = 0, topTrailingRadius = 0, style = "continuous" }) =>
     viewElement("div", {
       "data-mun": "UnevenRoundedRectangle",
@@ -154,9 +154,9 @@ interface GridCall {
 export const Grid = defineBuiltinView<GridProps>(
   "Grid",
   [
-    initializer("Grid(options, @ViewBuilder content)", args => args.length === 2 && snapshotOptionRecord(args[0], ["columns", "rows", "autoFlow"]) !== undefined && typeof args[1] === "function", args => ({ options: requireOptionRecord(args[0], ["columns", "rows", "autoFlow"], "Grid") as GridOptions, children: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "options", ["columns", "rows", "autoFlow"], "object"), initializerKinds.viewBuilder(true, "content")]),
-    initializer("Grid(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ children: resolveBuilderInput(args[0]) }), [initializerKinds.viewBuilder(true, "content")]),
-    initializer("Grid(options, ...children)", args => args.length >= 1 && snapshotOptionRecord(args[0], ["columns", "rows", "autoFlow"]) !== undefined && staticChildren(args.slice(1)), args => ({ options: requireOptionRecord(args[0], ["columns", "rows", "autoFlow"], "Grid") as GridOptions, children: flattenChildren(args.slice(1) as ViewBuilderContent[]) }), [initializerKinds.value(true, "options", ["columns", "rows", "autoFlow"], "object", true)]),
+    initializer("Grid(options, @ViewBuilder content)", args => args.length === 2 && snapshotOptionRecord(args[0], ["columns", "rows", "autoFlow"]) !== undefined && typeof args[1] === "function", args => ({ options: requireOptionRecord(args[0], ["columns", "rows", "autoFlow"], "Grid") as GridOptions, children: resolveBuilderInput(args[1]) }), [valueParameter(true, "options", ["columns", "rows", "autoFlow"], "object"), viewBuilderParameter(true, "content")]),
+    initializer("Grid(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ children: resolveBuilderInput(args[0]) }), [viewBuilderParameter(true, "content")]),
+    initializer("Grid(options, ...children)", args => args.length >= 1 && snapshotOptionRecord(args[0], ["columns", "rows", "autoFlow"]) !== undefined && staticChildren(args.slice(1)), args => ({ options: requireOptionRecord(args[0], ["columns", "rows", "autoFlow"], "Grid") as GridOptions, children: flattenChildren(args.slice(1) as ViewBuilderContent[]) }), [valueParameter(true, "options", ["columns", "rows", "autoFlow"], "object", true)]),
     initializer("Grid(...children)", staticChildren, args => ({ children: flattenChildren(args as ViewBuilderContent[]) })),
   ],
   ({ options = {}, children }) => viewElement("div", {
@@ -174,7 +174,7 @@ export interface TextAreaProps { readonly value: BindingRef<string>; readonly pl
 interface TextAreaCall { (value: BindingRef<string>, placeholder?: string): ModifiableViewNode }
 export const TextArea = defineBuiltinView<TextAreaProps>(
   "TextArea",
-  [initializer("TextArea(value, placeholder?)", args => args.length >= 1 && args.length <= 2 && isBinding(args[0]) && (args[1] === undefined || typeof args[1] === "string"), args => ({ value: args[0] as BindingRef<string>, placeholder: args[1] as string | undefined }), [initializerKinds.binding(true, "value", "string"), initializerKinds.value(false, "placeholder", undefined, "string")])],
+  [initializer("TextArea(value, placeholder?)", args => args.length >= 1 && args.length <= 2 && isBinding(args[0]) && (args[1] === undefined || typeof args[1] === "string"), args => ({ value: args[0] as BindingRef<string>, placeholder: args[1] as string | undefined }), [bindingParameter(true, "value", "string"), valueParameter(false, "placeholder", undefined, "string")])],
   ({ value, placeholder }) => viewElement("textarea", { "data-mun": "TextArea", value: value.value, placeholder, onInput(event: { target?: { value?: string } }) { value.value = String(event.target && event.target.value !== undefined ? event.target.value : "") } }),
 ) as TypedViewConstructor<TextAreaProps, TextAreaCall>
 
@@ -252,15 +252,15 @@ function requirePickerOptions(value: unknown): readonly PickerOption<string | nu
 export const Picker = defineBuiltinView<PickerProps>(
   "Picker",
   [
-    initializer("Picker(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotPickerOptions(args[1]) !== undefined, args => ({ value: args[0] as BindingRef<string | number>, options: requirePickerOptions(args[1]) }), [initializerKinds.binding(true, "value", "string | number"), initializerKinds.value(true, "options", undefined, "array")]),
+    initializer("Picker(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotPickerOptions(args[1]) !== undefined, args => ({ value: args[0] as BindingRef<string | number>, options: requirePickerOptions(args[1]) }), [bindingParameter(true, "value", "string | number"), valueParameter(true, "options", undefined, "array")]),
     initializer(
       "Picker(_ title, selection:, @ViewBuilder content)",
       args => args.length === 3 && typeof args[0] === "string" && isBinding(args[1]) && typeof args[2] === "function",
       args => ({ title: args[0] as string, value: args[1] as BindingRef<string | number>, options: taggedPickerOptions(resolveBuilderInput(args[2])) }),
       [
-        initializerKinds.value(true, undefined, undefined, "string", false, "title"),
-        { ...initializerKinds.binding(true, "selection", "string | number", "value"), labelRequired: true },
-        initializerKinds.viewBuilder(true, "content", undefined, true, "options"),
+        valueParameter(true, undefined, undefined, "string", false, "title"),
+        { ...bindingParameter(true, "selection", "string | number", "value"), labelRequired: true },
+        viewBuilderParameter(true, "content", undefined, true, "options"),
       ],
     ),
   ],
@@ -272,7 +272,7 @@ interface RadioGroupCall { <T extends string | number>(value: BindingRef<T>, opt
 
 export const RadioGroup = defineBuiltinView<RadioGroupProps>(
   "RadioGroup",
-  [initializer("RadioGroup(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotPickerOptions(args[1]) !== undefined, args => ({ value: args[0] as BindingRef<string | number>, options: requirePickerOptions(args[1]) }), [initializerKinds.binding(true, "value", "string | number"), initializerKinds.value(true, "options", undefined, "array")])],
+  [initializer("RadioGroup(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotPickerOptions(args[1]) !== undefined, args => ({ value: args[0] as BindingRef<string | number>, options: requirePickerOptions(args[1]) }), [bindingParameter(true, "value", "string | number"), valueParameter(true, "options", undefined, "array")])],
   ({ value, options }) => {
     const selectedIndex = options.findIndex(option => String(value.value) === String(option.value) && !option.disabled)
     const focusIndex = selectedIndex < 0 ? options.findIndex(option => !option.disabled) : selectedIndex
@@ -303,7 +303,7 @@ export const ProgressView = defineBuiltinView<ProgressViewProps>(
       label: typeof options.label === "string" ? options.label : undefined,
       max: options.max as number | undefined,
     }
-  }, [initializerKinds.value(false, "value", undefined, "Value<number>"), initializerKinds.value(false, "options", ["label", "max"], "object")])],
+  }, [valueParameter(false, "value", undefined, "Value<number>"), valueParameter(false, "options", ["label", "max"], "object")])],
   ({ value, label, max = 1 }) => {
     const normalizedMax = Number.isFinite(max) && max > 0 ? max : 1
     const normalizedValue = value !== undefined && Number.isFinite(value) ? Math.min(normalizedMax, Math.max(0, value)) : undefined
@@ -321,7 +321,7 @@ export interface LabelProps { readonly title: string; readonly icon: ModifiableV
 interface LabelCall { (title: string, icon: ModifiableViewNode): ModifiableViewNode }
 export const Label = defineBuiltinView<LabelProps>(
   "Label",
-  [initializer("Label(title, icon)", args => args.length === 2 && typeof args[0] === "string", args => ({ title: args[0] as string, icon: args[1] as ModifiableViewNode }), [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.value(true, "icon", undefined, "View")])],
+  [initializer("Label(title, icon)", args => args.length === 2 && typeof args[0] === "string", args => ({ title: args[0] as string, icon: args[1] as ModifiableViewNode }), [valueParameter(true, "title", undefined, "string"), valueParameter(true, "icon", undefined, "View")])],
   ({ title, icon }) => HStack(icon, Text(title)).withProps({ "data-mun": "Label" }),
 ) as TypedViewConstructor<LabelProps, LabelCall>
 
@@ -353,8 +353,8 @@ function stepperOptions(value: unknown): StepperOptions {
 export const Stepper = defineBuiltinView<StepperProps>(
   "Stepper",
   [
-    initializer("Stepper(value, step?)", args => args.length >= 1 && args.length <= 2 && isBinding(args[0]) && (args[1] === undefined || typeof args[1] === "number"), args => ({ value: args[0] as BindingRef<number>, step: args[1] as number | undefined }), [initializerKinds.binding(true, "value", "number"), initializerKinds.value(false, "step", undefined, "number")]),
-    initializer("Stepper(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotOptionRecord(args[1], stepperOptionKeys) !== undefined, args => ({ value: args[0] as BindingRef<number>, ...stepperOptions(args[1]) }), [initializerKinds.binding(true, "value", "number"), initializerKinds.value(true, "options", stepperOptionKeys, "object")]),
+    initializer("Stepper(value, step?)", args => args.length >= 1 && args.length <= 2 && isBinding(args[0]) && (args[1] === undefined || typeof args[1] === "number"), args => ({ value: args[0] as BindingRef<number>, step: args[1] as number | undefined }), [bindingParameter(true, "value", "number"), valueParameter(false, "step", undefined, "number")]),
+    initializer("Stepper(value, options)", args => args.length === 2 && isBinding(args[0]) && snapshotOptionRecord(args[1], stepperOptionKeys) !== undefined, args => ({ value: args[0] as BindingRef<number>, ...stepperOptions(args[1]) }), [bindingParameter(true, "value", "number"), valueParameter(true, "options", stepperOptionKeys, "object")]),
     // SwiftUI `Stepper("Qty", value: $n, in: 0...10, step: 2)`; the compiler lowers `0...10` to a sequence carrying min/max.
     initializer(
       "Stepper(_ title?, value:, in:?, step:?)",
@@ -364,10 +364,10 @@ export const Stepper = defineBuiltinView<StepperProps>(
         return { value: args[1] as BindingRef<number>, label: args[0] as string | undefined, min: range?.min, max: range?.max, step: args[3] as number | undefined }
       },
       [
-        initializerKinds.value(false, undefined, undefined, "string", false, "label"),
-        { ...initializerKinds.binding(true, "value", "number"), labelRequired: true },
-        { ...initializerKinds.value(false, "in", undefined, "array", false, "range"), labelRequired: true },
-        { ...initializerKinds.value(false, "step", undefined, "number"), labelRequired: true },
+        valueParameter(false, undefined, undefined, "string", false, "label"),
+        { ...bindingParameter(true, "value", "number"), labelRequired: true },
+        { ...valueParameter(false, "in", undefined, "array", false, "range"), labelRequired: true },
+        { ...valueParameter(false, "step", undefined, "number"), labelRequired: true },
       ],
     ),
   ],
@@ -401,9 +401,9 @@ interface LazyGridCall {
 export const LazyGrid = defineBuiltinView<LazyGridProps>(
   "LazyGrid",
   [
-    initializer("LazyGrid(options, @ViewBuilder content)", args => args.length === 2 && snapshotOptionRecord(args[0], ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"]) !== undefined && typeof args[1] === "function", args => ({ options: requireOptionRecord(args[0], ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"], "LazyGrid") as LazyGridOptions, children: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "options", ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"], "object"), initializerKinds.viewBuilder(true, "content")]),
-    initializer("LazyGrid(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ children: resolveBuilderInput(args[0]) }), [initializerKinds.viewBuilder(true, "content")]),
-    initializer("LazyGrid(options, ...children)", args => args.length >= 1 && snapshotOptionRecord(args[0], ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"]) !== undefined && staticChildren(args.slice(1)), args => ({ options: requireOptionRecord(args[0], ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"], "LazyGrid") as LazyGridOptions, children: flattenChildren(args.slice(1) as ViewBuilderContent[]) }), [initializerKinds.value(true, "options", ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"], "object", true)]),
+    initializer("LazyGrid(options, @ViewBuilder content)", args => args.length === 2 && snapshotOptionRecord(args[0], ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"]) !== undefined && typeof args[1] === "function", args => ({ options: requireOptionRecord(args[0], ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"], "LazyGrid") as LazyGridOptions, children: resolveBuilderInput(args[1]) }), [valueParameter(true, "options", ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"], "object"), viewBuilderParameter(true, "content")]),
+    initializer("LazyGrid(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ children: resolveBuilderInput(args[0]) }), [viewBuilderParameter(true, "content")]),
+    initializer("LazyGrid(options, ...children)", args => args.length >= 1 && snapshotOptionRecord(args[0], ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"]) !== undefined && staticChildren(args.slice(1)), args => ({ options: requireOptionRecord(args[0], ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"], "LazyGrid") as LazyGridOptions, children: flattenChildren(args.slice(1) as ViewBuilderContent[]) }), [valueParameter(true, "options", ["columns", "rows", "autoFlow", "estimatedItemSize", "overscan"], "object", true)]),
     initializer("LazyGrid(...children)", staticChildren, args => ({ children: flattenChildren(args as ViewBuilderContent[]) })),
   ],
   ({ options = {}, children }) => {

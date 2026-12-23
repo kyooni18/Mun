@@ -1,7 +1,6 @@
 import {
   defineBuiltinView,
   initializer,
-  initializerKinds,
   resolveBuilderInput,
   type ModifiableViewNode,
   type NamedArguments,
@@ -10,6 +9,7 @@ import {
   type ViewValue,
   viewElement,
 } from "./graph.js"
+import { valueParameter, bindingParameter, viewBuilderParameter } from "./graph/initializers.js"
 import { Animation } from "./animation.js"
 import { arrayCheck } from "./graph/arrays.js"
 import { isBinding, resolveValue, type BindingRef, type Value } from "./state.js"
@@ -33,12 +33,12 @@ export const Toggle = defineBuiltinView<ToggleProps>(
     "Toggle(title, isOn)",
     args => args.length === 2 && typeof args[0] === "string" && isBinding(args[1]),
     args => ({ title: args[0] as string, isOn: args[1] as BindingRef<boolean> }),
-    [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "isOn", "boolean")],
+    [valueParameter(true, "title", undefined, "string"), bindingParameter(true, "isOn", "boolean")],
   ), initializer(
     "Toggle(isOn, @ViewBuilder label)",
     args => args.length === 2 && isBinding(args[0]) && typeof args[1] === "function",
     args => ({ isOn: args[0] as BindingRef<boolean>, label: resolveBuilderInput(args[1]) }),
-    [{ ...initializerKinds.binding(true, "isOn", "boolean"), labelRequired: true }, initializerKinds.viewBuilder(true, "label", undefined, true, "label")],
+    [{ ...bindingParameter(true, "isOn", "boolean"), labelRequired: true }, viewBuilderParameter(true, "label", undefined, true, "label")],
   )],
   ({ title, label, isOn }) => viewElement("label", { "data-mun": "Toggle" }, [
     viewElement("input", {
@@ -87,9 +87,9 @@ export const Switch = defineBuiltinView<SwitchProps>(
         }
       },
       [
-        initializerKinds.value(true, undefined, undefined, "string"),
-        initializerKinds.binding(true, "isOn", "boolean"),
-        initializerKinds.value(false, "options", ["tint", "offTint", "size", "label", "interactive", "animation"], "object"),
+        valueParameter(true, undefined, undefined, "string"),
+        bindingParameter(true, "isOn", "boolean"),
+        valueParameter(false, "options", ["tint", "offTint", "size", "label", "interactive", "animation"], "object"),
       ],
     ),
     initializer(
@@ -108,8 +108,8 @@ export const Switch = defineBuiltinView<SwitchProps>(
         }
       },
       [
-        initializerKinds.binding(true, "isOn", "boolean"),
-        initializerKinds.value(false, "options", ["tint", "offTint", "size", "label", "interactive", "animation"], "object"),
+        bindingParameter(true, "isOn", "boolean"),
+        valueParameter(false, "options", ["tint", "offTint", "size", "label", "interactive", "animation"], "object"),
       ],
     ),
   ],
@@ -223,7 +223,7 @@ function promptInitializer(kind: "TextField" | "SecureField") {
     `${kind}(title, text:, prompt:)`,
     args => args.length === 3 && typeof args[0] === "string" && isBinding(args[1]) && args[2] !== undefined,
     args => ({ title: args[0] as string, value: args[1] as BindingRef<string>, placeholder: promptText(args[2]) }),
-    [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "text", "string"), initializerKinds.value(true, "prompt", undefined, undefined, false, "prompt")],
+    [valueParameter(true, "title", undefined, "string"), bindingParameter(true, "text", "string"), valueParameter(true, "prompt", undefined, undefined, false, "prompt")],
   )
 }
 
@@ -246,12 +246,12 @@ export const TextField = defineBuiltinView<TextFieldProps>(
     "TextField(value, placeholder?)",
     args => args.length >= 1 && args.length <= 2 && isBinding(args[0]) && (args[1] === undefined || typeof args[1] === "string"),
     args => ({ value: args[0] as BindingRef<string>, placeholder: args[1] as string | undefined }),
-    [initializerKinds.binding(true, "value", "string"), initializerKinds.value(false, "placeholder", undefined, "string")],
+    [bindingParameter(true, "value", "string"), valueParameter(false, "placeholder", undefined, "string")],
   ), initializer(
     "TextField(title, text:)",
     args => args.length === 2 && typeof args[0] === "string" && isBinding(args[1]),
     args => ({ title: args[0] as string, placeholder: args[0] as string, value: args[1] as BindingRef<string> }),
-    [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "text", "string")],
+    [valueParameter(true, "title", undefined, "string"), bindingParameter(true, "text", "string")],
   ), promptInitializer("TextField")],
   textInput("TextField", "text"),
 ) as TypedViewConstructor<TextFieldProps, TextFieldCall>
@@ -268,7 +268,7 @@ export const SecureField = defineBuiltinView<TextFieldProps>(
     "SecureField(title, text:)",
     args => args.length === 2 && typeof args[0] === "string" && isBinding(args[1]),
     args => ({ title: args[0] as string, placeholder: args[0] as string, value: args[1] as BindingRef<string> }),
-    [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.binding(true, "text", "string")],
+    [valueParameter(true, "title", undefined, "string"), bindingParameter(true, "text", "string")],
   ), promptInitializer("SecureField")],
   textInput("SecureField", "password"),
 ) as TypedViewConstructor<TextFieldProps, SecureFieldCall>
@@ -291,7 +291,7 @@ export const Slider = defineBuiltinView<SliderProps>(
         step: options.step as number | undefined,
       }
     },
-    [initializerKinds.binding(true, "value", "number"), initializerKinds.value(false, "range", ["min", "max", "step"], "object")],
+    [bindingParameter(true, "value", "number"), valueParameter(false, "range", ["min", "max", "step"], "object")],
   ), initializer(
     "Slider(value, in:, step:?)",
     args => args.length >= 2 && args.length <= 3 && isBinding(args[0]) && arrayCheck(args[1]) === true && (args[2] === undefined || typeof args[2] === "number"),
@@ -301,9 +301,9 @@ export const Slider = defineBuiltinView<SliderProps>(
       return { value: args[0] as BindingRef<number>, min: range.min, max: range.max, step: args[2] as number | undefined }
     },
     [
-      initializerKinds.binding(true, "value", "number"),
-      { ...initializerKinds.value(true, "in", undefined, "array", false, "range"), labelRequired: true },
-      { ...initializerKinds.value(false, "step", undefined, "number"), labelRequired: true },
+      bindingParameter(true, "value", "number"),
+      { ...valueParameter(true, "in", undefined, "array", false, "range"), labelRequired: true },
+      { ...valueParameter(false, "step", undefined, "number"), labelRequired: true },
     ],
   ), initializer(
     // SwiftUI never draws a slider's label on iOS; it names the control for assistive technology.
@@ -314,10 +314,10 @@ export const Slider = defineBuiltinView<SliderProps>(
       return { value: args[1] as BindingRef<number>, label: args[0] as string, min: range?.min, max: range?.max, step: args[3] as number | undefined }
     },
     [
-      initializerKinds.value(true, undefined, undefined, "string", false, "label"),
-      { ...initializerKinds.binding(true, "value", "number"), labelRequired: true },
-      { ...initializerKinds.value(false, "in", undefined, "array", false, "range"), labelRequired: true },
-      { ...initializerKinds.value(false, "step", undefined, "number"), labelRequired: true },
+      valueParameter(true, undefined, undefined, "string", false, "label"),
+      { ...bindingParameter(true, "value", "number"), labelRequired: true },
+      { ...valueParameter(false, "in", undefined, "array", false, "range"), labelRequired: true },
+      { ...valueParameter(false, "step", undefined, "number"), labelRequired: true },
     ],
   )],
   ({ value, label, min = 0, max = 1, step }) => {
@@ -363,7 +363,7 @@ export const Image = defineBuiltinView<ImageProps>(
         ? { symbol: args[0], alt: typeof options.alt === "string" ? options.alt : undefined }
         : { source: String(resolveValue(args[0] as Value<string>)), alt: typeof options.alt === "string" ? options.alt : undefined }
     },
-    [initializerKinds.value(true, "source", undefined, "Value<string> | VectorSymbol"), initializerKinds.value(false, "options", ["alt"], "object")],
+    [valueParameter(true, "source", undefined, "Value<string> | VectorSymbol"), valueParameter(false, "options", ["alt"], "object")],
   )],
   ({ source, symbol, alt }) => {
     if (!symbol) return viewElement("img", { src: source, alt })
@@ -409,12 +409,12 @@ export const Link = defineBuiltinView<LinkProps>(
     "Link(label, href)",
     args => args.length === 2 && typeof args[0] === "string" && (typeof args[1] === "string" || typeof args[1] === "function"),
     args => ({ label: args[0] as string, href: String(resolveValue(args[1] as Value<string>)) }),
-    [initializerKinds.value(true, "label", undefined, "string"), initializerKinds.value(true, "href", undefined, "Value<string>")],
+    [valueParameter(true, "label", undefined, "string"), valueParameter(true, "href", undefined, "Value<string>")],
   ), initializer(
     "Link(_ title, destination:)",
     args => args.length === 2 && typeof args[0] === "string" && (typeof args[1] === "string" || typeof args[1] === "function"),
     args => ({ label: args[0] as string, href: String(resolveValue(args[1] as Value<string>)) }),
-    [initializerKinds.value(true, undefined, undefined, "string", false, "label"), { ...initializerKinds.value(true, "destination", undefined, "Value<string>", false, "href"), labelRequired: true }],
+    [valueParameter(true, undefined, undefined, "string", false, "label"), { ...valueParameter(true, "destination", undefined, "Value<string>", false, "href"), labelRequired: true }],
   )],
   ({ label, href }) => viewElement("a", { href }, [Text(label)]),
 ) as TypedViewConstructor<LinkProps, LinkCall>

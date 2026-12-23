@@ -1,7 +1,6 @@
 import {
   defineView,
   initializer,
-  initializerKinds,
   resolveBuilderInput,
   type ModifiableViewNode,
   type TypedViewConstructor,
@@ -10,6 +9,7 @@ import {
   viewElement,
   viewFragment,
 } from "./graph.js"
+import { valueParameter, bindingParameter, viewBuilderParameter } from "./graph/initializers.js"
 import { alertDialog, sheetDialog } from "./graph/presentation-dialogs.js"
 import { isBinding, type BindingRef } from "./state.js"
 import { Text } from "./views.js"
@@ -38,8 +38,8 @@ function navigationDestinations(value: unknown): NavigationDestinations | undefi
 
 export const NavigationStack = defineView<NavigationStackProps>("NavigationStack", {
   initializers: [
-    initializer("NavigationStack(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [initializerKinds.viewBuilder(true, "content")]),
-    initializer("NavigationStack(path, destinations, @ViewBuilder content)", args => args.length === 3 && isBinding(args[0]) && navigationDestinations(args[1]) !== undefined && typeof args[2] === "function", args => ({ path: args[0] as BindingRef<string[]>, destinations: navigationDestinations(args[1])!, content: resolveBuilderInput(args[2]) }), [initializerKinds.binding(true, "path", "array"), initializerKinds.value(true, "destinations", undefined, "object"), initializerKinds.viewBuilder(true, "content")]),
+    initializer("NavigationStack(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [viewBuilderParameter(true, "content")]),
+    initializer("NavigationStack(path, destinations, @ViewBuilder content)", args => args.length === 3 && isBinding(args[0]) && navigationDestinations(args[1]) !== undefined && typeof args[2] === "function", args => ({ path: args[0] as BindingRef<string[]>, destinations: navigationDestinations(args[1])!, content: resolveBuilderInput(args[2]) }), [bindingParameter(true, "path", "array"), valueParameter(true, "destinations", undefined, "object"), viewBuilderParameter(true, "content")]),
   ],
   body: ({ content, path, destinations }) => {
     if (!path || !destinations) return viewElement("main", { "data-mun": "NavigationStack" }, content)
@@ -82,8 +82,8 @@ interface NavigationLinkCall {
 }
 export const NavigationLink = defineView<NavigationLinkProps>("NavigationLink", {
   initializers: [
-    initializer("NavigationLink(destination, label)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "string", args => ({ destination: args[0] as string, label: [Text(args[1] as string)] }), [initializerKinds.value(true, "destination", undefined, "string"), initializerKinds.value(true, "label", undefined, "string")]),
-    initializer("NavigationLink(destination, @ViewBuilder label)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ destination: args[0] as string, label: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "destination", undefined, "string"), initializerKinds.viewBuilder(true, "label")]),
+    initializer("NavigationLink(destination, label)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "string", args => ({ destination: args[0] as string, label: [Text(args[1] as string)] }), [valueParameter(true, "destination", undefined, "string"), valueParameter(true, "label", undefined, "string")]),
+    initializer("NavigationLink(destination, @ViewBuilder label)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ destination: args[0] as string, label: resolveBuilderInput(args[1]) }), [valueParameter(true, "destination", undefined, "string"), viewBuilderParameter(true, "label")]),
   ],
   body: ({ destination, label }) => viewElement("a", { href: destination, "data-mun": "NavigationLink", "data-mun-destination": destination }, label),
 }) as TypedViewConstructor<NavigationLinkProps, NavigationLinkCall>
@@ -91,14 +91,14 @@ export const NavigationLink = defineView<NavigationLinkProps>("NavigationLink", 
 export interface SheetProps { readonly isPresented: BindingRef<boolean>; readonly content: ViewValue[] }
 interface SheetCall { (isPresented: BindingRef<boolean>, content: ViewBuilderClosure): ModifiableViewNode }
 export const Sheet = defineView<SheetProps>("Sheet", {
-  initializers: [initializer("Sheet(isPresented, @ViewBuilder content)", args => args.length === 2 && isBinding(args[0]) && typeof args[1] === "function", args => ({ isPresented: args[0] as BindingRef<boolean>, content: resolveBuilderInput(args[1]) }), [initializerKinds.binding(true, "isPresented", "boolean"), initializerKinds.viewBuilder(true, "content")])],
+  initializers: [initializer("Sheet(isPresented, @ViewBuilder content)", args => args.length === 2 && isBinding(args[0]) && typeof args[1] === "function", args => ({ isPresented: args[0] as BindingRef<boolean>, content: resolveBuilderInput(args[1]) }), [bindingParameter(true, "isPresented", "boolean"), viewBuilderParameter(true, "content")])],
   body: ({ isPresented, content }) => sheetDialog(isPresented, content),
 }) as TypedViewConstructor<SheetProps, SheetCall>
 
 export interface AlertProps { readonly isPresented: BindingRef<boolean>; readonly title: string; readonly message?: string }
 interface AlertCall { (isPresented: BindingRef<boolean>, title: string, message?: string): ModifiableViewNode }
 export const Alert = defineView<AlertProps>("Alert", {
-  initializers: [initializer("Alert(isPresented, title, message?)", args => args.length >= 2 && args.length <= 3 && isBinding(args[0]) && typeof args[1] === "string" && (args[2] === undefined || typeof args[2] === "string"), args => ({ isPresented: args[0] as BindingRef<boolean>, title: args[1] as string, message: args[2] as string | undefined }), [initializerKinds.binding(true, "isPresented", "boolean"), initializerKinds.value(true, "title", undefined, "string"), initializerKinds.value(false, "message", undefined, "string")])],
+  initializers: [initializer("Alert(isPresented, title, message?)", args => args.length >= 2 && args.length <= 3 && isBinding(args[0]) && typeof args[1] === "string" && (args[2] === undefined || typeof args[2] === "string"), args => ({ isPresented: args[0] as BindingRef<boolean>, title: args[1] as string, message: args[2] as string | undefined }), [bindingParameter(true, "isPresented", "boolean"), valueParameter(true, "title", undefined, "string"), valueParameter(false, "message", undefined, "string")])],
   body: ({ isPresented, title, message }) => alertDialog(isPresented, title, message),
 }) as TypedViewConstructor<AlertProps, AlertCall>
 
@@ -109,8 +109,8 @@ interface MenuCall {
 }
 export const Menu = defineView<MenuProps>("Menu", {
   initializers: [
-    initializer("Menu(label, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ label: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "label", undefined, "string"), initializerKinds.viewBuilder(true, "content")]),
-    initializer("Menu(@ViewBuilder content, @ViewBuilder label)", args => args.length === 2 && typeof args[0] === "function" && typeof args[1] === "function", args => ({ content: resolveBuilderInput(args[0]), label: resolveBuilderInput(args[1]) }), [initializerKinds.viewBuilder(true, "content"), initializerKinds.viewBuilder(true, "label")]),
+    initializer("Menu(label, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ label: args[0] as string, content: resolveBuilderInput(args[1]) }), [valueParameter(true, "label", undefined, "string"), viewBuilderParameter(true, "content")]),
+    initializer("Menu(@ViewBuilder content, @ViewBuilder label)", args => args.length === 2 && typeof args[0] === "function" && typeof args[1] === "function", args => ({ content: resolveBuilderInput(args[0]), label: resolveBuilderInput(args[1]) }), [viewBuilderParameter(true, "content"), viewBuilderParameter(true, "label")]),
   ],
   body: ({ label, content }) => {
     const title = typeof label === "string" ? label : undefined

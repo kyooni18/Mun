@@ -1,7 +1,6 @@
 import {
   defineBuiltinView,
   initializer,
-  initializerKinds,
   resolveBuilderInput,
   type ModifiableViewNode,
   type TypedViewConstructor,
@@ -10,6 +9,7 @@ import {
   viewElement,
   viewFragment,
 } from "./graph.js"
+import { valueParameter, bindingParameter, viewBuilderParameter, actionParameter } from "./graph/initializers.js"
 import { isBinding, type BindingRef } from "./state.js"
 
 function eventValue(event: unknown): string {
@@ -34,7 +34,7 @@ export const TextEditor = defineBuiltinView<TextEditorProps>(
     "TextEditor(text, placeholder?, rows?)",
     args => args.length >= 1 && args.length <= 3 && isBinding(args[0]),
     args => ({ text: args[0] as BindingRef<string>, placeholder: args[1] as string | undefined, rows: args[2] as number | undefined }),
-    [initializerKinds.binding(true, "text", "string"), initializerKinds.value(false, "placeholder", undefined, "string"), initializerKinds.value(false, "rows", undefined, "number")],
+    [bindingParameter(true, "text", "string"), valueParameter(false, "placeholder", undefined, "string"), valueParameter(false, "rows", undefined, "number")],
   )],
   ({ text, placeholder, rows }) => viewElement("textarea", {
     "data-mun": "TextEditor",
@@ -58,7 +58,7 @@ export const FilePicker = defineBuiltinView<FilePickerProps>(
     "FilePicker(onPick, accept?, multiple?)",
     args => args.length >= 1 && args.length <= 3 && typeof args[0] === "function",
     args => ({ onPick: args[0] as (files: unknown) => unknown, accept: args[1] as string | undefined, multiple: args[2] as boolean | undefined }),
-    [initializerKinds.action(true, "onPick", "function"), initializerKinds.value(false, "accept", undefined, "string"), initializerKinds.value(false, "multiple", undefined, "boolean")],
+    [actionParameter(true, "onPick", "function"), valueParameter(false, "accept", undefined, "string"), valueParameter(false, "multiple", undefined, "boolean")],
   )],
   ({ accept, multiple, disabled, onPick }) => viewElement("input", {
     "data-mun": "FilePicker",
@@ -81,7 +81,7 @@ export const ContentEditable = defineBuiltinView<ContentEditableProps>(
     "ContentEditable(text, plaintextOnly?)",
     args => args.length >= 1 && args.length <= 2 && isBinding(args[0]),
     args => ({ text: args[0] as BindingRef<string>, plaintextOnly: args[1] as boolean | undefined }),
-    [initializerKinds.binding(true, "text", "string"), initializerKinds.value(false, "plaintextOnly", undefined, "boolean")],
+    [bindingParameter(true, "text", "string"), valueParameter(false, "plaintextOnly", undefined, "boolean")],
   )],
   ({ text, plaintextOnly = true }) => viewElement("div", {
     "data-mun": "ContentEditable",
@@ -103,7 +103,7 @@ export const Canvas = defineBuiltinView<CanvasProps>(
     "Canvas(width?, height?, reference?)",
     args => args.length <= 3,
     args => ({ width: args[0] as number | undefined, height: args[1] as number | undefined, reference: args[2] as ((canvas: unknown) => void) | undefined }),
-    [initializerKinds.value(false, "width", undefined, "number"), initializerKinds.value(false, "height", undefined, "number"), initializerKinds.action(false, "reference", "function")],
+    [valueParameter(false, "width", undefined, "number"), valueParameter(false, "height", undefined, "number"), actionParameter(false, "reference", "function")],
   )],
   ({ width, height, reference }) => viewElement("canvas", { "data-mun": "Canvas", width, height, ref: reference }),
 ) as TypedViewConstructor<CanvasProps, CanvasCall>
@@ -119,7 +119,7 @@ export interface VideoProps {
 interface VideoCall { (src: string, controls?: boolean): ModifiableViewNode }
 export const Video = defineBuiltinView<VideoProps>(
   "Video",
-  [initializer("Video(src, controls?)", args => args.length >= 1 && args.length <= 2 && typeof args[0] === "string", args => ({ src: args[0] as string, controls: args[1] as boolean | undefined }), [initializerKinds.value(true, "src", undefined, "string"), initializerKinds.value(false, "controls", undefined, "boolean")])],
+  [initializer("Video(src, controls?)", args => args.length >= 1 && args.length <= 2 && typeof args[0] === "string", args => ({ src: args[0] as string, controls: args[1] as boolean | undefined }), [valueParameter(true, "src", undefined, "string"), valueParameter(false, "controls", undefined, "boolean")])],
   props => viewElement("video", { "data-mun": "Video", ...props }),
 ) as TypedViewConstructor<VideoProps, VideoCall>
 
@@ -127,7 +127,7 @@ export interface AudioProps { readonly src: string; readonly controls?: boolean;
 interface AudioCall { (src: string, controls?: boolean): ModifiableViewNode }
 export const Audio = defineBuiltinView<AudioProps>(
   "Audio",
-  [initializer("Audio(src, controls?)", args => args.length >= 1 && args.length <= 2 && typeof args[0] === "string", args => ({ src: args[0] as string, controls: args[1] as boolean | undefined }), [initializerKinds.value(true, "src", undefined, "string"), initializerKinds.value(false, "controls", undefined, "boolean")])],
+  [initializer("Audio(src, controls?)", args => args.length >= 1 && args.length <= 2 && typeof args[0] === "string", args => ({ src: args[0] as string, controls: args[1] as boolean | undefined }), [valueParameter(true, "src", undefined, "string"), valueParameter(false, "controls", undefined, "boolean")])],
   props => viewElement("audio", { "data-mun": "Audio", ...props }),
 ) as TypedViewConstructor<AudioProps, AudioCall>
 
@@ -135,7 +135,7 @@ export interface SvgProps { readonly viewBox?: string; readonly width?: number |
 interface SvgCall { (viewBox: string, content: ViewBuilderClosure): ModifiableViewNode }
 export const Svg = defineBuiltinView<SvgProps>(
   "Svg",
-  [initializer("Svg(viewBox, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ viewBox: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "viewBox", undefined, "string"), initializerKinds.viewBuilder(true, "content")])],
+  [initializer("Svg(viewBox, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ viewBox: args[0] as string, content: resolveBuilderInput(args[1]) }), [valueParameter(true, "viewBox", undefined, "string"), viewBuilderParameter(true, "content")])],
   ({ viewBox, width, height, content }) => viewElement("svg", { "data-mun": "Svg", viewBox, width, height, xmlns: "http://www.w3.org/2000/svg" }, content),
 ) as TypedViewConstructor<SvgProps, SvgCall>
 
@@ -143,7 +143,7 @@ export interface PathProps { readonly d: string; readonly fill?: string; readonl
 interface PathCall { (d: string): ModifiableViewNode }
 export const Path = defineBuiltinView<PathProps>(
   "Path",
-  [initializer("Path(d)", args => args.length === 1 && typeof args[0] === "string", args => ({ d: args[0] as string }), [initializerKinds.value(true, "d", undefined, "string")])],
+  [initializer("Path(d)", args => args.length === 1 && typeof args[0] === "string", args => ({ d: args[0] as string }), [valueParameter(true, "d", undefined, "string")])],
   props => viewElement("path", { "data-mun": "Path", ...props }),
 ) as TypedViewConstructor<PathProps, PathCall>
 
@@ -151,7 +151,7 @@ export interface FocusScopeProps { readonly content: ViewValue[]; readonly resto
 interface FocusScopeCall { (content: ViewBuilderClosure): ModifiableViewNode }
 export const FocusScope = defineBuiltinView<FocusScopeProps>(
   "FocusScope",
-  [initializer("FocusScope(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [initializerKinds.viewBuilder(true, "content")])],
+  [initializer("FocusScope(@ViewBuilder content)", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [viewBuilderParameter(true, "content")])],
   ({ content, restoreFocus = true }) => viewElement("div", { "data-mun": "FocusScope", "data-mun-focus-scope": restoreFocus ? "restore" : "contain" }, content),
 ) as TypedViewConstructor<FocusScopeProps, FocusScopeCall>
 
@@ -159,7 +159,7 @@ export interface PopoverProps { readonly isPresented: BindingRef<boolean>; reado
 interface PopoverCall { (isPresented: BindingRef<boolean>, content: ViewBuilderClosure): ModifiableViewNode }
 export const Popover = defineBuiltinView<PopoverProps>(
   "Popover",
-  [initializer("Popover(isPresented, @ViewBuilder content)", args => args.length === 2 && isBinding(args[0]) && typeof args[1] === "function", args => ({ isPresented: args[0] as BindingRef<boolean>, content: resolveBuilderInput(args[1]) }), [initializerKinds.binding(true, "isPresented", "boolean"), initializerKinds.viewBuilder(true, "content")])],
+  [initializer("Popover(isPresented, @ViewBuilder content)", args => args.length === 2 && isBinding(args[0]) && typeof args[1] === "function", args => ({ isPresented: args[0] as BindingRef<boolean>, content: resolveBuilderInput(args[1]) }), [bindingParameter(true, "isPresented", "boolean"), viewBuilderParameter(true, "content")])],
   ({ isPresented, content }) => isPresented.value ? viewElement("div", {
     "data-mun": "Popover",
     "data-mun-presentation": "popover",

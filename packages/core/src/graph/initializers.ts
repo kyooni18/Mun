@@ -871,6 +871,11 @@ export class ViewType<Props extends object = Record<string, unknown>> {
   }
 }
 
+/**
+ * Defining a View has no effect of its own, and the note below tells bundlers so:
+ * without it every View of a used module stays in the bundle.
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export function defineView<
   Props extends object = Record<string, unknown>,
   Args extends readonly unknown[] = readonly unknown[],
@@ -897,6 +902,7 @@ export function createViewNode(target: unknown, args: readonly unknown[] = []): 
   return factory(...args)
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 export function defineBuiltinView<Props extends object = Record<string, unknown>>(
   name: string,
   initializers: readonly InitializerMatch[],
@@ -906,21 +912,30 @@ export function defineBuiltinView<Props extends object = Record<string, unknown>
   return defineView(name, { name, initializers, genericParameters, intrinsic: true, body })
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 export function initializer(signature: string, accepts: (args: readonly unknown[]) => boolean, build?: (args: readonly unknown[]) => Record<string, unknown>, parameters?: readonly InitializerParameter[]): InitializerMatch {
   return { signature, accepts, build, parameters }
 }
 
-export const initializerKinds = Object.freeze({
-  value: (required = true, label?: string, properties?: readonly string[], type?: string, variadic = false, name?: string): InitializerParameter => ({
-    kind: "value",
-    required,
-    name,
-    label,
-    properties,
-    type,
-    ...(variadic ? { variadic: true } : {}),
-  }),
-  binding: (required = true, label?: string, type?: string, name?: string): InitializerParameter => ({ kind: "binding", required, name, label, type }),
-  viewBuilder: (required = true, label?: string, type?: string, trailing = true, name?: string): InitializerParameter => ({ kind: "viewBuilder", required, name, label, trailing, type }),
-  action: (required = true, label?: string, type?: string, trailing = false, name?: string): InitializerParameter => ({ kind: "action", required, name, label, trailing, type }),
-})
+/* @__NO_SIDE_EFFECTS__ */
+export function valueParameter(required = true, label?: string, properties?: readonly string[], type?: string, variadic = false, name?: string): InitializerParameter {
+  return { kind: "value", required, name, label, properties, type, ...(variadic ? { variadic: true } : {}) }
+}
+
+/* @__NO_SIDE_EFFECTS__ */
+export function bindingParameter(required = true, label?: string, type?: string, name?: string): InitializerParameter {
+  return { kind: "binding", required, name, label, type }
+}
+
+/* @__NO_SIDE_EFFECTS__ */
+export function viewBuilderParameter(required = true, label?: string, type?: string, trailing = true, name?: string): InitializerParameter {
+  return { kind: "viewBuilder", required, name, label, trailing, type }
+}
+
+/* @__NO_SIDE_EFFECTS__ */
+export function actionParameter(required = true, label?: string, type?: string, trailing = false, name?: string): InitializerParameter {
+  return { kind: "action", required, name, label, trailing, type }
+}
+
+/** The same functions as one value. A bundler cannot drop an unused `initializerKinds.value(...)`, so Mün's own Views call them directly. */
+export const initializerKinds = Object.freeze({ value: valueParameter, binding: bindingParameter, viewBuilder: viewBuilderParameter, action: actionParameter })

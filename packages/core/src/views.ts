@@ -3,7 +3,6 @@ import {
   defineBuiltinView,
   geometryView,
   initializer,
-  initializerKinds,
   isViewNode,
   lazyView,
   namedArguments,
@@ -17,6 +16,7 @@ import {
   viewElement,
   viewFragment,
 } from "./graph.js"
+import { valueParameter, viewBuilderParameter, actionParameter, type InitializerParameter } from "./graph/initializers.js"
 import { compiledCollectionContent, collectionRowMemoOf, compiledCollectionPlanOf, keyedCollectionChildKey, keyedCollectionView } from "./graph/nodes.js"
 import { viewElementOwned } from "./graph/element-internal.js"
 import type { MunCustomElementAttributes, MunHtmlAttributes, MunHtmlTagName } from "./html.js"
@@ -52,9 +52,9 @@ export interface ZStackOptions {
   readonly alignment?: "center" | "leading" | "trailing" | "top" | "bottom" | "topLeading" | "topTrailing" | "bottomLeading" | "bottomTrailing"
 }
 
-const textValue = initializerKinds.value(true, "value", undefined, "string | number")
-const stackContent = initializerKinds.viewBuilder(true, "content")
-const genericStackContent = initializerKinds.viewBuilder(true, "content", "Content")
+const textValue = valueParameter(true, "value", undefined, "string | number")
+const stackContent = viewBuilderParameter(true, "content")
+const genericStackContent = viewBuilderParameter(true, "content", "Content")
 
 interface TextProps { readonly value: string | number }
 
@@ -75,8 +75,9 @@ function stackChildren(value: unknown): ViewValue[] {
   return ViewBuilder.buildBlock(value as ViewValue)
 }
 
-function stackInitializers(name: string, optionsParameter: ReturnType<typeof initializerKinds.value>, optionKeys: readonly string[]) {
-  const variadicOptions = initializerKinds.value(true, optionsParameter.label, optionsParameter.properties, optionsParameter.type, true)
+/* @__NO_SIDE_EFFECTS__ */
+function stackInitializers(name: string, optionsParameter: InitializerParameter, optionKeys: readonly string[]) {
+  const variadicOptions = valueParameter(true, optionsParameter.label, optionsParameter.properties, optionsParameter.type, true)
   return [
     initializer(
       "@ViewBuilder content",
@@ -143,7 +144,7 @@ export interface StackCall<Options> {
 
 export const VStack = defineBuiltinView<VStackProps>(
   "VStack",
-  stackInitializers("VStack", initializerKinds.value(false, "options", ["alignment", "spacing"], "object"), ["alignment", "spacing"]),
+  stackInitializers("VStack", valueParameter(false, "options", ["alignment", "spacing"], "object"), ["alignment", "spacing"]),
   ({ options = {}, content }) => viewElement("div", {
     "data-mun": "VStack",
     style: {
@@ -163,7 +164,7 @@ export const VStack = defineBuiltinView<VStackProps>(
 export interface HStackProps { readonly options?: HStackOptions; readonly content: ViewValue[] }
 export const HStack = defineBuiltinView<HStackProps>(
   "HStack",
-  stackInitializers("HStack", initializerKinds.value(false, "options", ["alignment", "spacing"], "object"), ["alignment", "spacing"]),
+  stackInitializers("HStack", valueParameter(false, "options", ["alignment", "spacing"], "object"), ["alignment", "spacing"]),
   ({ options = {}, content }) => viewElement("div", {
     "data-mun": "HStack",
     style: {
@@ -182,8 +183,8 @@ export const HStack = defineBuiltinView<HStackProps>(
 ) as TypedViewConstructor<HStackProps, StackCall<HStackOptions>>
 
 export interface ZStackProps { readonly options?: ZStackOptions; readonly content: ViewValue[] }
-const zStackOptions = initializerKinds.value(false, "options", ["alignment"], "object")
-const zStackVariadicOptions = initializerKinds.value(true, "options", ["alignment"], "object", true)
+const zStackOptions = valueParameter(false, "options", ["alignment"], "object")
+const zStackVariadicOptions = valueParameter(true, "options", ["alignment"], "object", true)
 function zStackPlaceItems(alignment: ZStackOptions["alignment"]): string {
   switch (alignment) {
     case "leading": return "center start"
@@ -240,7 +241,7 @@ export const Window = defineBuiltinView<WindowProps>(
       "_ title, width, height, @ViewBuilder content",
       args => typeof args[0] === "string" && typeof args.at(-1) === "function",
       args => ({ title: args[0] as string, width: args[1] as number | undefined, height: args[2] as number | undefined, content: resolveBuilderInput(args[3]) }),
-      [initializerKinds.value(true, undefined, undefined, "string", false, "title"), initializerKinds.value(false, "width", undefined, "number"), initializerKinds.value(false, "height", undefined, "number"), genericStackContent],
+      [valueParameter(true, undefined, undefined, "string", false, "title"), valueParameter(false, "width", undefined, "number"), valueParameter(false, "height", undefined, "number"), genericStackContent],
     ),
   ],
   ({ title, width = 640, height = 420, content }) => viewElement("div", {
@@ -301,9 +302,9 @@ export const ZStack = defineBuiltinView<ZStackProps>(
 
 export type ScrollAxis = "vertical" | "horizontal" | "both"
 
-const scrollContent = initializerKinds.viewBuilder(true, "content")
+const scrollContent = viewBuilderParameter(true, "content")
 const scrollAxisType = '"vertical" | "horizontal" | "both"'
-const scrollAxis = initializerKinds.value(false, "axis", undefined, scrollAxisType)
+const scrollAxis = valueParameter(false, "axis", undefined, scrollAxisType)
 const scrollAxes = new Set<ScrollAxis>(["vertical", "horizontal", "both"])
 
 function isScrollAxis(value: unknown): value is ScrollAxis {
@@ -337,19 +338,19 @@ export const ScrollView = defineBuiltinView<ScrollViewProps>(
       "ScrollView(axis, @ViewBuilder content)",
       args => args.length === 2 && isScrollAxis(args[0]) && typeof args[1] === "function",
       args => ({ axis: args[0] as ScrollAxis, content: resolveBuilderInput(args[1]) }),
-      [initializerKinds.value(true, "axis", undefined, scrollAxisType), scrollContent],
+      [valueParameter(true, "axis", undefined, scrollAxisType), scrollContent],
     ),
     initializer(
       "ScrollView(axes, @ViewBuilder content)",
       args => args.length === 2 && scrollAxisSet(args[0]) !== undefined && typeof args[1] === "function",
       args => ({ axis: scrollAxisSet(args[0]), content: resolveBuilderInput(args[1]) }),
-      [initializerKinds.value(true, "axes", undefined, "array"), scrollContent],
+      [valueParameter(true, "axes", undefined, "array"), scrollContent],
     ),
     initializer(
       "ScrollView(content, axis?)",
       args => args.length >= 1 && args.length <= 2 && typeof args[0] !== "function" && (args[1] === undefined || isScrollAxis(args[1])),
       args => ({ content: stackChildren(args[0] as ViewValue), axis: args[1] as ScrollAxis | undefined }),
-      [initializerKinds.value(true, "content"), scrollAxis],
+      [valueParameter(true, "content"), scrollAxis],
     ),
   ],
   ({ axis = "vertical", content }) => viewElement("div", {
@@ -402,7 +403,7 @@ function hasSafeAreaEdge(edges: SafeAreaEdge | readonly SafeAreaEdge[], edge: Ex
   return edges === "all" || (arrayCheck(edges) === true ? (edges as readonly SafeAreaEdge[]).includes("all") || (edges as readonly SafeAreaEdge[]).includes(edge) : edges === edge)
 }
 
-const safeAreaContent = initializerKinds.viewBuilder(true, "content")
+const safeAreaContent = viewBuilderParameter(true, "content")
 
 export interface SafeAreaProps { readonly edges?: SafeAreaEdge | readonly SafeAreaEdge[]; readonly content: ViewValue[] }
 export interface SafeAreaCall {
@@ -422,7 +423,7 @@ export const SafeArea = defineBuiltinView<SafeAreaProps>(
       "SafeArea(edges, @ViewBuilder content)",
       args => args.length === 2 && snapshotSafeAreaEdges(args[0]) !== undefined && typeof args[1] === "function",
       args => ({ edges: requireSafeAreaEdges(args[0]), content: resolveBuilderInput(args[1]) }),
-      [initializerKinds.value(true, "edges"), safeAreaContent],
+      [valueParameter(true, "edges"), safeAreaContent],
     ),
   ],
   ({ edges = "all", content }) => viewElement("div", {
@@ -445,7 +446,7 @@ export const GeometryReader = defineBuiltinView<GeometryReaderProps>(
     "GeometryReader(@ViewBuilder content)",
     args => args.length === 1 && typeof args[0] === "function",
     args => ({ content: args[0] as (geometry: GeometryProxy) => ViewValue }),
-    [initializerKinds.viewBuilder(true, "content")],
+    [viewBuilderParameter(true, "content")],
   )],
   ({ content }) => geometryView(content),
 ) as TypedViewConstructor<GeometryReaderProps, GeometryReaderCall>
@@ -454,7 +455,7 @@ export interface SpacerProps { readonly minLength?: number | string }
 export interface SpacerCall { (minLength?: number | string): ReturnType<typeof viewElement> }
 export const Spacer = defineBuiltinView<SpacerProps>(
   "Spacer",
-  [initializer("Spacer(minLength?)", args => args.length <= 1 && typeof args[0] !== "function", args => ({ minLength: args[0] as number | string | undefined }), [initializerKinds.value(false, "minLength")])],
+  [initializer("Spacer(minLength?)", args => args.length <= 1 && typeof args[0] !== "function", args => ({ minLength: args[0] as number | string | undefined }), [valueParameter(false, "minLength")])],
   ({ minLength }) => viewElement("div", { "data-mun": "Spacer", style: { flexGrow: 1, flexShrink: 0, flexBasis: layoutLength(minLength) } }),
 ) as TypedViewConstructor<SpacerProps, SpacerCall>
 
@@ -539,11 +540,11 @@ interface ButtonCall {
   (configuration: NamedArguments<ButtonRoleArguments>): ReturnType<typeof viewElement>
 }
 
-const titleParameter = initializerKinds.value(true, undefined, undefined, "string | number", false, "title")
-const trailingActionParameter = initializerKinds.action(true, "action", "function", true, "action")
-const labeledActionParameter = initializerKinds.action(true, "action", "function", false, "action")
-const labeledLabelParameter = initializerKinds.viewBuilder(true, "label", undefined, true, "label")
-const roleParameter = initializerKinds.value(true, "role", undefined, "string | null", false, "role")
+const titleParameter = valueParameter(true, undefined, undefined, "string | number", false, "title")
+const trailingActionParameter = actionParameter(true, "action", "function", true, "action")
+const labeledActionParameter = actionParameter(true, "action", "function", false, "action")
+const labeledLabelParameter = viewBuilderParameter(true, "label", undefined, true, "label")
+const roleParameter = valueParameter(true, "role", undefined, "string | null", false, "role")
 const isButtonRole = (value: unknown): value is ButtonRole | null | undefined => value === null || value === undefined || buttonRoles.has(value)
 
 function buttonRole(value: unknown): ButtonRole | undefined {
@@ -808,16 +809,16 @@ const ForEachType = defineBuiltinView<ForEachProps<unknown>>(
       "ForEach(items, @ViewBuilder content)",
       args => args.length === 2 && typeof args[1] === "function",
       args => ({ items: args[0] as readonly unknown[] | StateRef<readonly unknown[]>, content: args[1] as (item: unknown, index: number) => ViewValue }),
-      [initializerKinds.value(true, "items", undefined, "array"), initializerKinds.viewBuilder(true, "content", "(item: Item, index: number) => View")],
+      [valueParameter(true, "items", undefined, "array"), viewBuilderParameter(true, "content", "(item: Item, index: number) => View")],
     ),
     initializer(
       "ForEach(items, key: (item) => string | number, @ViewBuilder content)",
       args => args.length === 3 && typeof args[1] === "function" && typeof args[2] === "function",
       args => ({ items: args[0] as readonly unknown[] | StateRef<readonly unknown[]>, key: args[1] as CollectionKeySelector<unknown>, content: args[2] as (item: unknown, index: number) => ViewValue }),
       [
-        initializerKinds.value(true, "items", undefined, "array"),
-        initializerKinds.value(false, "key", undefined, "function", false, "key"),
-        initializerKinds.viewBuilder(true, "content", "(item: Item, index: number) => View"),
+        valueParameter(true, "items", undefined, "array"),
+        valueParameter(false, "key", undefined, "function", false, "key"),
+        viewBuilderParameter(true, "content", "(item: Item, index: number) => View"),
       ],
     ),
     // SwiftUI `ForEach(data, id: \.name)`: the compiler lowers the key path to
@@ -827,9 +828,9 @@ const ForEachType = defineBuiltinView<ForEachProps<unknown>>(
       args => args.length === 3 && typeof args[1] === "string" && typeof args[2] === "function",
       args => ({ items: args[0] as readonly unknown[] | StateRef<readonly unknown[]>, key: keyPathSelector(args[1] as string), content: args[2] as (item: unknown, index: number) => ViewValue }),
       [
-        initializerKinds.value(true, "items", undefined, "array"),
-        initializerKinds.value(true, "id", undefined, "string", false, "id"),
-        initializerKinds.viewBuilder(true, "content", "(item: Item, index: number) => View"),
+        valueParameter(true, "items", undefined, "array"),
+        valueParameter(true, "id", undefined, "string", false, "id"),
+        viewBuilderParameter(true, "content", "(item: Item, index: number) => View"),
       ],
     ),
   ],
@@ -864,7 +865,7 @@ const ForEachType = defineBuiltinView<ForEachProps<unknown>>(
 )
 
 /** A keyed collection View that also accepts a State-backed collection directly. */
-export const ForEach = Object.assign(ForEachType as unknown as ForEachCall & typeof ForEachType, {
+export const ForEach = /* @__PURE__ */ Object.assign(ForEachType as unknown as ForEachCall & typeof ForEachType, {
   /** A positional, text-only list for JavaScript callers without a compiler. */
   text(
     items: readonly (string | number)[] | StateRef<readonly (string | number)[]>,
@@ -895,7 +896,7 @@ export const Section = defineBuiltinView<SectionProps>(
   "Section",
   [
     initializer("@ViewBuilder content", args => args.length === 1 && typeof args[0] === "function", args => ({ content: resolveBuilderInput(args[0]) }), [stackContent]),
-    initializer("title, @ViewBuilder content", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ title: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "title", undefined, "string"), stackContent]),
+    initializer("title, @ViewBuilder content", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ title: args[0] as string, content: resolveBuilderInput(args[1]) }), [valueParameter(true, "title", undefined, "string"), stackContent]),
     // `Section { rows } header: { … } footer: { … }`; a missing part is `undefined`.
     initializer(
       "@ViewBuilder content, header:, footer:",
@@ -905,7 +906,7 @@ export const Section = defineBuiltinView<SectionProps>(
         header: args[1] === undefined ? undefined : resolveBuilderInput(args[1]),
         footer: args[2] === undefined ? undefined : resolveBuilderInput(args[2]),
       }),
-      [stackContent, initializerKinds.viewBuilder(false, "header"), initializerKinds.viewBuilder(false, "footer")],
+      [stackContent, viewBuilderParameter(false, "header"), viewBuilderParameter(false, "footer")],
     ),
   ],
   // Rows are a vertical run, like List: bare Text rows are inline spans and
@@ -927,8 +928,8 @@ export interface LabeledContentProps { readonly title: string; readonly content:
 export const LabeledContent = defineBuiltinView<LabeledContentProps>(
   "LabeledContent",
   [
-    initializer("LabeledContent(title, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ title: args[0] as string, content: resolveBuilderInput(args[1]) }), [initializerKinds.value(true, "title", undefined, "string"), stackContent]),
-    initializer("LabeledContent(title, value:)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "string", args => ({ title: args[0] as string, content: [Text(args[1] as string)] }), [initializerKinds.value(true, "title", undefined, "string"), initializerKinds.value(true, "value", undefined, "string", false, "value")]),
+    initializer("LabeledContent(title, @ViewBuilder content)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "function", args => ({ title: args[0] as string, content: resolveBuilderInput(args[1]) }), [valueParameter(true, "title", undefined, "string"), stackContent]),
+    initializer("LabeledContent(title, value:)", args => args.length === 2 && typeof args[0] === "string" && typeof args[1] === "string", args => ({ title: args[0] as string, content: [Text(args[1] as string)] }), [valueParameter(true, "title", undefined, "string"), valueParameter(true, "value", undefined, "string", false, "value")]),
   ],
   ({ title, content }) => viewElement("div", { "data-mun": "LabeledContent", style: { display: "flex", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: "12px" } }, [
     viewElement("span", { "data-mun-labeled-content-label": "" }, [Text(title)]),
@@ -946,16 +947,16 @@ export const List = defineBuiltinView<{ content: ViewValue[] }>(
       "List(data, @ViewBuilder rowContent)",
       args => args.length === 2 && typeof args[1] === "function" && (isStateRef(args[0]) || arrayCheck(args[0]) === true),
       args => ({ content: [ForEach(args[0] as readonly unknown[], args[1] as (item: unknown, index: number) => ViewValue)] }),
-      [initializerKinds.value(true, "data", undefined, "array"), initializerKinds.viewBuilder(true, "rowContent", "(item: Item, index: number) => View")],
+      [valueParameter(true, "data", undefined, "array"), viewBuilderParameter(true, "rowContent", "(item: Item, index: number) => View")],
     ),
     initializer(
       "List(data, id: keyPath, @ViewBuilder rowContent)",
       args => args.length === 3 && typeof args[1] === "string" && typeof args[2] === "function" && (isStateRef(args[0]) || arrayCheck(args[0]) === true),
       args => ({ content: [ForEach(args[0] as readonly unknown[], namedArguments({ id: args[1] as string }), args[2] as (item: unknown, index: number) => ViewValue)] }),
       [
-        initializerKinds.value(true, "data", undefined, "array"),
-        initializerKinds.value(true, "id", undefined, "string", false, "id"),
-        initializerKinds.viewBuilder(true, "rowContent", "(item: Item, index: number) => View"),
+        valueParameter(true, "data", undefined, "array"),
+        valueParameter(true, "id", undefined, "string", false, "id"),
+        viewBuilderParameter(true, "rowContent", "(item: Item, index: number) => View"),
       ],
     ),
     initializer("...children", args => args.every(value => typeof value !== "function"), args => ({ content: args.flatMap(stackChildren) })),
@@ -990,7 +991,7 @@ export interface LazyHStackProps { readonly options?: LazyHStackOptions; readonl
 
 export const LazyVStack = defineBuiltinView<LazyVStackProps>(
   "LazyVStack",
-  stackInitializers("LazyVStack", initializerKinds.value(false, "options", ["alignment", "spacing", "estimatedItemSize", "overscan"], "object"), ["alignment", "spacing", "estimatedItemSize", "overscan"]),
+  stackInitializers("LazyVStack", valueParameter(false, "options", ["alignment", "spacing", "estimatedItemSize", "overscan"], "object"), ["alignment", "spacing", "estimatedItemSize", "overscan"]),
   ({ options = {}, content }) => lazyView("LazyVStack", "vertical", {
     "data-mun": "LazyVStack",
     ...lazyData(options, "vertical"),
@@ -1009,7 +1010,7 @@ export const LazyVStack = defineBuiltinView<LazyVStackProps>(
 
 export const LazyHStack = defineBuiltinView<LazyHStackProps>(
   "LazyHStack",
-  stackInitializers("LazyHStack", initializerKinds.value(false, "options", ["alignment", "spacing", "estimatedItemSize", "overscan"], "object"), ["alignment", "spacing", "estimatedItemSize", "overscan"]),
+  stackInitializers("LazyHStack", valueParameter(false, "options", ["alignment", "spacing", "estimatedItemSize", "overscan"], "object"), ["alignment", "spacing", "estimatedItemSize", "overscan"]),
   ({ options = {}, content }) => lazyView("LazyHStack", "horizontal", {
     "data-mun": "LazyHStack",
     ...lazyData(options, "horizontal"),
