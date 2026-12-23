@@ -71,7 +71,7 @@ times. Baseline is `113ff70`.
 | 2. Hydrate | 1k | 8.3 | 2.7 | 1.2 | ≤ 10 | yes |
 | 2. Hydrate | 5k | 43–68 | 11.2 | 4.9 | ≤ 10 | no (A/B: 10.5) |
 | 3. Mount | 5k | 72–117 | 54.4 | 44.8 | ≤ 45 | no |
-| 4. Bundle, entry gzip KB | — | 148 | 104.6 ([111.7 on 2026-12-24](#entry-bundle-2026-12-24)) | 28.4 | ≤ 60 | no |
+| 4. Bundle, entry gzip KB | — | 148 | 104.6 ([105.7 on 2026-12-24](#entry-bundle-2026-12-24)) | 28.4 | ≤ 60 | no |
 | Heap, KB | 5k | 3978 | 2551 | 4925 | below Vue | yes |
 | Heap, KB | 10k | — | 4456 | 9587 | below Vue | yes |
 
@@ -237,19 +237,21 @@ A patch to the row builds it the same way.
 
 Modifiers are methods on View nodes, so a bundler cannot tell which ones an app
 uses, and every production entry carried the code behind all of them. The
-renderer now reaches seven parts through small slots in
-`packages/web/src/features.ts`. `munPlugin()` leaves them out of a client build
-and adds back the ones the app's source mentions. gzip bytes of the initial
+renderer now reaches nine parts through small slots in
+`packages/web/src/features.ts`, and core four more through
+`packages/core/src/modifier-features.ts`. `munPlugin()` leaves them out of a
+client build and adds back the ones the app's source mentions. gzip bytes of the initial
 JavaScript, application build, `node benchmarks/bundle-size.mjs`:
 
 | App | Before | After |
 |---|---|---|
-| `hello` (VStack, Text, Button, State) | 144,090 | 99,265 |
-| `compare` (the benchmark rows) | 144,536 | 99,759 |
+| `hello` (VStack, Text, Button, State) | 144,090 | 77,944 |
+| `compare` (the benchmark rows) | 144,536 | 88,623 |
 
 The compare harness builds a library with whitespace kept, so its entry figure
-is higher: 138.2 KB before, 111.7 KB after. Vue's is 28.4. The 60 KB target is
-still missed.
+is higher: 138.2 KB before, 105.7 KB after (108,242 bytes). It now counts every
+chunk the entry imports statically. Vue's is 28.4. The 60 KB target is still
+missed.
 
 What left the `hello` entry, gzip bytes per module (each compressed alone, so
 they do not add up to the difference above):
@@ -263,28 +265,66 @@ they do not add up to the difference above):
 | `corners` | Capsule, rounded rectangles, continuous corners | core `corners` 2,233, `continuous-corners` 634 |
 | `effects` | scale, rotation, offset, transform, `colorMultiply`, `luminanceToAlpha`, scroll bounce | `visual-effects` 1,886 |
 | `presentation` | sheet, alert, dialog, popover, full-screen cover | `presentation` 1,782 |
+| `collections` | `ForEach`, `List`, `.map(` | see the second table |
+| `lazy` | the Lazy stacks and grids | see the second table |
+| core `input` | `onKeyPress`, `onContinuousHover`, `onExitCommand`, `focused` | `input-events` 1,380, `focus-state` 1,016 |
+| core `dialogs` | `sheet`, `alert`, `confirmationDialog`, `contextMenu` | `presentation-dialogs` 975, `context-menu` 561, `overlay-layers` 738 |
+| core `text-input` | `textContentType`, `keyboardType`, `submitLabel`, `fieldName`, autocorrection, autocapitalization | `text-input` 1,005 |
+| core `traits` | `accessibilityAddTraits`, `accessibilityRemoveTraits` | `accessibility-traits` 985 |
 | none: only if imported | | `ssr` 2,979, core `router` 1,714, core `query` 928 |
 
-The slots add 1,455 bytes (`features`) that every app pays.
+The slots add about 1,960 bytes that every app pays (web `features` 1,278; core
+`feature`, `modifier-features`, `on-demand` and `deferred-modifiers` 682).
+
+The later splits of the same day took `hello` from 99,265 to 77,944 bytes. Every
+module that changed by more than 100, gzip bytes in the `hello` entry:
+
+| Module | Before | After |
+|---|---|---|
+| web `dom-collections` | 7,440 | 0 |
+| web `dom-collection-base` (what every host needs of it) | 0 | 1,447 |
+| core `views` (Views the app does not name) | 5,646 | 1,441 |
+| web `dom` | 16,870 | 14,523 |
+| web `dom-motion` | 2,960 | 1,006 |
+| core `input-events` | 1,380 | 0 |
+| core `focus-state` | 1,016 | 0 |
+| web `dom-lazy`, `lazy-index`, `lazy-rows` | 2,496 | 0 |
+| web `text-input` | 1,225 | 220 |
+| core `accessibility-traits`, `web-accessibility-traits` | 1,112 | 0 |
+| core `presentation-dialogs` | 975 | 0 |
+| core `overlay-layers` | 840 | 102 |
+| web `row-html` | 590 | 0 |
+| core `context-menu` | 561 | 0 |
+| core `graph/nodes` | 2,096 | 1,582 |
+| web `features` | 1,455 | 1,278 |
+| core `graph/modifiers` | 6,035 | 5,907 |
+| core slots | 0 | 682 |
 
 - The names are matched as text in the app's modules and in packages that import
   `@mun-ui/`. A needless match only costs bytes.
 - A feature the plugin missed, for example a modifier called by a computed name,
   loads on first use. Menus, dialogs and styles appear when it arrives. An
-  animation that starts before that is applied without motion.
+  animation that starts before that is applied without motion. A lazy stack stays
+  empty until then. A View body cannot wait, so a missed core modifier shows its
+  content unmodified and mounts it once more when the code is there.
 - The dev server, SSR builds and builds without `munPlugin()` still have every
   feature from the start.
-- To add a feature: a slot in `features.ts`, `features/<name>.ts`,
-  `lazy/<name>.ts`, a line in `all-features.ts`, and its names in `WEB_FEATURES`
-  in `packages/compiler/src/vite.ts`.
+- To add a feature: a slot in `features.ts` (core: `modifier-features.ts`),
+  `features/<name>.ts`, `lazy/<name>.ts`, a line in `all-features.ts`, and its
+  names in `WEB_FEATURES` or `CORE_FEATURES` in `packages/compiler/src/vite.ts`.
+  Core also needs a line in `on-demand.ts`, the only core module that may contain
+  `import()`: with one elsewhere, esbuild bundles lose module initializers.
 
-What an app still pays for without using: the core side of the modifiers
-(`graph/modifiers` 6.0 KB, `initializers` 4.8, `modifier-boxes` 4.5, input
-events 1.4, focus 1.0, dialogs 1.0) and small renderer parts (accessibility 1.6,
-hydration 1.4, text input 1.2, lazy rows 2.5). The core parts run inside a View's
-body, which cannot wait for a download, so a missed name there would be an error
-instead of a short delay. The largest used parts are `dom` 16.9, `shared` 8.6 and
-`dom-collections` 7.4.
+What an app still pays for without using: the one-line methods of all modifiers
+(`graph/modifiers` 5.9 KB) and their CSS (part of `shared` 8.6), trimmed circles
+(`circle-path` 0.8), and small renderer parts (accessibility 1.6, hydration 1.4).
+The rest is the DOM renderer (`dom` 14.5, `props` 3.5, `dom-host-patch` 3.3,
+`dom-reconcile` 3.1), State (5.7), initializers (4.8) and layout boxes (4.5),
+which this app uses. Reaching 60 KB needs a smaller renderer, not another split.
+
+For the later splits, 1,000 rows before and after: mount 9.5 and 9.7 → 9.4 ms,
+hydrate 1.8 and 1.9 → 1.7, heap 1,016 → 1,018 KB, modifier depth 20 at 10,000
+items 57.0 and 55.1 → 55.6 ms. For the first one:
 
 Rendering did not change: with the runs' order swapped, 5,000 rows mount in
 46.5 and 45.9 ms (46.5 and 46.0 before), hydrate in 7.6 and 7.6 (7.6 and 7.5),
