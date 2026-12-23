@@ -6,18 +6,24 @@
  * `className` is left to it. `--mun-hit-testing` is `none` below
  * `.allowsHitTesting(false)`.
  */
-const boxes = `:is(${["VStack", "HStack", "ZStack", "Grid", "GeometryReader", "Spacer"].map(name => `[data-mun="${name}"]`).join(",")},[data-mun-box]):not([class])`
+const stacks = `[data-mun]:is(${["VStack", "HStack", "ZStack", "Grid", "GeometryReader", "Spacer"].map(name => `[data-mun="${name}"]`).join(",")}):not([class])`
+const box = "[data-mun-box]:not([class])"
+const shape = '[data-mun-hit="shape"]'
 const hit = "pointer-events:var(--mun-hit-testing,auto)"
 
 export const hitTestingCSS = [
-  `:where(${boxes}>*){${hit}}`,
-  `:where(${boxes}){pointer-events:none}`,
+  // Browsers test a rule ending in `>*` on every element. One plain compound per
+  // `:where()`, starting with an attribute, lets them skip it from the ancestors:
+  // merging these three rules made mounting 5,000 rows 3 ms slower.
+  `:where(${stacks})>*{${hit}}`,
+  `:where(${box})>*{${hit}}`,
+  `:where(${shape})>*{${hit}}`,
+  `:where(${stacks},${box}){pointer-events:none}`,
   // Drawn by the element itself: a background colour, or `.contentShape(Rectangle())`.
   `:where([data-mun-hit]){${hit}}`,
   // Any other content shape is a clipped layer behind the content.
-  ':where([data-mun-hit="shape"]){pointer-events:none;position:relative;isolation:isolate}',
-  `:where([data-mun-hit="shape"])::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:var(--mun-content-shape);${hit}}`,
-  `:where([data-mun-hit="shape"]>*){${hit}}`,
+  `:where(${shape}){pointer-events:none;position:relative;isolation:isolate}`,
+  `:where(${shape})::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:var(--mun-content-shape);${hit}}`,
 ].join("\n")
 
 const installed = new WeakSet<Document>()

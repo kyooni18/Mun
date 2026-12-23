@@ -172,6 +172,11 @@ A patch to the row builds it the same way.
 - **Adaptive system colors (December 2026)** added about 0.6 KB gzip to the
   comparison entry (130.5 → 131.0 KB). The browser selects the palette in CSS
   without re-rendering the view.
+- **Hit testing (December 2026)** adds one style sheet. Mounting 5,000 rows
+  without any stack took 49.8 → 50.8, 50.0 → 51.4 and 55.7 → 56.2 ms in three
+  interleaved Chromium runs (medians of 25 rounds), because its `>*` rules are
+  looked up for every element. Updates and hydration did not move beyond noise.
+  The comparison entry grew by about 0.8 KB gzip.
 - **Typed web modifier arguments (December 2026)** added 1,251 bytes gzip to
   the comparison entry (131,039 → 132,290 bytes). Literal color and font
   chains can be folded to CSS during compilation. Under variable system load,
