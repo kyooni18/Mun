@@ -478,10 +478,12 @@ preceding fixed-width and fixed-height frame gives the renderer the size
 SwiftUI uses to scale perspective. For other views, the browser updates
 perspective from the larger layout dimension when the view is resized.
 Server-rendered HTML for those views uses the default CSS distance until the
-browser measures the layout. On the web, `.redacted(reason: .placeholder)` uses a
-single bar for each text element and preserves the layout. It follows nested
-`.unredacted()` scopes. Multiline text shares one bar, and image placeholders
-are pending.
+browser measures the layout.
+
+On the web, `.redacted(reason: .placeholder)` paints one bar per line of text
+and a solid tint over a raster image's box. Both keep their layout and follow
+nested `.unredacted()` scopes. Text bars follow the browser's line widths.
+SwiftUI can extend a bar to the proposed width or end the final bar earlier.
 
 ## Compatibility backends and animation
 

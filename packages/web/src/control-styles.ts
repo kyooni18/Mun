@@ -123,11 +123,15 @@ function groupedFormCSS(): string[] {
   ]
 }
 
-// Text and simple inline labels are leaf spans. Layout wrappers stay in place.
+// The decoration follows each text line without changing wrapping. Crop the
+// image's paint outside its source while retaining the original intrinsic size.
 const redactedText = ':where(span:not([data-mun-box], [data-mun]):not(:has(> *)):not(:empty))'
 const redactionCSS = `@scope ([data-mun-redaction="placeholder"]) to ([data-mun-redaction="none"]){
-  :scope${redactedText}, ${redactedText}{position:relative;-webkit-text-fill-color:transparent;text-shadow:none;user-select:none}
-  :scope${redactedText}::after, ${redactedText}::after{content:"";position:absolute;inset-inline:0.075em;inset-block-start:50%;transform:translateY(-50%);block-size:0.69em;border-radius:0.2em;background-color:color-mix(in srgb,currentColor 16%,transparent);pointer-events:none}
+  :scope${redactedText}, ${redactedText}{-webkit-text-fill-color:transparent;text-shadow:none;user-select:none;text-decoration:underline solid color-mix(in srgb,currentColor 16%,transparent)!important;text-decoration-thickness:0.69em!important;text-underline-offset:-0.69em;text-decoration-skip-ink:none}
+  :scope:where(img), :where(img){object-view-box:xywh(100% 100% 100% 100%);background-color:color-mix(in srgb,currentColor 16%,transparent)}
+  @supports not (object-view-box:xywh(100% 100% 100% 100%)){
+    :scope:where(img), :where(img){object-fit:scale-down!important;object-position:left 1000vmax top 1000vmax!important}
+  }
 }`
 
 /** Include this once in the HTML shell when server-rendering named control styles. */

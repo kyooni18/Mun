@@ -172,6 +172,18 @@ A patch to the row builds it the same way.
 - **Adaptive system colors (December 2026)** added about 0.6 KB gzip to the
   comparison entry (130.5 → 131.0 KB). The browser selects the palette in CSS
   without re-rendering the view.
+- **Responsive 3D perspective (December 2026)** added 254 bytes gzip to the
+  comparison entry (135,032 → 135,286 bytes). Only rotations without a known
+  frame size observe the layout. The interleaved 5k-row Chromium comparison
+  measured mount at 109.1 → 109.7 ms, hydration at 23.3 → 22.0 ms and
+  steady one-row updates at 4.0 → 3.7 ms.
+- **Multiline and image placeholders (December 2026)** added another 79
+  bytes gzip to the comparison entry (135,286 → 135,365 bytes). They paint
+  through the existing redaction scope. An interleaved comparison against
+  the original entry under higher system load measured mount at 230.6 →
+  231.7 ms, hydration at 39.6 → 49.2 ms and steady one-row updates at
+  5.3 → 4.5 ms. Hydration samples overlapped, and the earlier run measured
+  a change in the opposite direction.
 - **Hit testing (December 2026)** adds one style sheet. Mounting 5,000 rows
   without any stack took 49.8 → 50.8, 50.0 → 51.4 and 55.7 → 56.2 ms in three
   interleaved Chromium runs (medians of 25 rounds), because its `>*` rules are

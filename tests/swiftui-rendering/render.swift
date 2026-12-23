@@ -42,6 +42,11 @@ func hex(_ color: Color, _ scheme: ColorScheme) -> String {
   return "#" + [value.red, value.green, value.blue, value.opacity].map { String(format: "%02X", Int((max(0, min(1, $0)) * 255).rounded())) }.joined()
 }
 
+func fixtureImage(_ base64: String) -> Image {
+  let source = CGImageSourceCreateWithData(Data(base64Encoded: base64)! as CFData, nil)!
+  return Image(decorative: CGImageSourceCreateImageAtIndex(source, 0, nil)!, scale: 1)
+}
+
 /*ROWS*/
 
 MainActor.assumeIsolated {

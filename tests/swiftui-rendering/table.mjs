@@ -15,6 +15,7 @@
 // materials over a page, AppKit controls); `{ only: "" }` checks that the snippet compiles and renders.
 // `{ appleFont: true }` runs only on a Mac, because the result depends on glyph widths of the system font.
 // `css` checks a computed style when an effect is not visible in SwiftUI ImageRenderer.
+// `swift` supplies the SwiftUI spelling when a fixture needs a platform-specific initializer.
 // `diagnostic` specifies expected text in a source-located compile error.
 // A modifier needs a snippet that shows its effect: a colour filter on black text shows nothing.
 
@@ -23,6 +24,7 @@ const B = 'Button("A") { }'
 const I = 'Image(systemName: "star")'
 const S = "Color.red.frame(width: 40, height: 40)"
 const G = "Color(red: 0.4, green: 0.5, blue: 0.6).frame(width: 40, height: 40)"
+const IMAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAT0lEQVR4nO3PAQkAAAyEwO9feoshgnABdLep8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyD0aJPaIiU1OTAAAAABJRU5ErkJggg=="
 const LINES = 'Text("One\\nTwo\\nThree\\nFour")'
 
 /** Custom Views the snippets may use, in Swift and Mün. */
@@ -108,7 +110,8 @@ export const rows = [
   [`${T}.padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))`, { only: "size area" }],
   ...["ultraThinMaterial", "thinMaterial", "regularMaterial", "thickMaterial", "ultraThickMaterial"].map(material => [
     `ZStack { HStack(spacing: 0) { Color.blue.frame(width: 90, height: 120); Color.orange.frame(width: 90, height: 120) }; Text("Material").frame(width: 130, height: 68).background(.${material}, in: .rect(cornerRadius: 12)) }.frame(width: 180, height: 120)`,
-    { only: "size area", css: ["[data-mun='RoundedRectangle']", "backdrop-filter", "blur(34px) saturate(1.05)"] },
+    material === "ultraThickMaterial" ? undefined : "P6: colour",
+    { css: ["[data-mun='RoundedRectangle']", "backdrop-filter", "blur(34px) saturate(1.05)"] },
   ]),
   [`${T}.background { Color.red }`],
   [`${T}.background(.red.opacity(0.2))`],
@@ -151,6 +154,9 @@ export const rows = [
   [`Text("Shrinks to fit").lineLimit(1).minimumScaleFactor(0.5).frame(width: 50)`, "P7: size area", { appleFont: true }],
   [`${T}.textSelection(.enabled)`, { css: ["#canvas > *", "user-select", "text"] }],
   [`${T}.redacted(reason: .placeholder)`],
+  [`Text("AAAA AAAA AAAA AAAA").frame(width: 36).redacted(reason: .placeholder)`, "P6: colour", { appleFont: true }],
+  [`Image("data:image/png;base64,${IMAGE_PNG}").foregroundStyle(.blue).redacted(reason: .placeholder)`,
+    { swift: `fixtureImage("${IMAGE_PNG}").foregroundStyle(.blue).redacted(reason: .placeholder)` }],
   [`VStack(alignment: .leading, spacing: 4) { Text("A"); Text("A").unredacted() }.redacted(reason: .placeholder)`],
 
   // Layout
