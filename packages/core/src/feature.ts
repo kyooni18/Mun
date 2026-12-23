@@ -8,7 +8,8 @@ export class Feature<Runtime extends object> {
   private loading = false
   private readonly waiting = new Map<object, (runtime: Runtime) => void>()
 
-  constructor(private readonly load: () => Promise<unknown>) {}
+  /** `load` fetches the code; without it, the feature has to be installed up front. */
+  constructor(public load?: () => Promise<unknown>) {}
 
   install(runtime: Runtime): void {
     if (this.runtime) return
@@ -19,7 +20,7 @@ export class Feature<Runtime extends object> {
   }
 
   preload(): void {
-    if (this.runtime || this.loading) return
+    if (this.runtime || this.loading || !this.load) return
     this.loading = true
     this.load().catch(error => {
       // A later use tries again, for example once the network is back.

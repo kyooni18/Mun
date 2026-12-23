@@ -1,7 +1,7 @@
 /**
  * Installs every modifier feature, so everything works from the first render.
- * The Vite plugin (`packages/compiler/src/vite.ts`) empties this module in a
- * client build and imports only the features the app's source mentions.
+ * In a client build the Vite plugin (`packages/compiler/src/vite.ts`) puts
+ * `on-demand.ts` in its place and imports only what the app's source mentions.
  */
 import "./features/input.js"
 import "./features/dialogs.js"

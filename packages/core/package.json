@@ -76,7 +76,8 @@
   },
   "sideEffects": [
     "./dist/all-features.js",
-    "./dist/features/*.js"
+    "./dist/features/*.js",
+    "./dist/on-demand.js"
   ],
   "publishConfig": {
     "access": "public"

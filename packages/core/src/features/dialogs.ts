@@ -1,4 +1,4 @@
-import { dialogModifiers } from "../deferred-modifiers.js"
+import { dialogModifiers } from "../modifier-features.js"
 import { withContextMenu } from "../graph/context-menu.js"
 import { withAlert, withConfirmationDialog, withSheet } from "../graph/presentation-dialogs.js"
 

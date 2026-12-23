@@ -146,7 +146,7 @@ const WEB_FEATURE_PREFIX = "virtual:mun-web/"
 const CORE_FEATURE_PREFIX = "virtual:mun-core/"
 const MISSING_WEB_FEATURE = "\0mun-web-feature-missing"
 
-const ALL_FEATURES_RE = /[\\/](?:web|core)[\\/]dist[\\/]all-features\.js$/
+const ALL_FEATURES_RE = /[\\/](web|core)[\\/]dist[\\/]all-features\.js$/
 
 const ownPackages = new Map<string, boolean>()
 /** Mün's own packages define every feature's names without using them. */
@@ -362,7 +362,9 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
     transform(source: string, id: string, transformOptions?: { ssr?: boolean }) {
       const result = transform(source, id)
       if (buildRoot === undefined || transformOptions?.ssr) return result
-      if (ALL_FEATURES_RE.test(id)) return { code: "export {}", map: null }
+      const all = ALL_FEATURES_RE.exec(id)
+      // Core has the code that fetches a missed feature in a module of its own.
+      if (all) return { code: all[1] === "core" ? 'import "./on-demand.js"' : "export {}", map: null }
       // Appended, so the source keeps its positions and its map.
       const imports = webFeatureImports(source, id)
       return imports ? { code: (result?.code ?? source) + imports, map: result?.map ?? null } : result

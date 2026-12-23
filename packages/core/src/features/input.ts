@@ -1,4 +1,4 @@
-import { inputModifiers } from "../deferred-modifiers.js"
+import { inputModifiers } from "../modifier-features.js"
 import { exitCommandView, focusedView } from "../focus-state.js"
 import { continuousHoverView, keyPressView } from "../input-events.js"
 
