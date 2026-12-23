@@ -1,9 +1,9 @@
 import { keyedViewIdentity, viewTypeIdentity, type ViewIdentity } from "../identity.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { isForeignComponent, isViewNode, keyedCollectionEntries, mapKeyedCollection } from "./nodes.js"
-import { isShapeStyleValue, shapeStyleView, withTraitModifiers } from "./modifiers.js"
-import { isTraitModifier } from "./accessibility-traits.js"
-import { hostModifierOrder, wrapsContent } from "./host-modifiers.js"
+import { isShapeStyleValue, shapeStyleView } from "./modifiers.js"
+import { traitModifiers } from "../modifier-features.js"
+import { hostModifierOrder, isTraitModifier, wrapsContent } from "./host-modifiers.js"
 import { hostStage, planModifiers, renderedRoot, renderedStage, setRendered, settleRendered, stageAfterPlan } from "./modifier-boxes.js"
 import { zeroGeometry } from "./environment.js"
 import { inheritEnvironmentScope } from "../observation.js"
@@ -290,7 +290,8 @@ function viewWithTraits(node: ViewHostNode, traits: readonly ViewModifierNode[])
     render = inheritEnvironmentScope(original, (props: Record<string, unknown>) => {
       const { [traitsProp]: encoded, ...own } = props
       const chain = JSON.parse(String(encoded ?? "[]")) as [string, unknown][]
-      return withTraitModifiers(original(own), chain.map(([name, value]) => ({ name, arguments: [value] })))
+      // A trait modifier exists only once its feature does.
+      return traitModifiers.runtime!.withTraitModifiers(original(own), chain.map(([name, value]) => ({ name, arguments: [value] })))
     })
     traitRenders.set(node.render, render)
   }

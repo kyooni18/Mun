@@ -938,4 +938,4 @@ export function actionParameter(required = true, label?: string, type?: string, 
 }
 
 /** The same functions as one value. A bundler cannot drop an unused `initializerKinds.value(...)`, so Mün's own Views call them directly. */
-export const initializerKinds = Object.freeze({ value: valueParameter, binding: bindingParameter, viewBuilder: viewBuilderParameter, action: actionParameter })
+export const initializerKinds = /* @__PURE__ */ Object.freeze({ value: valueParameter, binding: bindingParameter, viewBuilder: viewBuilderParameter, action: actionParameter })

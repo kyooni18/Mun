@@ -2,16 +2,16 @@
 
 export type AnimationKind = "linear" | "easeIn" | "easeOut" | "easeInOut" | "spring"
 
-const animationFactoryArgumentLabels = Object.freeze({
-  linear: Object.freeze(["duration"]),
-  easeIn: Object.freeze(["duration"]),
-  easeOut: Object.freeze(["duration"]),
-  easeInOut: Object.freeze(["duration"]),
-  spring: Object.freeze(["response", "dampingFraction", "blendDuration"]),
-  interactiveSpring: Object.freeze(["response", "dampingFraction", "blendDuration"]),
-  smooth: Object.freeze(["duration", "extraBounce"]),
-  snappy: Object.freeze(["duration", "extraBounce"]),
-  bouncy: Object.freeze(["duration", "extraBounce"]),
+const animationFactoryArgumentLabels = /* @__PURE__ */ Object.freeze({
+  linear: /* @__PURE__ */ Object.freeze(["duration"]),
+  easeIn: /* @__PURE__ */ Object.freeze(["duration"]),
+  easeOut: /* @__PURE__ */ Object.freeze(["duration"]),
+  easeInOut: /* @__PURE__ */ Object.freeze(["duration"]),
+  spring: /* @__PURE__ */ Object.freeze(["response", "dampingFraction", "blendDuration"]),
+  interactiveSpring: /* @__PURE__ */ Object.freeze(["response", "dampingFraction", "blendDuration"]),
+  smooth: /* @__PURE__ */ Object.freeze(["duration", "extraBounce"]),
+  snappy: /* @__PURE__ */ Object.freeze(["duration", "extraBounce"]),
+  bouncy: /* @__PURE__ */ Object.freeze(["duration", "extraBounce"]),
 } as const)
 
 /** Compiler-facing labels for Swift-style Animation factory calls. */

@@ -52,3 +52,8 @@ export function outermostWrapper(modifiers: readonly ViewModifierNode[]): number
   for (let index = modifiers.length - 1; index >= 0; index -= 1) if (wrapsContent(modifiers[index]!)) return index
   return -1
 }
+
+/** Their code is a feature (graph/accessibility-traits.ts); the renderer only has to recognise them. */
+export function isTraitModifier(name: string): boolean {
+  return name === "accessibilityAddTraits" || name === "accessibilityRemoveTraits"
+}

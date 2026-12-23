@@ -2,7 +2,7 @@ import { applyEnvironment } from "../observation.js"
 import { focusedSceneValueView } from "../focused-scene.js"
 import "../all-features.js"
 import { withModifierFeature } from "../deferred-modifiers.js"
-import { dialogModifiers, inputModifiers } from "../modifier-features.js"
+import { dialogModifiers, inputModifiers, traitModifiers } from "../modifier-features.js"
 import type { BindingRef } from "../state.js"
 import { lifecycleView, type TaskSignal } from "../lifecycle.js"
 import type { HoverPhase, KeyPressPhase } from "../input-events.js"
@@ -16,7 +16,6 @@ import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corner-smoothing.js"
 import { Font, Color, LinearGradient, shapeStyleCss, type ShapeStyle } from "../style.js"
 import { fillCirclePath, isTrimmedCircle, strokeCirclePath, trimCircle, type StrokeStyle } from "./circle-path.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
-import { foldTraits, traitList, traitProps } from "./accessibility-traits.js"
 import { memberName } from "./semantic-tags.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
@@ -316,37 +315,6 @@ function appendModifier(content: ViewNode, modifier: ViewModifierNode): Modifiab
   return Object.freeze(new ModifiedNode(chained ? content.content : content, Object.freeze(modifiers), modifier))
 }
 
-/**
- * Traits resolve against the control they modify and against every earlier
- * trait in the chain (`.isToggle` then `.isSelected` is aria-pressed="true").
- * `.isHeader` is the same as `.accessibilityHeading(.h2)`.
- */
-function traitModifier(content: ViewNode, name: "accessibilityAddTraits" | "accessibilityRemoveTraits", traits: unknown): ModifiableViewNode {
-  const node = { name, arguments: [traits] }
-  const chain = content.kind === "modified" ? content.modifiers : []
-  const base = content.kind === "modified" ? content.content : content
-  // A user View's traits resolve against its body when it renders (graph/renderer.ts).
-  const props = base.kind === "view" ? {} : traitProps(base, foldTraits([...chain, node]))
-  const nodes: ViewModifierNode[] = [{ ...node, props }]
-  if (name === "accessibilityAddTraits" && traitList(traits).includes("isHeader") && !chain.some(modifier => modifier.name === "accessibilityHeading")) {
-    nodes.push({ name: "accessibilityHeading", arguments: ["h2"] })
-  }
-  return modifiedContent(content, nodes)
-}
-
-/**
- * Re-applies trait modifiers written on a user View to the body it rendered,
- * so they resolve against the body's control (`Row().accessibilityAddTraits
- * (.isToggle)` with a Button body is aria-pressed). A body with several roots
- * is returned unchanged.
- */
-export function withTraitModifiers(body: ViewGraphValue, traits: readonly ViewModifierNode[]): ViewGraphValue {
-  if (!isViewNode(body)) return body
-  let node = body as ViewNode
-  for (const trait of traits) node = traitModifier(node, trait.name as "accessibilityAddTraits", trait.arguments[0])
-  return node
-}
-
 // A private brand lets renderers read frozen, constructor-owned fields directly.
 // Foreign graphs and proxies (even proxies of these nodes) must still go
 // through descriptor inspection. Nested arrays are never implicitly trusted.
@@ -611,8 +579,8 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   accessibilitySortPriority(this: ViewNode, value: number) { return applyModifier(this, "accessibilitySortPriority", [value]) },
   accessibilityContainer(this: ViewNode, kind: unknown) { return applyModifier(this, "accessibilityContainer", [memberName(kind) ?? kind]) },
   accessibilityLiveRegion(this: ViewNode, politeness: unknown = "polite") { return applyModifier(this, "accessibilityLiveRegion", [memberName(politeness) ?? politeness]) },
-  accessibilityAddTraits(this: ViewNode, traits: unknown) { return traitModifier(this, "accessibilityAddTraits", traits) },
-  accessibilityRemoveTraits(this: ViewNode, traits: unknown) { return traitModifier(this, "accessibilityRemoveTraits", traits) },
+  accessibilityAddTraits(this: ViewNode, traits: unknown) { return withModifierFeature(traitModifiers, this, (accessibility, view) => accessibility.traitModifier(view, "accessibilityAddTraits", traits)) },
+  accessibilityRemoveTraits(this: ViewNode, traits: unknown) { return withModifierFeature(traitModifiers, this, (accessibility, view) => accessibility.traitModifier(view, "accessibilityRemoveTraits", traits)) },
   // Web-only ARIA state with no SwiftUI equivalent.
   accessibilityExpanded(this: ViewNode, expanded: boolean) { return applyModifier(this, "accessibilityExpanded", [expanded]) },
   accessibilityHasPopup(this: ViewNode, kind: unknown = true) { return applyModifier(this, "accessibilityHasPopup", [kind]) },

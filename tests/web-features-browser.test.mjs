@@ -27,7 +27,7 @@ const style = ["button", "Style"].join(""), popup = ["contextM", "enu"].join("")
 const rows = mun.State(["a", "b", "c"]), forEach = (mun as any)[["For", "Each"].join("")]
 const lazy = (mun as any)[["Lazy", "VStack"].join("")], onKey = ["onKey", "Press"].join("")
 const lines = lazy({ estimatedItemSize: 20 }, ...Array.from({ length: 500 }, (_, index) => mun.viewElement("b", { style: { display: "block", height: "20px" } }, [String(index)])))
-mount(VStack(() => [mun.viewElement("section", { style: { height: "100px", overflow: "auto" } }, [lines]), (Text("Keys") as any)[onKey]("k", () => { document.body.dataset.key = "k" }), Button("Turn", () => { rows.value = [...rows.value.slice(1), rows.value[0] + "!"] }), mun.viewElement("p", null, [forEach(rows, (row: string) => row, (row: string) => mun.viewElement("i", null, [row]))]), Button("Plain", () => {})[style]("borderedProminent"), Text("Target")[popup](() => [Button("Item", () => {})])]), document.body)
+mount(VStack(() => [mun.viewElement("section", { style: { height: "100px", overflow: "auto" } }, [lines]), (Text("Keys") as any)[onKey]("k", () => { document.body.dataset.key = "k" }), Button("Turn", () => { rows.value = [...rows.value.slice(1), rows.value[0] + "!"] }), mun.viewElement("p", null, [forEach(rows, (row: string) => row, (row: string) => mun.viewElement("i", null, [row]))]), (Button("Plain", () => {})[style]("borderedProminent") as any)[["accessibilityAdd", "Traits"].join("")](["isToggle", "isSelected"]), Text("Target")[popup](() => [Button("Item", () => {})])]), document.body)
 `,
 }
 
@@ -41,7 +41,7 @@ test("a production page has the features it mentions at once and fetches a misse
   await build({ root, configFile: false, logLevel: "error", plugins: [munPlugin()], build: { rollupOptions: { input: Object.keys(page).map(name => join(root, `${name}.html`)) } } })
   const entry = name => [...readFileSync(join(root, "dist", `${name}.html`), "utf8").matchAll(/assets\/([a-z-]+)-[\w-]+\.js/g)].map(match => match[1])
   assert.ok(entry("mentioned").includes("motion"))
-  for (const missed of ["collections", "dialogs", "input", "lazy", "motion", "controls", "control-styles"]) assert.ok(!entry("hidden").includes(missed), missed)
+  for (const missed of ["collections", "dialogs", "input", "lazy", "motion", "controls", "control-styles", "traits"]) assert.ok(!entry("hidden").includes(missed), missed)
   const server = await preview({ root, configFile: false, logLevel: "error", preview: { port: 0, host: "127.0.0.1" } })
   let browser
   try {
@@ -80,6 +80,7 @@ test("a production page has the features it mentions at once and fetches a misse
     await second.tab.locator('[data-mun="KeyPress"]').waitFor({ state: "attached", timeout: 5000 })
     await second.tab.keyboard.press("k")
     await second.tab.waitForFunction(() => document.body.dataset.key === "k", null, { timeout: 5000 })
+    await second.tab.waitForSelector('button[aria-pressed="true"]', { timeout: 5000 })
     await second.tab.waitForSelector("style[data-mun-control-styles]", { state: "attached" })
     await second.tab.waitForLoadState("networkidle")
     await second.tab.getByText("Target").click({ button: "right" })

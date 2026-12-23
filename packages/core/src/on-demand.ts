@@ -1,4 +1,4 @@
-import { dialogModifiers, inputModifiers } from "./modifier-features.js"
+import { dialogModifiers, inputModifiers, traitModifiers } from "./modifier-features.js"
 
 /**
  * Takes the place of `all-features.ts` in a client build by the Vite plugin.
@@ -8,3 +8,4 @@ import { dialogModifiers, inputModifiers } from "./modifier-features.js"
  */
 inputModifiers.load = () => import("./lazy/input.js")
 dialogModifiers.load = () => import("./lazy/dialogs.js")
+traitModifiers.load = () => import("./lazy/traits.js")

@@ -19,7 +19,7 @@ export const accessibilityContainerTags = Object.freeze({
   article: "article", aside: "aside", search: "search", list: "ul", orderedList: "ol", paragraph: "p",
 } as const)
 /** Containers with no element of their own: a role on the host. */
-export const accessibilityContainerRoles = Object.freeze({ note: "note", group: "group" } as const)
+export const accessibilityContainerRoles = /* @__PURE__ */ Object.freeze({ note: "note", group: "group" } as const)
 export const accessibilityHeadingLevels = Object.freeze(["h1", "h2", "h3", "h4", "h5", "h6"] as const)
 
 const neutralHosts = new Set(["div", "span"])

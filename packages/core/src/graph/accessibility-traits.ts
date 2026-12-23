@@ -11,6 +11,10 @@
  * it means nothing (`.isSearchField` on a Button) logs one console warning.
  */
 import { webAccessibilityTraits } from "../web-accessibility-traits.js"
+import { isTraitModifier } from "./host-modifiers.js"
+import { modifiedContent } from "./modifiers.js"
+import { isViewNode } from "./nodes.js"
+import type { ModifiableViewNode, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
 
 type Host = "button" | "link" | "textInput" | "other"
 
@@ -37,7 +41,7 @@ function hostOf(content: unknown): { host: Host; role?: string } {
 }
 
 /** `.isSelected`, `[.isToggle, .isSelected]` or `[]`. */
-export function traitList(value: unknown): readonly string[] {
+function traitList(value: unknown): readonly string[] {
   if (value == null) return []
   if (Array.isArray(value)) return value.flatMap(traitList)
   return [String(value)]
@@ -50,12 +54,8 @@ function warn(message: string) {
   console.warn(`[Mün] ${message}`)
 }
 
-export function isTraitModifier(name: string): boolean {
-  return name === "accessibilityAddTraits" || name === "accessibilityRemoveTraits"
-}
-
 /** Fold every trait modifier of a chain, in order, into one state. */
-export function foldTraits(modifiers: readonly { readonly name: string; readonly arguments: readonly unknown[] }[]): TraitState {
+function foldTraits(modifiers: readonly { readonly name: string; readonly arguments: readonly unknown[] }[]): TraitState {
   const added = new Set<string>(), removed = new Set<string>()
   for (const modifier of modifiers) {
     if (!isTraitModifier(modifier.name)) continue
@@ -71,7 +71,7 @@ export function foldTraits(modifiers: readonly { readonly name: string; readonly
  * trait can set appears (null when unset), so a later trait modifier in the
  * same chain overrides an earlier one, and a state change clears stale values.
  */
-export function traitProps(content: unknown, state: TraitState): Record<string, unknown> {
+function traitProps(content: unknown, state: TraitState): Record<string, unknown> {
   const { host, role } = hostOf(content)
   const { added, removed } = state
   const props: Record<string, unknown> = {}
@@ -114,4 +114,35 @@ export function traitProps(content: unknown, state: TraitState): Record<string, 
   }
   for (const key of Object.keys(props)) if (props[key] === undefined) delete props[key]
   return props
+}
+
+/**
+ * Traits resolve against the control they modify and against every earlier
+ * trait in the chain (`.isToggle` then `.isSelected` is aria-pressed="true").
+ * `.isHeader` is the same as `.accessibilityHeading(.h2)`.
+ */
+export function traitModifier(content: ViewNode, name: "accessibilityAddTraits" | "accessibilityRemoveTraits", traits: unknown): ModifiableViewNode {
+  const node = { name, arguments: [traits] }
+  const chain = content.kind === "modified" ? content.modifiers : []
+  const base = content.kind === "modified" ? content.content : content
+  // A user View's traits resolve against its body when it renders (graph/renderer.ts).
+  const props = base.kind === "view" ? {} : traitProps(base, foldTraits([...chain, node]))
+  const nodes: ViewModifierNode[] = [{ ...node, props }]
+  if (name === "accessibilityAddTraits" && traitList(traits).includes("isHeader") && !chain.some(modifier => modifier.name === "accessibilityHeading")) {
+    nodes.push({ name: "accessibilityHeading", arguments: ["h2"] })
+  }
+  return modifiedContent(content, nodes)
+}
+
+/**
+ * Re-applies trait modifiers written on a user View to the body it rendered,
+ * so they resolve against the body's control (`Row().accessibilityAddTraits
+ * (.isToggle)` with a Button body is aria-pressed). A body with several roots
+ * is returned unchanged.
+ */
+export function withTraitModifiers(body: ViewGraphValue, traits: readonly ViewModifierNode[]): ViewGraphValue {
+  if (!isViewNode(body)) return body
+  let node = body as ViewNode
+  for (const trait of traits) node = traitModifier(node, trait.name as "accessibilityAddTraits", trait.arguments[0])
+  return node
 }
