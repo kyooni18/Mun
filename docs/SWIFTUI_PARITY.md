@@ -452,6 +452,26 @@ To promote another SwiftUI API:
 5. Run `pnpm test:parity`, `pnpm report:swiftui-parity`, the cargo workspace
    tests and `node scripts/verify-native-contracts.mjs`.
 
+## Web shapes and materials
+
+The web renderer accepts `.background(style, in: shape)` with the default
+`FillStyle`, along with `Ellipse()`, `UnevenRoundedRectangle(...)` and
+`EdgeInsets(...)` for padding. The uneven rounded rectangle uses CSS logical
+corners and uses `corner-shape: squircle` for continuous corners where the
+browser implements it.
+
+`.background` and `.fill` accept the five SwiftUI materials from
+`.ultraThinMaterial` through `.ultraThickMaterial`. The material's paint
+box applies the backdrop filter and adaptive tint. The
+[SwiftUI and Chromium comparison](swiftui-material-comparison.png) shows the
+five light materials against the same split-colour backdrop. The tint and
+blur approximate SwiftUI's compositing in the browser.
+
+`.rotation3DEffect` accepts Swift's `axis: (x:y:z:)` syntax. An immediately
+preceding fixed-width and fixed-height frame gives the renderer the size
+SwiftUI uses to scale perspective. Other views use a fixed CSS perspective
+distance.
+
 ## Compatibility backends and animation
 
 The legacy View graph (`@mun-ui/core/compat`) serves `.mun.ts`, React, Vue and the

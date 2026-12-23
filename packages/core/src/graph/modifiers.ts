@@ -186,6 +186,7 @@ function clipShapeStyle(value: unknown): Record<string, string> {
   if (shapeNode.kind !== "element") return {}
   const name = shapeNode.props?.["data-mun"]
   if (name === "Circle") return { clipPath: "circle(50%)" }
+  if (name === "Ellipse") return { clipPath: "ellipse()" }
   if (name === "Capsule") return { clipPath: "inset(0 round 9999px)" }
   if (name === "Rectangle") return { clipPath: "inset(0)" }
   if (name === "RoundedRectangle") {
@@ -408,6 +409,10 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   foreground(this: ViewNode, value: ShapeStyle) { return applyModifier(this, "foreground", [shapeStyleCss(value)]) },
   foregroundStyle(this: ViewNode, primary: ShapeStyle, secondary?: ShapeStyle, tertiary?: ShapeStyle) { return applyModifier(this, "foregroundStyle", [shapeStyleCss(primary), secondary === undefined ? undefined : shapeStyleCss(secondary), tertiary === undefined ? undefined : shapeStyleCss(tertiary)]) },
   background(this: ViewNode, valueOrAlignment: unknown, contentOrAlignment: unknown = "center", trailingContent?: unknown) {
+    if (trailingContent !== undefined && isViewNode(trailingContent)) {
+      const painted = applyModifier(trailingContent, "fill", [shapeStyleCss(valueOrAlignment as ShapeStyle)])
+      return applyModifier(this, "background", [painted, "center", frameProposal(this, {})])
+    }
     const layer = builderLayer([valueOrAlignment, contentOrAlignment, trailingContent])
     if (layer) {
       // A lone ShapeStyle from the builder paints as a CSS background, exactly like `.background(_:)`.
@@ -461,7 +466,17 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   gridColumnAlignment(this: ViewNode, alignment: unknown) { return applyModifier(this, "gridColumnAlignment", [alignment]) },
   scaleEffect(this: ViewNode, value: ScaleEffectValue, anchor = "center") { return applyModifier(this, "scaleEffect", [value, anchor]) },
   rotationEffect(this: ViewNode, value: number, anchor = "center") { return applyModifier(this, "rotationEffect", [value, anchor]) },
-  rotation3DEffect(this: ViewNode, angle: number, axis: unknown, anchor = "center", anchorZ = 0, perspective = 1) { return applyModifier(this, "rotation3DEffect", [angle, axis, anchor, anchorZ, perspective]) },
+  rotation3DEffect(this: ViewNode, angle: number, axis: unknown, anchor = "center", anchorZ = 0, perspective = 1) {
+    // SwiftUI measures perspective relative to the larger dimension of the
+    // View at this point in the chain. An explicit two-axis frame gives us
+    // that size even in SSR, without asking the browser to lay anything out.
+    const previous = this.kind === "modified" ? this.modifiers.at(-1) : undefined
+    const frame = previous?.name === "frame" ? previous.arguments[0] as FrameOptions : undefined
+    const distance = typeof frame?.width === "number" && typeof frame.height === "number"
+      ? Math.max(frame.width, frame.height)
+      : undefined
+    return applyModifier(this, "rotation3DEffect", [angle, axis, anchor, anchorZ, perspective, distance])
+  },
   transformEffect(this: ViewNode, transform: unknown) { return applyModifier(this, "transformEffect", [transform]) },
   projectionEffect(this: ViewNode, transform: unknown) { return applyModifier(this, "projectionEffect", [transform]) },
   offset(this: ViewNode, valueOrX: OffsetValue | number, y?: number) {

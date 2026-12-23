@@ -107,7 +107,7 @@ const contentBox: ViewModifierNode = Object.freeze({ name: "style", arguments: O
 const placingStyle = /^(?:width|height|min|max|flex|display|margin|padding|inset|top|left|right|bottom|overflow|align|justify|grid(?!-?[Aa]rea))/
 /** The part of an element's own `style` that places it, as opposed to describing its content. */
 const placingHostStyle = /^(?:width|height|flex(?:$|-?[Gg]row|-?[Bb]asis)|margin|inset|top$|left$|right$|bottom$|(?:align|justify|place)-?[Ss]elf|float$)/
-const shapes = new Set<unknown>(["Color", "Rectangle", "Circle", "Capsule", "RoundedRectangle"])
+const shapes = new Set<unknown>(["Color", "Rectangle", "Circle", "Capsule", "RoundedRectangle", "Ellipse", "UnevenRoundedRectangle"])
 const inlineElements = new Set<unknown>(["span", "a", "button", "label", "img", "svg", "input", "select", "textarea", "strong", "em", "b", "i", "small", "code"])
 
 // The outline of the View rendered last. The renderer is depth first, so right

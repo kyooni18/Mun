@@ -330,6 +330,31 @@ const views = Object.freeze({
       { signature: "init(cornerRadius:style:)", parameters: [labeled("cornerRadius", "number"), labeled("style", "string", false)], contract: "exact", native: "divergent", divergence: "Both corner styles draw circular corners.", web: "approximation" },
     ],
   },
+  Ellipse: {
+    kind: "view",
+    name: "Ellipse",
+    initializers: [{ signature: "init()", parameters: [], contract: "exact", web: "approximation" }],
+    compat: { initializers: [{ signature: "init()", parameters: [] }] },
+  },
+  UnevenRoundedRectangle: {
+    kind: "view",
+    name: "UnevenRoundedRectangle",
+    initializers: [{
+      signature: "init(topLeadingRadius:bottomLeadingRadius:bottomTrailingRadius:topTrailingRadius:style:)",
+      parameters: [labeled("topLeadingRadius", "number", false), labeled("bottomLeadingRadius", "number", false), labeled("bottomTrailingRadius", "number", false), labeled("topTrailingRadius", "number", false), labeled("style", "string", false)],
+      contract: "exact", web: "approximation",
+    }],
+    compat: { initializers: [{
+      signature: "init(topLeadingRadius:bottomLeadingRadius:bottomTrailingRadius:topTrailingRadius:style:)",
+      parameters: [
+        compatValue("topLeadingRadius", "topLeadingRadius", false, "number"),
+        compatValue("bottomLeadingRadius", "bottomLeadingRadius", false, "number"),
+        compatValue("bottomTrailingRadius", "bottomTrailingRadius", false, "number"),
+        compatValue("topTrailingRadius", "topTrailingRadius", false, "number"),
+        compatValue("style", "style", false, "string"),
+      ],
+    }] },
+  },
   Circle: {
     kind: "view",
     name: "Circle",
@@ -550,7 +575,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
     kind: "modifier",
     name: "padding",
     signatures: [
-      { signature: "padding(_:)", parameters: [positional("length", "number")], contract: "subset", subset: "The EdgeInsets overload is not accepted.", native: "parity", web: "approximation" },
+      { signature: "padding(_:)", parameters: [positional("length", "number")], contract: "subset", subset: "EdgeInsets is available on the web only.", native: "parity", web: "approximation" },
       { signature: "padding(_:_:)", parameters: [positional("edges", undefined, false), positional("length", "number", false)], contract: "exact", native: "parity", web: "approximation" },
     ],
     compat: { signatures: ["padding(_:)", "padding(_:_:)"] },
@@ -562,7 +587,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
       { signature: "background(_:ignoresSafeAreaEdges:)", parameters: [positional("style"), labeled("ignoresSafeAreaEdges", undefined, false)], contract: "subset", subset: "Static Color or two-color LinearGradient; ignoresSafeAreaEdges accepts only its default .all (native windows have no safe-area insets).", native: "parity", web: "parity" },
       { signature: "background(alignment:content:)", parameters: [alignmentDefault, content()], contract: "exact", native: "parity", web: "approximation" },
     ],
-    compat: { signatures: ["background(_:alignment:)"], lowering: { kind: "slots", labels: [null, "alignment"] } },
+    compat: { signatures: ["background(_:alignment:)", "background(_:in:fillStyle:)"], note: "A shaped background uses the default FillStyle.", lowering: { kind: "slots", labels: [null, "alignment", "in"] } },
   },
   {
     kind: "modifier",
@@ -970,7 +995,7 @@ const unsupported = Object.freeze({
     ProgressView: ["init()", "init(_:)", "init(label:)", "init(value:total:label:)"],
     Picker: ["init(selection:content:label:)", "init(_:systemImage:selection:content:)"],
     ScrollView: [],
-    background: ["background(_:in:fillStyle:)", "background(in:fillStyle:)"],
+    background: ["background(in:fillStyle:)"],
     overlay: ["overlay(_:ignoresSafeAreaEdges:)", "overlay(_:in:fillStyle:)"],
     offset: ["offset(_:)"],
     animation: ["animation(_:)", "animation(_:body:)"],

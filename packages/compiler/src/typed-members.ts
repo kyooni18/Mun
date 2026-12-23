@@ -4,18 +4,20 @@
 import { Color, Font, LinearGradient, type UnitPoint } from "@mun-ui/core"
 import { matching, skipTrivia, splitTopLevel, syntaxError, topLevelColon } from "./scanner.js"
 
-export type MemberType = "ShapeStyle" | "Color" | "Font" | "Shape" | "ButtonBorderShape"
+export type MemberType = "ShapeStyle" | "BackdropStyle" | "Color" | "Font" | "Shape" | "ButtonBorderShape"
 
-const shapeStyleModifiers = new Set(["foregroundStyle", "foreground", "background", "backgroundStyle", "fill", "stroke", "strokeBorder", "border", "overlay"])
+const shapeStyleModifiers = new Set(["foregroundStyle", "foreground", "backgroundStyle", "stroke", "strokeBorder", "border", "overlay"])
 const colorModifiers = new Set(["tint", "colorMultiply"])
 const colorLabelModifiers = new Set(["shadow", "underline", "strikethrough"])
 
 /** The type of a modifier's parameter; undefined for the ones that take a plain enum case. */
 export function modifierArgumentType(modifier: string, label?: string): MemberType | undefined {
+  if (modifier === "background" && label === "in") return "Shape"
   if (label === undefined) {
     if (modifier === "font") return "Font"
     if (modifier === "clipShape" || modifier === "contentShape") return "Shape"
     if (modifier === "buttonBorderShape") return "ButtonBorderShape"
+    if (modifier === "background" || modifier === "fill") return "BackdropStyle"
     if (shapeStyleModifiers.has(modifier)) return "ShapeStyle"
   }
   return colorModifiers.has(modifier) || (label === "color" && colorLabelModifiers.has(modifier)) ? "Color" : undefined
@@ -157,10 +159,11 @@ function lowerShape(links: readonly Link[], lowerValue: (value: string) => strin
   if (rest.length === 0) {
     if (shape.name === "rect" && arguments_.length === 0) return { code: "Rectangle()" }
     if (shape.name === "rect" && arguments_[0]!.label === "cornerRadius" && arguments_.slice(1).every(argument => argument.label === "style")) return { code: `RoundedRectangle(cornerRadius: ${lowerValue(arguments_[0]!.value)})` }
+    if (shape.name === "ellipse" && arguments_.length === 0) return { code: "Ellipse()" }
     if (shape.name === "circle" && arguments_.length === 0) return { code: "Circle()" }
     if (shape.name === "capsule" && arguments_.every(argument => argument.label === "style")) return { code: "Capsule()" }
   }
-  throw syntaxError(`Unknown shape '.${shape.name}'. Use ${list(["rect", "rect(cornerRadius:)", "capsule", "circle"])}, or a shape View such as RoundedRectangle(cornerRadius: 8)`, 0)
+  throw syntaxError(`Unknown shape '.${shape.name}'. Use ${list(["rect", "rect(cornerRadius:)", "capsule", "circle", "ellipse"])}, or a shape View such as RoundedRectangle(cornerRadius: 8)`, 0)
 }
 
 function lowerButtonBorderShape(links: readonly Link[], lowerValue: (value: string) => string): Lowered {
@@ -171,7 +174,21 @@ function lowerButtonBorderShape(links: readonly Link[], lowerValue: (value: stri
   throw syntaxError(`Unknown button border shape '.${shape.name}'. Use ${list(["automatic", "capsule", "circle", "roundedRectangle", "roundedRectangle(radius:)"])}`, 0)
 }
 
-function lowerTypedChain(source: string, type: MemberType, lowerValue: (value: string) => string): Lowered | undefined {
+const contextualShapeStyles = new Map([
+  ["tertiary", "color-mix(in srgb, currentColor 30.5%, transparent)"],
+  ["quaternary", "color-mix(in srgb, currentColor 11.5%, transparent)"],
+  ["tint", `var(--mun-tint, ${Color.blue})`],
+])
+
+const materialStyles = new Map([
+  ["ultraThinMaterial", "-mun-ultra-thin-material"],
+  ["thinMaterial", "-mun-thin-material"],
+  ["regularMaterial", "-mun-regular-material"],
+  ["thickMaterial", "-mun-thick-material"],
+  ["ultraThickMaterial", "-mun-ultra-thick-material"],
+])
+
+function lowerTypedChain(source: string, type: MemberType, lowerValue: (value: string) => string, fold = false): Lowered | undefined {
   const chain = memberChain(source)
   if (!chain) return undefined
   const { owner, links } = chain
@@ -179,11 +196,22 @@ function lowerTypedChain(source: string, type: MemberType, lowerValue: (value: s
   if (type === "ButtonBorderShape") return owner ? undefined : lowerButtonBorderShape(links, lowerValue)
   if (owner && owner !== (type === "Font" ? "Font" : "Color")) return undefined
   if (type === "Font") return lowerFontChain(links, lowerValue)
+  const shapeStyle = type === "ShapeStyle" || type === "BackdropStyle"
   // Color is also a View. A qualified chain can contain View modifiers and
   // must retain them when passed to a layer such as background or overlay.
-  if (owner === "Color" && type === "ShapeStyle" && links.slice(1).some(link => link.name !== "opacity" && link.name !== "gradient")) return undefined
-  if (type === "ShapeStyle" && !owner && links.length === 1 && links[0]!.name === "linearGradient") return lowerLinearGradient(links[0]!, lowerValue)
-  return lowerColorChain(links, type, lowerValue)
+  if (owner === "Color" && shapeStyle && links.slice(1).some(link => link.name !== "opacity" && link.name !== "gradient")) return undefined
+  if (shapeStyle && !owner && links.length === 1 && links[0]!.name === "linearGradient") return lowerLinearGradient(links[0]!, lowerValue)
+  if (shapeStyle && !owner && links.length === 1 && !links[0]!.arguments) {
+    const name = links[0]!.name
+    const style = contextualShapeStyles.get(name)
+    if (style !== undefined) return { code: fold ? JSON.stringify(style) : `Color(${JSON.stringify(style)})` }
+    const material = materialStyles.get(name)
+    if (material !== undefined) {
+      if (type !== "BackdropStyle") throw syntaxError(`Use .background(.${name}) or .fill(.${name}) for a material on the web.`, 0)
+      return { code: JSON.stringify(material) }
+    }
+  }
+  return lowerColorChain(links, shapeStyle ? "ShapeStyle" : "Color", lowerValue)
 }
 
 /**
@@ -192,7 +220,7 @@ function lowerTypedChain(source: string, type: MemberType, lowerValue: (value: s
  * `.red.opacity(0.5)` allocates nothing when the View renders.
  */
 export function lowerTypedMember(source: string, type: MemberType, lowerValue: (value: string) => string, fold: boolean): string | undefined {
-  const lowered = lowerTypedChain(source, type, lowerValue)
+  const lowered = lowerTypedChain(source, type, lowerValue, fold)
   if (!lowered) return undefined
   const literalChain = source.trim().startsWith(".") && !/^\.\s*[\w$]+$/.test(source.trim())
   return fold && literalChain && lowered.value !== undefined ? JSON.stringify(String(lowered.value)) : lowered.code

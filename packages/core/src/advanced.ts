@@ -64,6 +64,7 @@ const continuousCornerStyle = (borderRadius: string): Record<string, unknown> =>
 })
 
 export const Rectangle = emptyView("Rectangle") as TypedViewConstructor<Record<string, never>, { (): ModifiableViewNode }>
+export const Ellipse = emptyView("Ellipse", { borderRadius: "50%" }) as TypedViewConstructor<Record<string, never>, { (): ModifiableViewNode }>
 export const Circle = emptyView("Circle", { borderRadius: "50%" }) as TypedViewConstructor<Record<string, never>, { (): ModifiableViewNode }>
 export const Capsule = emptyView("Capsule", continuousCornerStyle("9999px")) as TypedViewConstructor<Record<string, never>, { (): ModifiableViewNode }>
 
@@ -79,6 +80,45 @@ export const RoundedRectangle = defineBuiltinView<RoundedRectangleProps>(
     style: { ...shapeFillStyle, ...continuousCornerStyle(layoutLength(radius) ?? "8px") },
   }),
 ) as TypedViewConstructor<RoundedRectangleProps, RoundedRectangleCall>
+
+export interface UnevenRoundedRectangleProps {
+  readonly topLeadingRadius?: number
+  readonly bottomLeadingRadius?: number
+  readonly bottomTrailingRadius?: number
+  readonly topTrailingRadius?: number
+  readonly style?: "continuous" | "circular"
+}
+
+const cornerLabels = ["topLeadingRadius", "bottomLeadingRadius", "bottomTrailingRadius", "topTrailingRadius"] as const
+
+export const UnevenRoundedRectangle = defineBuiltinView<UnevenRoundedRectangleProps>(
+  "UnevenRoundedRectangle",
+  [initializer("UnevenRoundedRectangle(topLeadingRadius:bottomLeadingRadius:bottomTrailingRadius:topTrailingRadius:style:)",
+    args => args.length <= 5 && args.slice(0, 4).every(value => value === undefined || typeof value === "number")
+      && (args[4] === undefined || args[4] === "continuous" || args[4] === "circular"),
+    args => ({
+      topLeadingRadius: args[0] as number | undefined,
+      bottomLeadingRadius: args[1] as number | undefined,
+      bottomTrailingRadius: args[2] as number | undefined,
+      topTrailingRadius: args[3] as number | undefined,
+      style: args[4] as UnevenRoundedRectangleProps["style"],
+    }),
+    [...cornerLabels.map(label => initializerKinds.value(false, label, undefined, "number")), initializerKinds.value(false, "style", undefined, "string")])],
+  ({ topLeadingRadius = 0, bottomLeadingRadius = 0, bottomTrailingRadius = 0, topTrailingRadius = 0, style = "continuous" }) =>
+    viewElement("div", {
+      "data-mun": "UnevenRoundedRectangle",
+      style: {
+        ...shapeFillStyle,
+        borderStartStartRadius: Math.max(0, topLeadingRadius) + "px",
+        borderEndStartRadius: Math.max(0, bottomLeadingRadius) + "px",
+        borderEndEndRadius: Math.max(0, bottomTrailingRadius) + "px",
+        borderStartEndRadius: Math.max(0, topTrailingRadius) + "px",
+        ...(style === "continuous" ? { cornerShape: "squircle" } : {}),
+      },
+    }),
+) as TypedViewConstructor<UnevenRoundedRectangleProps, { (
+  topLeadingRadius?: number, bottomLeadingRadius?: number, bottomTrailingRadius?: number, topTrailingRadius?: number, style?: UnevenRoundedRectangleProps["style"]
+): ModifiableViewNode }>
 
 export interface GridOptions { readonly columns?: number | string; readonly rows?: number | string; readonly autoFlow?: string }
 

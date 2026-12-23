@@ -4,7 +4,7 @@ import type { ViewValue } from "./types.js"
 export type ProposalAxis = "horizontal" | "vertical" | "overlay"
 
 /** Views that always size to their content, on both axes. */
-const hugging = ["Text", "Button", "Toggle", "Image", "Divider", "ProgressView", "Circle", "Capsule", "Rectangle", "RoundedRectangle"]
+const hugging = ["Text", "Button", "Toggle", "Image", "Divider", "ProgressView", "Circle", "Capsule", "Rectangle", "RoundedRectangle", "Ellipse", "UnevenRoundedRectangle"]
 
 const blockElements = new Set(["main", "div", "section", "article", "header", "footer", "nav", "aside", "form", "ul", "ol", "table", "p", "h1", "h2", "h3", "h4", "h5", "h6", "fieldset", "details"])
 

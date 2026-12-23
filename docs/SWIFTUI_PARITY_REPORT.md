@@ -11,7 +11,7 @@ Snapshot: 5785 reference symbols of 107536 public symbols (sha256 761859433b7aâ€
 
 | Surface | Native semantic parity | Deliberate divergence | Compatibility-only | Unsupported (listed) |
 | --- | --- | --- | --- | --- |
-| View initializers | 19 | 7 | 10 | 29 Views |
+| View initializers | 19 | 7 | 12 | 29 Views |
 | Modifier overloads | 30 | 3 | 121 | 16 modifiers |
 | Value members | 48 | 24 | 5 | â€” |
 
@@ -47,6 +47,8 @@ Native lowering implements 26 View overloads, 33 modifier overloads and 72 value
 | Divider | `init()` | source-contract parity | native semantic parity | web approximation |  |
 | Rectangle | `init()` | source-contract parity | native semantic parity | web approximation |  |
 | RoundedRectangle | `init(cornerRadius:style:)` | source-contract parity | deliberate divergence | web approximation | Both corner styles draw circular corners. |
+| Ellipse | `init()` | source-contract parity | compatibility-only | web approximation |  |
+| UnevenRoundedRectangle | `init(topLeadingRadius:bottomLeadingRadius:bottomTrailingRadius:topTrailingRadius:style:)` | source-contract parity | compatibility-only | web approximation |  |
 | Circle | `init()` | source-contract parity | native semantic parity | web approximation |  |
 | Capsule | `init(style:)` | source-contract parity | deliberate divergence | web approximation | Both corner styles draw circular ends. |
 | GeometryReader | `init(content:)` | source-contract subset | compatibility-only | web approximation | Compatibility Web graph only. |
@@ -64,7 +66,7 @@ Native lowering implements 26 View overloads, 33 modifier overloads and 72 value
 | --- | --- | --- | --- | --- | --- |
 | View | `.frame(width:height:alignment:)` | source-contract parity | native semantic parity | web approximation |  |
 | View | `.frame(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:alignment:)` | source-contract subset | native semantic parity | web approximation | Ideal sizes are applied only when the corresponding stack/scroll axis has an unspecified size proposal. |
-| View | `.padding(_:)` | source-contract subset | native semantic parity | web approximation | The EdgeInsets overload is not accepted. |
+| View | `.padding(_:)` | source-contract subset | native semantic parity | web approximation | EdgeInsets is available on the web only. |
 | View | `.padding(_:_:)` | source-contract parity | native semantic parity | web approximation |  |
 | View | `.background(_:ignoresSafeAreaEdges:)` | source-contract subset | native semantic parity | web parity | Static Color or two-color LinearGradient; ignoresSafeAreaEdges accepts only its default .all (native windows have no safe-area insets). |
 | View | `.background(alignment:content:)` | source-contract parity | native semantic parity | web approximation |  |
@@ -256,7 +258,7 @@ Unsupported overloads of supported APIs (each is diagnosed by name):
 - Text: `init(_:tableName:bundle:comment:)`
 - ProgressView: `init()`, `init(_:)`, `init(label:)`, `init(value:total:label:)`
 - Picker: `init(selection:content:label:)`, `init(_:systemImage:selection:content:)`
-- background: `background(_:in:fillStyle:)`, `background(in:fillStyle:)`
+- background: `background(in:fillStyle:)`
 - overlay: `overlay(_:ignoresSafeAreaEdges:)`, `overlay(_:in:fillStyle:)`
 - offset: `offset(_:)`
 - animation: `animation(_:)`, `animation(_:body:)`

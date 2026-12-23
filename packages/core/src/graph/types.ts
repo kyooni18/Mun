@@ -55,6 +55,10 @@ export interface GeometryFrame {
   readonly left: number
 }
 
+export function EdgeInsets({ top = 0, leading = 0, bottom = 0, trailing = 0 }: LayoutEdgeInsets = {}): LayoutEdgeInsets {
+  return { top, leading, bottom, trailing }
+}
+
 export interface EdgeInsets {
   readonly top: number
   readonly right: number
@@ -470,6 +474,7 @@ export interface Modifiers {
   allowsTightening(value: boolean): ModifiableViewNode
   foreground(value: ShapeStyle): ModifiableViewNode
   foregroundStyle(primary: ShapeStyle, secondary?: ShapeStyle, tertiary?: ShapeStyle): ModifiableViewNode
+  background(style: ShapeStyle, alignment: undefined, shape: ViewNode): ModifiableViewNode
   background(value: ShapeStyle | ViewNode, alignment?: FrameAlignment): ModifiableViewNode
   background(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   background(content: () => ViewGraphValue): ModifiableViewNode

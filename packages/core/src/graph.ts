@@ -16,7 +16,6 @@ export type {
   CompiledTemplateSlot,
   CompiledTemplateValue,
   CompiledTemplateViewNode,
-  EdgeInsets,
   ElementViewNode,
   ForeignComponentDescriptor,
   ForeignComponentOptions,
@@ -48,6 +47,7 @@ export type {
   ViewValue,
   MunRenderer,
 } from "./graph/types.js"
+export { EdgeInsets } from "./graph/types.js"
 export * from "./graph/environment.js"
 export { modifiedContent, modifiedContentCompiled, modifier, modifierGraphOf } from "./graph/modifiers.js"
 export {

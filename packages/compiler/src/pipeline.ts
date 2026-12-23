@@ -689,8 +689,21 @@ function lowerNamedModifierCalls(source: string): string {
     const lowerModifierValue = (value: string, label?: string): string => {
       if (value.startsWith("(") && matching(value, 0, "(", ")") === value.length - 1
         && /^\s*[A-Za-z_$][\w$]*\s*:/.test(value.slice(1))) {
-        const replacement = candidate.name === "rotation3DEffect" && label === "axis" ? " Use axis: { x: 0, y: 1, z: 0 }." : ""
-        throw syntaxError(`.${candidate.name} does not support labeled tuple arguments on the web.${replacement}`, candidate.open)
+        if (candidate.name === "rotation3DEffect" && label === "axis") {
+          const fields = new Map<string, string>()
+          for (const entry of splitTopLevel(value.slice(1, -1))) {
+            const colon = topLevelColon(entry)
+            const axis = entry.slice(0, colon).trim()
+            const component = entry.slice(colon + 1).trim()
+            if (colon < 0 || !["x", "y", "z"].includes(axis) || !component || fields.has(axis)) {
+              throw syntaxError(".rotation3DEffect axis requires (x:y:z:) components", candidate.open)
+            }
+            fields.set(axis, lowerImplicitMemberShorthand(lowerShorthand(component)))
+          }
+          if (fields.size !== 3) throw syntaxError(".rotation3DEffect axis requires (x:y:z:) components", candidate.open)
+          return `{ ${[...fields].map(([axis, component]) => `${axis}: ${component}`).join(", ")} }`
+        }
+        throw syntaxError(`.${candidate.name} does not support labeled tuple arguments on the web.`, candidate.open)
       }
       if (/^\s*\{\s*[A-Za-z_$][A-Za-z0-9_$]*\s+in\b/.test(value)) return lowerCallback(value, true)
       if (candidate.name === "contentTransition") return lowerContentTransitionArgument(value)
@@ -714,6 +727,12 @@ function lowerNamedModifierCalls(source: string): string {
       if (!entry.label) continue
       if (named.has(entry.label)) throw syntaxError(`Duplicate labeled argument ${entry.label}: in .${candidate.name}(...)`, candidate.open)
       named.set(entry.label, lowerModifierValue(entry.value, entry.label))
+    }
+
+    if (candidate.name === "background" && named.has("in")) {
+      if (positional.length !== 1 || named.has("alignment")) {
+        throw syntaxError(".background with in: requires a style followed by the shape", candidate.open)
+      }
     }
 
     let lowered: string

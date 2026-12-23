@@ -108,7 +108,7 @@ function stackInitializers(name: string, optionsParameter: ReturnType<typeof ini
 }
 
 /** A stack hugs its content unless a child can accept the offered width. */
-const fillViewNames = new Set(["Color", "Rectangle", "Circle", "Capsule", "RoundedRectangle"])
+const fillViewNames = new Set(["Color", "Rectangle", "Circle", "Capsule", "RoundedRectangle", "Ellipse", "UnevenRoundedRectangle"])
 
 /** Whether a ZStack child is a fill View with no frame of its own. */
 function fillsOfferedSpace(child: ViewValue): boolean {

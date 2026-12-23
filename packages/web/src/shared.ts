@@ -9,6 +9,16 @@ import { colorMultiplyStyle } from "./visual-effects.js"
 import { keyframeAnimationRef } from "./element-motion.js"
 import { resolveTextType, textInputProps } from "./text-input.js"
 
+// Material paints are consumed by backgrounds and shapes. Apply a backdrop
+// filter to the painted box only, leaving its text and other content sharp.
+const materialPaints: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map([
+  ["-mun-ultra-thin-material", { background: "light-dark(#e9f8d63d, #25252558)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
+  ["-mun-thin-material", { background: "light-dark(#e9f8d65c, #28282888)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
+  ["-mun-regular-material", { background: "light-dark(#e9f8d67a, #2c2c2cb8)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
+  ["-mun-thick-material", { background: "light-dark(#edf8de99, #303030d6)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
+  ["-mun-ultra-thick-material", { background: "light-dark(#eef3e3c2, #343434f0)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
+])
+
 function alignmentCSSPosition(value: unknown, fallback = "center"): string {
   switch (value) {
     case "leading": return "left center"
@@ -246,7 +256,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
       style = { ...(gradient ? { "background-image": foreground, "background-clip": "text", "-webkit-background-clip": "text", color: "transparent" } : { color: foreground }), ...(modifier.arguments[1] !== undefined ? { "--mun-secondary-foreground": String(modifier.arguments[1]) } : {}), ...(modifier.arguments[2] !== undefined ? { "--mun-tertiary-foreground": String(modifier.arguments[2]) } : {}) }
       break
     }
-    case "background": style = typeof value === "string" ? { background: value, "background-position": alignmentCSSPosition(modifier.arguments[1]) } : {}; break
+    case "background": style = typeof value === "string" ? materialPaints.get(value) ?? { background: value, "background-position": alignmentCSSPosition(modifier.arguments[1]) } : {}; break
     case "opacity": {
       const opacity = typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1
       style = { opacity: String(opacity) }
@@ -325,9 +335,10 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "rotation3DEffect": {
       const axis = modifier.arguments[1] && typeof modifier.arguments[1] === "object" ? modifier.arguments[1] as { x?: unknown; y?: unknown; z?: unknown } : {}
       const perspective = finite(modifier.arguments[4], 1)
+      const distance = finite(modifier.arguments[5], 1000)
       const anchor = alignmentCSSPosition(modifier.arguments[2], "center center")
       const depth = finite(modifier.arguments[3], 0)
-      style = { transform: `${perspective > 0 ? `perspective(${Math.max(1, 1000 / perspective)}px) ` : ""}rotate3d(${finite(axis.x, 0)}, ${finite(axis.y, 0)}, ${finite(axis.z, 1)}, ${finite(value, 0)}deg)`, "transform-origin": depth ? `${anchor === "center" ? "center center" : anchor} ${depth}px` : anchor }
+      style = { transform: `${perspective > 0 ? `perspective(${Math.max(1, distance / perspective)}px) ` : ""}rotate3d(${finite(axis.x, 0)}, ${finite(axis.y, 0)}, ${finite(axis.z, 1)}, ${finite(value, 0)}deg)`, "transform-origin": depth ? `${anchor === "center" ? "center center" : anchor} ${depth}px` : anchor }
       break
     }
     case "contentShape": style = { ...(modifier.props as { style?: Record<string, string> } | null | undefined)?.style }; break
@@ -341,7 +352,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
       style = props && typeof props === "object" ? Object.fromEntries(Object.entries(props as Record<string, unknown>).map(([key, item]) => [cssPropertyName(key), String(item)])) : {}
       break
     }
-    case "fill": style = { background: String(value) }; break
+    case "fill": style = materialPaints.get(String(value)) ?? { background: String(value) }; break
     // CSS has no centered stroke; an inset border follows the shape's corner radius.
     case "stroke": case "strokeBorder": style = { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, "box-sizing": "border-box" }; break
     case "clipped": style = { overflow: "hidden" }; break
