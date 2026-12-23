@@ -5,4 +5,5 @@
  */
 import "./features/input.js"
 import "./features/dialogs.js"
+import "./features/text-input.js"
 import "./features/traits.js"

@@ -143,6 +143,7 @@ const WEB_FEATURES: readonly (readonly [name: string, mention: RegExp])[] = [
 const CORE_FEATURES: typeof WEB_FEATURES = [
   ["input", /onKeyPress|onContinuousHover|onExitCommand|\bfocused\b/],
   ["dialogs", /\bsheet\b|\balert\b|confirmationDialog|contextMenu/],
+  ["text-input", /textContentType|keyboardType|autocorrectionDisabled|textInputAutocapitalization|submitLabel|fieldName/],
   ["traits", /accessibility(?:Add|Remove)Traits/],
 ]
 const WEB_FEATURE_PREFIX = "virtual:mun-web/"

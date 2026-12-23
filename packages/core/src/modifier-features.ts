@@ -13,8 +13,10 @@ import { Feature } from "./feature.js"
  */
 export type InputModifiers = typeof import("./features/input.js").runtime
 export type DialogModifiers = typeof import("./features/dialogs.js").runtime
+export type TextInputModifiers = typeof import("./features/text-input.js").runtime
 export type TraitModifiers = typeof import("./features/traits.js").runtime
 
 export const inputModifiers = /* @__PURE__ */ new Feature<InputModifiers>()
 export const dialogModifiers = /* @__PURE__ */ new Feature<DialogModifiers>()
+export const textInputModifiers = /* @__PURE__ */ new Feature<TextInputModifiers>()
 export const traitModifiers = /* @__PURE__ */ new Feature<TraitModifiers>()

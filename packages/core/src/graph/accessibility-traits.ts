@@ -11,7 +11,7 @@
  * it means nothing (`.isSearchField` on a Button) logs one console warning.
  */
 import { webAccessibilityTraits } from "../web-accessibility-traits.js"
-import { isTraitModifier } from "./host-modifiers.js"
+import { isTraitModifier, requestedInputType } from "./host-modifiers.js"
 import { modifiedContent } from "./modifiers.js"
 import { isViewNode } from "./nodes.js"
 import type { ModifiableViewNode, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
@@ -23,8 +23,6 @@ interface TraitState {
   readonly removed: Set<string>
 }
 
-/** Mirrors `textTypeProp` in @mun-ui/web text-input.ts: a requested input type. */
-const requestedInputType = "data-mun-input-type"
 const textLikeTypes = new Set(["text", "email", "url", "tel", "search"])
 const selectableRoles = new Set(["tab", "option", "row", "gridcell", "treeitem", "columnheader", "rowheader"])
 

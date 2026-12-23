@@ -57,3 +57,6 @@ export function outermostWrapper(modifiers: readonly ViewModifierNode[]): number
 export function isTraitModifier(name: string): boolean {
   return name === "accessibilityAddTraits" || name === "accessibilityRemoveTraits"
 }
+
+/** Mirrors `textTypeProp` in @mun-ui/web text-input.ts: a requested input type. */
+export const requestedInputType = "data-mun-input-type"

@@ -2,7 +2,7 @@ import { applyEnvironment } from "../observation.js"
 import { focusedSceneValueView } from "../focused-scene.js"
 import "../all-features.js"
 import { withModifierFeature } from "../deferred-modifiers.js"
-import { dialogModifiers, inputModifiers, traitModifiers } from "../modifier-features.js"
+import { dialogModifiers, inputModifiers, textInputModifiers, traitModifiers } from "../modifier-features.js"
 import type { BindingRef } from "../state.js"
 import { lifecycleView, type TaskSignal } from "../lifecycle.js"
 import type { HoverPhase, KeyPressPhase } from "../input-events.js"
@@ -16,6 +16,7 @@ import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corner-smoothing.js"
 import { Font, Color, LinearGradient, shapeStyleCss, type ShapeStyle } from "../style.js"
 import { fillCirclePath, isTrimmedCircle, strokeCirclePath, trimCircle, type StrokeStyle } from "./circle-path.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
+import type { TextInputModifier } from "./text-input.js"
 import { memberName } from "./semantic-tags.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
@@ -315,6 +316,10 @@ function appendModifier(content: ViewNode, modifier: ViewModifierNode): Modifiab
   return Object.freeze(new ModifiedNode(chained ? content.content : content, Object.freeze(modifiers), modifier))
 }
 
+function textInput(content: ViewNode, name: TextInputModifier, value: unknown): ModifiableViewNode {
+  return withModifierFeature(textInputModifiers, content, (input, view) => input.textInputModifier(view, name, value))
+}
+
 // A private brand lets renderers read frozen, constructor-owned fields directly.
 // Foreign graphs and proxies (even proxies of these nodes) must still go
 // through descriptor inspection. Nested arrays are never implicitly trusted.
@@ -589,13 +594,13 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   // Mün lowers every bare `.default` to Animation.default; here it means PointerStyle.default.
   pointerStyle(this: ViewNode, style: unknown) { return applyModifier(this, "pointerStyle", [style === Animation.default ? "default" : style == null ? null : memberName(style) ?? style]) },
   // Text input semantics (web): see @mun-ui/web text-input.ts for the attribute tables.
-  textContentType(this: ViewNode, value: string | null) { return applyModifier(this, "textContentType", [value]) },
+  textContentType(this: ViewNode, value: string | null) { return textInput(this, "textContentType", value) },
   // Mün lowers every bare `.default` to Animation.default; here it means UIKeyboardType.default.
-  keyboardType(this: ViewNode, value: string) { return applyModifier(this, "keyboardType", [(value as unknown) === Animation.default ? "default" : value]) },
-  autocorrectionDisabled(this: ViewNode, disable = true) { return applyModifier(this, "autocorrectionDisabled", [disable]) },
-  textInputAutocapitalization(this: ViewNode, value: string | null) { return applyModifier(this, "textInputAutocapitalization", [value]) },
-  submitLabel(this: ViewNode, value: string) { return applyModifier(this, "submitLabel", [value]) },
-  fieldName(this: ViewNode, value: string | null) { return applyModifier(this, "fieldName", [value]) },
+  keyboardType(this: ViewNode, value: string) { return textInput(this, "keyboardType", (value as unknown) === Animation.default ? "default" : value) },
+  autocorrectionDisabled(this: ViewNode, disable = true) { return textInput(this, "autocorrectionDisabled", disable) },
+  textInputAutocapitalization(this: ViewNode, value: string | null) { return textInput(this, "textInputAutocapitalization", value) },
+  submitLabel(this: ViewNode, value: string) { return textInput(this, "submitLabel", value) },
+  fieldName(this: ViewNode, value: string | null) { return textInput(this, "fieldName", value) },
   accessibilityElement(this: ViewNode, children = "ignore") { return applyModifier(this, "accessibilityElement", [children]) },
   accessibilityAction(this: ViewNode, kind: string, action: () => void) { return applyModifier(this, "accessibilityAction", [kind, action]) },
   animation(this: ViewNode, animation?: Animation | null, value?: unknown) {

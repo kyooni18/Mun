@@ -6,7 +6,7 @@ import { textLayoutStyle } from "./text-layout-style.js"
 import { symbolRenderingProps } from "./symbols.js"
 import { keyframeAnimationRef, noteMatchedGeometry } from "./features.js"
 import { observeRotationExtent, rotationExtent } from "./rotation-perspective.js"
-import { resolveTextType, textInputProps } from "./text-input.js"
+import { resolveTextType } from "./text-input.js"
 
 function colorMultiplyStyle(value: unknown): Record<string, string> {
   const color = String(value)
@@ -692,6 +692,9 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "accessibilityHidden": return { "aria-hidden": Boolean(value) }
     // SwiftUI: "uniquely identifies the element"; also the id .accessibilityControls refers to.
     case "accessibilityIdentifier": return { "data-accessibility-id": String(value), id: String(value) }
+    // Resolved by core when the modifier was applied.
+    case "textContentType": case "keyboardType": case "autocorrectionDisabled":
+    case "textInputAutocapitalization": case "submitLabel": case "fieldName":
     case "accessibilityAddTraits": case "accessibilityRemoveTraits": return { ...(modifier.props ?? {}) } as Record<string, unknown>
     case "accessibilityExpanded": return { "aria-expanded": value ? "true" : "false" }
     case "accessibilityHasPopup": return { "aria-haspopup": value === false || value == null ? null : value === true ? "true" : String(value) }
@@ -705,7 +708,7 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "accessibilitySortPriority": return { "data-accessibility-sort-priority": String(finite(value, 0)) }
     case "accessibilityElement": return { role: value === "contain" ? "group" : undefined, "data-accessibility-children": String(value ?? "ignore") }
     case "accessibilityAction": return typeof modifier.arguments[1] === "function" ? { "data-accessibility-action": String(value), onClick: modifier.arguments[1] } : {}
-    default: return textInputProps(modifier.name, modifier.arguments) ?? {}
+    default: return {}
   }
 }
 
