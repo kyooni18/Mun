@@ -118,6 +118,39 @@ Semantic note: a row whose raw object is mutated directly, rather than through
 its State proxy, is not redrawn until its identity changes. Proxy mutations
 still invalidate every row.
 
+### Goal 1, second pass, 2026-12-24
+
+Interleaved Chromium runs of the build before and after (two runs of 9 mounts
+with 49 steady updates each; both medians shown, load average 3 to 4):
+
+| Steady update | Rows | Before | After | Vue |
+|---|---|---|---|---|
+| One row | 5k | 2.6, 2.6 | 1.1, 1.2 | 2.1, 2.0 |
+| One row, two updates in a burst | 5k | 3.8, 3.8 | 1.8, 1.8 | 2.1, 2.0 |
+| Select | 5k | 3.7, 3.5 | 1.3, 1.4 | 3.4, 3.5 |
+| One row | 10k | 3.8, 3.9 | 1.4, 1.4 | 2.5, 2.4 |
+| Select | 10k | 4.0, 2.5 | 1.8, 2.2 | 4.2, 4.0 |
+
+Mount, hydration and the first update after a mount did not move beyond noise.
+The comparison entry grew by 721 bytes gzip (136,775 → 137,496) and the heap by
+about 1% at 5k rows.
+
+The profile had two descriptor walks of the new array (ownership, then
+`ForEach`), a WeakMap lookup per row, and an entry, key string and occurrence
+count rebuilt per row. Now the ownership walk remembers the values it read and
+`ForEach` compares them with the array; a value at its previous index takes over
+the previous child without a lookup; and rows whose keys did not move are copied
+from the last render, so only differing rows are evaluated.
+
+The 1.0 ms target at 5k is missed by 0.1 to 0.2 ms. The largest remaining cost is
+following `nextSibling` through the rows to prove nobody moved them (about
+0.2 ms at 5k), then one ownership walk, one comparison and the app's own `map`.
+A mutation in place (`rows[i].label = …`) still re-evaluates every row.
+
+A non-enumerable named property on a plain dense array is no longer tracked for
+in-place mutation: finding one takes `Reflect.ownKeys`, which costs more than
+the rest of the walk.
+
 ### Goals 2 to 4: what changed
 
 Lazy rows were approved as a semantic change. A compiler-proven row (memo plus
