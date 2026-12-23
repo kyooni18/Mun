@@ -44,7 +44,10 @@ for (const name of frameworks) {
   // Entry plus any chunks it loads lazily.
   const files = readdirSync(join(out, name)).filter(file => file.endsWith(".js")).map(file => readFileSync(join(out, name, file)))
   const total = sizes => sizes.reduce((sum, size) => sum + size, 0)
-  results.bundle[name] = { entryGzip: gzipSync(readFileSync(join(out, name, "app.js")), { level: 9 }).length, bytes: total(files.map(code => code.length)), gzip: total(files.map(code => gzipSync(code, { level: 9 }).length)), chunks: files.length }
+  // The bundler may split the entry, so count every file it imports statically.
+  const entry = new Set(["app.js"])
+  for (const file of entry) for (const match of readFileSync(join(out, name, file), "utf8").matchAll(/^(?:import|export)\b[^"'()]*["']\.\/([^"']+)["']/gm)) entry.add(match[1])
+  results.bundle[name] = { entryGzip: total([...entry].map(file => gzipSync(readFileSync(join(out, name, file)), { level: 9 }).length)), bytes: total(files.map(code => code.length)), gzip: total(files.map(code => gzipSync(code, { level: 9 }).length)), chunks: files.length }
 }
 
 const { renderers: built } = await import(pathToFileURL(join(out, "ssr/ssr.js")).href)

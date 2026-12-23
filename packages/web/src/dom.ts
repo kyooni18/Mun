@@ -1360,6 +1360,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
           animation: context.activeTransaction?.animation,
         }
         void preloadContentTransitions()
+        motionFeature.preload()
         for (const node of outputNodes(content)) {
           if (node.nodeType === 1) runtime.contentTransitionStates.set(node, state)
         }
