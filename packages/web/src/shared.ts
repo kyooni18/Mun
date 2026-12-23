@@ -1,7 +1,7 @@
 import type { LazyMeasurementIndex } from "./lazy-index.js"
 import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, tabularDigitsMark, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING, brightnessFactors, ignoresSafeAreaStyle, lineLimits, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
-import { controlStyleProps } from "./control-styles.js"
+import { controlStyleProps } from "./control-style-names.js"
 import { textLayoutStyle } from "./text-layout-style.js"
 import { symbolRenderingProps } from "./symbols.js"
 import { keyframeAnimationRef, noteMatchedGeometry } from "./features.js"

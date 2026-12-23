@@ -1,4 +1,5 @@
 import type { Animation } from "@mun-ui/core/compat"
+import { styleSelector } from "./control-style-names.js"
 import type { DomLayoutBox, DomStyleMotionChange } from "./motion.js"
 
 /**
@@ -52,6 +53,7 @@ export class Feature<Runtime extends object> {
 
 export type MotionRuntime = typeof import("./features/motion.js").runtime
 export type ControlsRuntime = typeof import("./features/controls.js").runtime
+export type ControlStylesRuntime = typeof import("./features/control-styles.js").runtime
 export type PresentationRuntime = typeof import("./features/presentation.js").runtime
 export type CornersRuntime = typeof import("./features/corners.js").runtime
 export type EffectsRuntime = typeof import("./features/effects.js").runtime
@@ -61,6 +63,7 @@ export type TextLayoutRuntime = typeof import("./features/text-layout.js").runti
 // module that one app imports both ways.
 export const motionFeature = /* @__PURE__ */ new Feature<MotionRuntime>(() => import("./lazy/motion.js"))
 export const controlsFeature = /* @__PURE__ */ new Feature<ControlsRuntime>(() => import("./lazy/controls.js"))
+export const controlStylesFeature = /* @__PURE__ */ new Feature<ControlStylesRuntime>(() => import("./lazy/control-styles.js"))
 export const presentationFeature = /* @__PURE__ */ new Feature<PresentationRuntime>(() => import("./lazy/presentation.js"))
 export const cornersFeature = /* @__PURE__ */ new Feature<CornersRuntime>(() => import("./lazy/corners.js"))
 export const effectsFeature = /* @__PURE__ */ new Feature<EffectsRuntime>(() => import("./lazy/effects.js"))
@@ -145,6 +148,12 @@ export function syncBuiltinControls(element: Element): void {
 export function disposeBuiltinControls(element: Element): void {
   controlsFeature.forget(element)
   controlsFeature.runtime?.disposeBuiltinControls(element)
+}
+
+/** Installs one stylesheet per document, with the first element it has rules for. */
+export function syncControlStyles(element: Element): void {
+  if (controlStylesFeature.runtime) controlStylesFeature.runtime.syncControlStyles(element)
+  else if (element.matches(styleSelector)) controlStylesFeature.whenReady(element.ownerDocument, runtime => runtime.syncControlStyles(element))
 }
 
 export function activateWebPresentation(element: HTMLElement): void {

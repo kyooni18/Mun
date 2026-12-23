@@ -1,0 +1,73 @@
+import assert from "node:assert/strict"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import test from "node:test"
+import { chromium } from "@playwright/test"
+import { munPlugin } from "@mun-ui/vite"
+import { build, preview } from "vite"
+
+const root = fileURLToPath(new URL("../output/web-features/", import.meta.url))
+const page = {
+  // The plugin sees these names, so their code comes with the page.
+  mentioned: `import { Button, State, Text, VStack, defineView, initializer, withAnimation, Animation } from "@mun-ui/core/compat"
+import { mount } from "@mun-ui/web"
+const on = State(false)
+const App = defineView("App", { initializers: [initializer("App()", args => args.length === 0)], body: () => VStack(() => [
+  Button("Go", () => withAnimation(Animation.linear(2), () => { on.value = !on.value })),
+  Text("Box").opacity(on.value ? 0 : 1),
+]) })
+mount(App(), document.body)
+`,
+  // It cannot see these; the renderer has to fetch their code itself.
+  hidden: `import { Button, Text, VStack } from "@mun-ui/core/compat"
+import { mount } from "@mun-ui/web"
+const style = ["button", "Style"].join(""), popup = ["contextM", "enu"].join("")
+mount(VStack(() => [Button("Plain", () => {})[style]("borderedProminent"), Text("Target")[popup](() => [Button("Item", () => {})])]), document.body)
+`,
+}
+
+test("a production page has the features it mentions at once and fetches a missed one", { timeout: 60000 }, async () => {
+  rmSync(root, { recursive: true, force: true })
+  mkdirSync(root, { recursive: true })
+  for (const [name, source] of Object.entries(page)) {
+    writeFileSync(join(root, `${name}.ts`), source)
+    writeFileSync(join(root, `${name}.html`), `<!doctype html><body><script type="module" src="./${name}.ts"></script>`)
+  }
+  await build({ root, configFile: false, logLevel: "error", plugins: [munPlugin()], build: { rollupOptions: { input: Object.keys(page).map(name => join(root, `${name}.html`)) } } })
+  const entry = name => [...readFileSync(join(root, "dist", `${name}.html`), "utf8").matchAll(/assets\/([a-z-]+)-[\w-]+\.js/g)].map(match => match[1])
+  assert.ok(entry("mentioned").includes("motion"))
+  for (const missed of ["motion", "controls", "control-styles"]) assert.ok(!entry("hidden").includes(missed), missed)
+  const server = await preview({ root, configFile: false, logLevel: "error", preview: { port: 0, host: "127.0.0.1" } })
+  let browser
+  try {
+    browser = await chromium.launch({ headless: true, ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}) })
+    const open = async name => {
+      const tab = await browser.newPage()
+      const errors = []
+      tab.on("pageerror", error => errors.push(error.message))
+      await tab.goto(new URL(`${name}.html`, server.resolvedUrls.local[0]).href)
+      return { tab, errors }
+    }
+    const first = await open("mentioned")
+    await first.tab.getByRole("button", { name: "Go" }).click()
+    await first.tab.waitForTimeout(400)
+    const opacity = await first.tab.getByText("Box").evaluate(box => {
+      let value = 1
+      for (let at = box; at; at = at.parentElement) value *= Number(getComputedStyle(at).opacity)
+      return value
+    })
+    assert.ok(opacity > 0 && opacity < 1, `the first animation moves: ${opacity}`)
+    assert.deepEqual(first.errors, [])
+
+    const second = await open("hidden")
+    await second.tab.waitForSelector("style[data-mun-control-styles]", { state: "attached" })
+    await second.tab.waitForLoadState("networkidle")
+    await second.tab.getByText("Target").click({ button: "right" })
+    await second.tab.getByRole("button", { name: "Item" }).or(second.tab.getByRole("menuitem", { name: "Item" })).first().waitFor({ state: "visible", timeout: 5000 })
+    assert.deepEqual(second.errors, [])
+  } finally {
+    await browser?.close()
+    await server.close()
+  }
+})

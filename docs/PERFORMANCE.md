@@ -71,7 +71,7 @@ times. Baseline is `113ff70`.
 | 2. Hydrate | 1k | 8.3 | 2.7 | 1.2 | ≤ 10 | yes |
 | 2. Hydrate | 5k | 43–68 | 11.2 | 4.9 | ≤ 10 | no (A/B: 10.5) |
 | 3. Mount | 5k | 72–117 | 54.4 | 44.8 | ≤ 45 | no |
-| 4. Bundle, entry gzip KB | — | 148 | 104.6 | 28.4 | ≤ 60 | no |
+| 4. Bundle, entry gzip KB | — | 148 | 104.6 ([111.7 on 2026-12-24](#entry-bundle-2026-12-24)) | 28.4 | ≤ 60 | no |
 | Heap, KB | 5k | 3978 | 2551 | 4925 | below Vue | yes |
 | Heap, KB | 10k | — | 4456 | 9587 | below Vue | yes |
 
@@ -233,6 +233,64 @@ A patch to the row builds it the same way.
   itself, for example making hydration, controls and corners separate
   entries. That is an API change and was not made.
 
+## Entry bundle, 2026-12-24
+
+Modifiers are methods on View nodes, so a bundler cannot tell which ones an app
+uses, and every production entry carried the code behind all of them. The
+renderer now reaches seven parts through small slots in
+`packages/web/src/features.ts`. `munPlugin()` leaves them out of a client build
+and adds back the ones the app's source mentions. gzip bytes of the initial
+JavaScript, application build, `node benchmarks/bundle-size.mjs`:
+
+| App | Before | After |
+|---|---|---|
+| `hello` (VStack, Text, Button, State) | 144,090 | 99,265 |
+| `compare` (the benchmark rows) | 144,536 | 99,759 |
+
+The compare harness builds a library with whitespace kept, so its entry figure
+is higher: 138.2 KB before, 111.7 KB after. Vue's is 28.4. The 60 KB target is
+still missed.
+
+What left the `hello` entry, gzip bytes per module (each compressed alone, so
+they do not add up to the difference above):
+
+| Feature | Loaded when the source mentions | Modules |
+|---|---|---|
+| `motion` | animation, transition, transaction, keyframes, matched geometry, Toggle, Switch | web `motion` 5,628, `element-motion` 3,069, `path-interpolation` 1,958, `matched-geometry` 1,426, `transition` 1,154; animation `engine` 5,466, `path` 3,300, `color` 2,064, `transform` 1,895, `kinetics` 969, the rest about 5,000 |
+| `control-styles` | a named control style, control size, `redacted`, button roles, menus, dialogs, semantic host tags | `control-styles` 5,150 |
+| `controls` | Menu, context menu, RadioGroup, navigation | `controls` 2,413, `menu` 1,167 |
+| `text-layout` | `truncationMode`, `minimumScaleFactor`, `allowsTightening` | `text-layout` 2,496 |
+| `corners` | Capsule, rounded rectangles, continuous corners | core `corners` 2,233, `continuous-corners` 634 |
+| `effects` | scale, rotation, offset, transform, `colorMultiply`, `luminanceToAlpha`, scroll bounce | `visual-effects` 1,886 |
+| `presentation` | sheet, alert, dialog, popover, full-screen cover | `presentation` 1,782 |
+| none: only if imported | | `ssr` 2,979, core `router` 1,714, core `query` 928 |
+
+The slots add 1,455 bytes (`features`) that every app pays.
+
+- The names are matched as text in the app's modules and in packages that import
+  `@mun-ui/`. A needless match only costs bytes.
+- A feature the plugin missed, for example a modifier called by a computed name,
+  loads on first use. Menus, dialogs and styles appear when it arrives. An
+  animation that starts before that is applied without motion.
+- The dev server, SSR builds and builds without `munPlugin()` still have every
+  feature from the start.
+- To add a feature: a slot in `features.ts`, `features/<name>.ts`,
+  `lazy/<name>.ts`, a line in `all-features.ts`, and its names in `WEB_FEATURES`
+  in `packages/compiler/src/vite.ts`.
+
+What an app still pays for without using: the core side of the modifiers
+(`graph/modifiers` 6.0 KB, `initializers` 4.8, `modifier-boxes` 4.5, input
+events 1.4, focus 1.0, dialogs 1.0) and small renderer parts (accessibility 1.6,
+hydration 1.4, text input 1.2, lazy rows 2.5). The core parts run inside a View's
+body, which cannot wait for a download, so a missed name there would be an error
+instead of a short delay. The largest used parts are `dom` 16.9, `shared` 8.6 and
+`dom-collections` 7.4.
+
+Rendering did not change: with the runs' order swapped, 5,000 rows mount in
+46.5 and 45.9 ms (46.5 and 46.0 before), hydrate in 7.6 and 7.6 (7.6 and 7.5),
+and the heap is 13 KB smaller. `benchmarks/modifiers.mjs` is within 3% at
+10,000 items.
+
 ## What changed
 
 - Updated View bodies patch the live DOM; no candidate DOM is built.
@@ -293,9 +351,6 @@ A patch to the row builds it the same way.
   seven runs were 8.9 -> 9.0 ms for a compiled full update, 10.1 -> 10.8 ms for static hydration and
   12.0 -> 12.3 ms for hydration with State, with overlapping ranges. A shadow on a View that paints no
   box of its own is now a `drop-shadow()` filter. Its paint cost was not measured.
-- **Bundle:** the Web renderer statically imports GPU island (about 11 KB gzip)
-  and content transition (about 7 KB) support. Loading them lazily would change
-  mount timing.
 - The Mün React and Vue adapters mount and hydrate faster than Mün's own Web
   renderer (19 and 22 ms hydration against 43 ms), which points at overhead in
   the Web renderer itself.

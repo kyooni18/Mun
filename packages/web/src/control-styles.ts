@@ -1,26 +1,5 @@
 import { Color } from "@mun-ui/core"
-
-/** Named browser themes. These preserve native HTML controls and their input semantics. */
-const supportedStyles = {
-  controlSize: ["mini", "small", "regular", "large", "extraLarge"],
-  buttonStyle: ["automatic", "plain", "borderless", "bordered", "borderedProminent", "link"],
-  toggleStyle: ["automatic", "checkbox", "switch"],
-  pickerStyle: ["automatic", "menu", "segmented", "radioGroup", "inline", "palette"],
-  textFieldStyle: ["automatic", "plain", "roundedBorder"],
-  formStyle: ["automatic", "columns", "grouped"],
-  textEditorStyle: ["automatic", "plain"],
-  listStyle: ["automatic", "plain", "inset", "grouped", "insetGrouped", "sidebar"],
-  labelStyle: ["automatic", "titleAndIcon", "titleOnly", "iconOnly"],
-  progressViewStyle: ["automatic", "linear", "circular"],
-} as const
-
-type StyleName = keyof typeof supportedStyles
-const attribute = (name: string): string => `data-mun-${name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`
-
-/** Unknown names remain inert metadata, preserving old compatibility-only modifiers. */
-export function controlStyleProps(name: string, value: unknown): Record<string, unknown> {
-  return Object.hasOwn(supportedStyles, name) ? { [attribute(name)]: String(value) } : {}
-}
+import { attribute, styleSelector, supportedStyles, type StyleName } from "./control-style-names.js"
 
 function theme(name: StyleName, value: string, declarations: Record<string, string>): string {
   return `[${attribute(name)}="${value}"]{${Object.entries(declarations).map(([key, item]) => `--mun-${key}:${item}`).join(";")}}`
@@ -262,12 +241,6 @@ export const controlStylesCSS = [
 ].join('\n')
 
 const installed = new WeakSet<Document>()
-// Match markers in one DOM call until the sheet has been installed.
-const styleSelector = [
-  ...Object.keys(supportedStyles).map(attribute),
-  "data-mun-role", "data-mun-tag", "data-mun-presentation", "data-mun-menu-content",
-  "data-mun-image-scale", "data-mun-container-frame", "data-mun-button-border-shape", "data-mun-redaction",
-].map(name => `[${name}]`).join(",")
 /** A single scoped sheet; no observers, layout reads, or extra input/reconciliation layer. */
 export function syncControlStyles(element: Element): void {
   const document = element.ownerDocument

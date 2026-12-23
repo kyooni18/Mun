@@ -5,6 +5,7 @@
  */
 import "./features/motion.js"
 import "./features/controls.js"
+import "./features/control-styles.js"
 import "./features/presentation.js"
 import "./features/corners.js"
 import "./features/effects.js"

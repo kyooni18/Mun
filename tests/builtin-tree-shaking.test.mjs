@@ -71,10 +71,10 @@ async function features(name, app) {
 }
 
 test('an app pays up front only for the renderer features it mentions', { timeout: 120_000 }, async () => {
-  const all = ['controls', 'corners', 'effects', 'motion', 'presentation', 'text-layout']
+  const all = ['control-styles', 'controls', 'corners', 'effects', 'motion', 'presentation', 'text-layout']
   assert.deepEqual(await features('features-plain', variant()), { first: [], later: all })
   assert.deepEqual(await features('features-used', variant('Menu("More") { Text("One") }', '.animation(.default, value: count)')), {
-    first: ['controls', 'motion'],
-    later: all.filter(name => name !== 'controls' && name !== 'motion'),
+    first: ['control-styles', 'controls', 'motion'],
+    later: all.filter(name => !name.startsWith('control') && name !== 'motion'),
   })
 })

@@ -128,6 +128,8 @@ const WEB_FEATURES: readonly (readonly [name: string, mention: RegExp])[] = [
   // Both switches animate without being asked to.
   ["motion", /animat|transition|transaction|matchedGeometry|keyframe|\b(?:Toggle|Switch)\b/i],
   ["controls", /\bMenu\b|contextMenu|RadioGroup|\bNavigation[A-Z]/],
+  // The stylesheet of named control styles, also behind menus, dialogs and semantic host tags.
+  ["control-styles", /(?:button|toggle|picker|form|textField|textEditor|list|label|progressView)Style|controlSize|imageScale|containerRelativeFrame|buttonBorderShape|redacted|\bdestructive\b|\bcancel\b|accessibility(?:Heading|Container)|[mM]enu\b|\b[sS]heet\b|\b[aA]lert\b|[cC]onfirmationDialog|\b[pP]opover\b|fullScreenCover/],
   ["presentation", /\bsheet\b|\bSheet\b|\balert\b|\bAlert\b|[cC]onfirmationDialog|\b[pP]opover\b|fullScreenCover/],
   ["corners", /\bCapsule\b|\bcapsule\b|RoundedRectangle|roundedRectangle|[cC]ontinuous/],
   ["effects", /colorMultiply|luminanceToAlpha|scrollBounceBehavior|scaleEffect|rotationEffect|rotation3DEffect|\.offset\s*\(|transformEffect|projectionEffect/],
