@@ -137,10 +137,16 @@ const WEB_FEATURES: readonly (readonly [name: string, mention: RegExp])[] = [
   // Rows patched one by one; also hosts whose children come from an array.
   ["collections", /ForEach|\bList\b|\.map\s*\(/],
 ]
+/** The same for modifiers whose code lives in `@mun-ui/core`. A missed one shows its content unmodified until it loads. */
+const CORE_FEATURES: typeof WEB_FEATURES = [
+  ["input", /onKeyPress|onContinuousHover|onExitCommand|\bfocused\b/],
+  ["dialogs", /\bsheet\b|\balert\b|confirmationDialog|contextMenu/],
+]
 const WEB_FEATURE_PREFIX = "virtual:mun-web/"
+const CORE_FEATURE_PREFIX = "virtual:mun-core/"
 const MISSING_WEB_FEATURE = "\0mun-web-feature-missing"
 
-const ALL_WEB_FEATURES_RE = /[\\/]web[\\/]dist[\\/]all-features\.js$/
+const ALL_FEATURES_RE = /[\\/](?:web|core)[\\/]dist[\\/]all-features\.js$/
 
 const ownPackages = new Map<string, boolean>()
 /** Mün's own packages define every feature's names without using them. */
@@ -167,8 +173,9 @@ function webFeatureImports(source: string, id: string): string {
     if (!HOST_SCRIPT_RE.test(fileName) || !source.includes("@mun-ui/")) return ""
     if (/[\\/](?:node_modules|dist)[\\/]/.test(fileName) && isMunPackage(dirname(fileName))) return ""
   }
-  return WEB_FEATURES.filter(([, mention]) => mention.test(source))
-    .map(([name]) => `\nimport ${JSON.stringify(WEB_FEATURE_PREFIX + name)}`).join("")
+  const imports = (features: typeof WEB_FEATURES, prefix: string): string => features.filter(([, mention]) => mention.test(source))
+    .map(([name]) => `\nimport ${JSON.stringify(prefix + name)}`).join("")
+  return imports(CORE_FEATURES, CORE_FEATURE_PREFIX) + imports(WEB_FEATURES, WEB_FEATURE_PREFIX)
 }
 
 interface ResolveContext {
@@ -340,10 +347,11 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
       return context.modules
     },
     async resolveId(this: ResolveContext, source: string) {
-      if (!source.startsWith(WEB_FEATURE_PREFIX)) return undefined
-      // Beside the renderer the app really uses, also when an alias points it elsewhere.
-      const renderer = await this.resolve("@mun-ui/web", join(buildRoot ?? ".", "index.html"), { skipSelf: true })
-      const feature = renderer && join(dirname(renderer.id.split("?", 1)[0]), "features", `${source.slice(WEB_FEATURE_PREFIX.length)}.js`)
+      const prefix = [WEB_FEATURE_PREFIX, CORE_FEATURE_PREFIX].find(prefix => source.startsWith(prefix))
+      if (!prefix) return undefined
+      // Beside the package the app really uses, also when an alias points it elsewhere.
+      const entry = await this.resolve(prefix === CORE_FEATURE_PREFIX ? "@mun-ui/core" : "@mun-ui/web", join(buildRoot ?? ".", "index.html"), { skipSelf: true })
+      const feature = entry && join(dirname(entry.id.split("?", 1)[0]), "features", `${source.slice(prefix.length)}.js`)
       // Without one (a React or Vue host, or an older web renderer) there is nothing to load.
       if (!feature || !existsSync(feature)) return MISSING_WEB_FEATURE
       return { id: feature.replace(/\\/g, "/"), moduleSideEffects: true }
@@ -354,7 +362,7 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
     transform(source: string, id: string, transformOptions?: { ssr?: boolean }) {
       const result = transform(source, id)
       if (buildRoot === undefined || transformOptions?.ssr) return result
-      if (ALL_WEB_FEATURES_RE.test(id)) return { code: "export {}", map: null }
+      if (ALL_FEATURES_RE.test(id)) return { code: "export {}", map: null }
       // Appended, so the source keeps its positions and its map.
       const imports = webFeatureImports(source, id)
       return imports ? { code: (result?.code ?? source) + imports, map: result?.map ?? null } : result

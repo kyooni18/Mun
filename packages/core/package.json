@@ -74,7 +74,10 @@
   "dependencies": {
     "@mun-ui/execution": "workspace:*"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/all-features.js",
+    "./dist/features/*.js"
+  ],
   "publishConfig": {
     "access": "public"
   }

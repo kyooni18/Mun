@@ -69,15 +69,15 @@ async function features(name, app) {
     chunks.get(file).imports.forEach(visit)
   }
   for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName)
-  const names = files => files.flatMap(file => Object.keys(chunks.get(file).modules)).map(id => /\/web\/dist\/features\/([\w-]+)\.js$/.exec(id)?.[1]).filter(Boolean).sort()
+  const names = files => files.flatMap(file => Object.keys(chunks.get(file).modules)).map(id => /\/(?:web|core)\/dist\/features\/([\w-]+)\.js$/.exec(id)?.[1]).filter(Boolean).sort()
   return { first: names([...reached]), later: names([...chunks.keys()].filter(file => !reached.has(file))) }
 }
 
 test('an app pays up front only for the renderer features it mentions', { timeout: 120_000 }, async () => {
-  const all = ['collections', 'control-styles', 'controls', 'corners', 'effects', 'motion', 'presentation', 'text-layout']
+  const all = ['collections', 'control-styles', 'controls', 'corners', 'dialogs', 'effects', 'input', 'motion', 'presentation', 'text-layout']
   assert.deepEqual(await features('features-plain', variant()), { first: [], later: all })
-  assert.deepEqual(await features('features-used', variant('Menu("More") { ForEach(["One", "Two"]) { name in Text(name) } }', '.animation(.default, value: count)')), {
-    first: ['collections', 'control-styles', 'controls', 'motion'],
-    later: ['corners', 'effects', 'presentation', 'text-layout'],
+  assert.deepEqual(await features('features-used', variant('Menu("More") { ForEach(["One", "Two"]) { name in Text(name) } }', '.animation(.default, value: count).onKeyPress(.space) { count += 1 }')), {
+    first: ['collections', 'control-styles', 'controls', 'input', 'motion'],
+    later: ['corners', 'dialogs', 'effects', 'presentation', 'text-layout'],
   })
 })

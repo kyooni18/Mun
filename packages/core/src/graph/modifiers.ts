@@ -1,9 +1,10 @@
 import { applyEnvironment } from "../observation.js"
 import { focusedSceneValueView } from "../focused-scene.js"
-import { exitCommandView, focusedView } from "../focus-state.js"
+import "../all-features.js"
+import { dialogModifiers, inputModifiers, withModifierFeature } from "../deferred-modifiers.js"
 import type { BindingRef } from "../state.js"
 import { lifecycleView, type TaskSignal } from "../lifecycle.js"
-import { continuousHoverView, keyPressView, type HoverPhase, type KeyPressPhase } from "../input-events.js"
+import type { HoverPhase, KeyPressPhase } from "../input-events.js"
 import { Animation } from "../animation.js"
 import type { FrameOptions } from "../layout.js"
 import { Transition } from "../transition.js"
@@ -19,8 +20,6 @@ import { memberName } from "./semantic-tags.js"
 import { frameProposal } from "./proposal.js"
 import { resolveBuilderInput } from "./initializers.js"
 import { isViewNode, viewElement, viewFragment } from "./nodes.js"
-import { withContextMenu } from "./context-menu.js"
-import { withAlert, withConfirmationDialog, withSheet } from "./presentation-dialogs.js"
 import type { AxisSet, ClassValue, ContentModifier, Length, ModifiableViewNode, Modifiers, OffsetValue, ScaleEffectValue, ViewGraphChild, ViewGraphValue, ViewModifierNode, ViewNode } from "./types.js"
 
 const decoratedNodes = new WeakMap<object, ModifiableViewNode>()
@@ -385,8 +384,8 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
     return lifecycleView(this, { kind: "change", value, action, initial })
   },
   /** Runs when no focused control uses the key; the View itself needs no focus. */
-  onKeyPress(this: ViewNode, key: string, action: () => unknown, phases?: KeyPressPhase | readonly KeyPressPhase[]) { return keyPressView(this, key, action, phases) },
-  onContinuousHover(this: ViewNode, action: (phase: HoverPhase) => unknown) { return continuousHoverView(this, action) },
+  onKeyPress(this: ViewNode, key: string, action: () => unknown, phases?: KeyPressPhase | readonly KeyPressPhase[]) { return withModifierFeature(inputModifiers, this, (input, view) => input.keyPressView(view, key, action, phases)) },
+  onContinuousHover(this: ViewNode, action: (phase: HoverPhase) => unknown) { return withModifierFeature(inputModifiers, this, (input, view) => input.continuousHoverView(view, action)) },
   /** `.environment(model)` keys an observable object by its class; `.environment(\\.key, value)` sets a key path. */
   environment(this: ViewNode, keyOrObject: unknown, ...value: unknown[]) {
     if (value.length > 0) applyEnvironment(this, keyOrObject, value[0])
@@ -395,8 +394,8 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   },
   focusedSceneValue(this: ViewNode, key: string, value: unknown) { return focusedSceneValueView(this, key, value) },
   /** SwiftUI `.focused($flag)` / `.focused($field, equals: value)`. */
-  focused(this: ViewNode, binding: BindingRef<unknown>, equals?: unknown) { return focusedView(this, binding, equals) },
-  onExitCommand(this: ViewNode, action: () => unknown) { return exitCommandView(this, action) },
+  focused(this: ViewNode, binding: BindingRef<unknown>, equals?: unknown) { return withModifierFeature(inputModifiers, this, (input, view) => input.focusedView(view, binding, equals)) },
+  onExitCommand(this: ViewNode, action: () => unknown) { return withModifierFeature(inputModifiers, this, (input, view) => input.exitCommandView(view, action)) },
   gap(this: ViewNode, value: Length) { return applyModifier(this, "gap", [value]) },
   frame(this: ViewNode, authored: FrameOptions = {}) {
     // JavaScript callers write SwiftUI's `.infinity` as the number Infinity.
@@ -474,13 +473,13 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
     return applyModifier(this, "overlay", layer ? [layerView(layer.content), layer.alignment, frameProposal(this, undefined)] : [layerView(value), alignment, frameProposal(this, undefined)])
   },
   /** `.sheet(isPresented:) { }`: present content in a modal dialog while the binding is true. */
-  sheet(this: ViewNode, ...args: unknown[]) { return withSheet(this, args) },
+  sheet(this: ViewNode, ...args: unknown[]) { return withModifierFeature(dialogModifiers, this, (dialogs, view) => dialogs.withSheet(view, args)) },
   /** `.alert(_:isPresented:) { actions }`. */
-  alert(this: ViewNode, ...args: unknown[]) { return withAlert(this, args) },
+  alert(this: ViewNode, ...args: unknown[]) { return withModifierFeature(dialogModifiers, this, (dialogs, view) => dialogs.withAlert(view, args)) },
   /** `.confirmationDialog(_:isPresented:titleVisibility:) { actions }`, with an optional message builder. */
-  confirmationDialog(this: ViewNode, ...args: unknown[]) { return withConfirmationDialog(this, args) },
+  confirmationDialog(this: ViewNode, ...args: unknown[]) { return withModifierFeature(dialogModifiers, this, (dialogs, view) => dialogs.withConfirmationDialog(view, args)) },
   /** `.contextMenu { }`: a menu opened by secondary click. */
-  contextMenu(this: ViewNode, ...args: unknown[]) { return withContextMenu(this, args) },
+  contextMenu(this: ViewNode, ...args: unknown[]) { return withModifierFeature(dialogModifiers, this, (dialogs, view) => dialogs.withContextMenu(view, args)) },
   /** `.keyboardShortcut(.defaultAction / .cancelAction)`: Return or Escape in the enclosing dialog presses this button. */
   keyboardShortcut(this: ViewNode, shortcut: unknown) {
     if (shortcut !== "defaultAction" && shortcut !== "cancelAction") throw new TypeError(".keyboardShortcut supports .defaultAction and .cancelAction")

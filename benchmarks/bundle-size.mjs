@@ -17,6 +17,7 @@ function pieces(code, map) {
   const lines = code.split("\n")
   const out = new Map()
   let source = 0
+  if (!map) return []
   map.mappings.split(";").forEach((line, row) => {
     let column = 0
     let open

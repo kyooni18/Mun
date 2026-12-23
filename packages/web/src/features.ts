@@ -1,4 +1,5 @@
 import type { Animation } from "@mun-ui/core/compat"
+import { Feature } from "@mun-ui/core/internal/runtime"
 import { styleSelector } from "./control-style-names.js"
 import type { DomLayoutBox, DomStyleMotionChange } from "./motion.js"
 
@@ -14,42 +15,6 @@ import type { DomLayoutBox, DomStyleMotionChange } from "./motion.js"
  * waits for it, and an animation that starts before it has loaded is applied
  * without motion.
  */
-export class Feature<Runtime extends object> {
-  runtime: Runtime | undefined
-  private loading = false
-  private readonly waiting = new Map<object, (runtime: Runtime) => void>()
-
-  constructor(private readonly load: () => Promise<unknown>) {}
-
-  install(runtime: Runtime): void {
-    if (this.runtime) return
-    this.runtime = runtime
-    const waiting = [...this.waiting.values()]
-    this.waiting.clear()
-    for (const run of waiting) run(runtime)
-  }
-
-  preload(): void {
-    if (this.runtime || this.loading) return
-    this.loading = true
-    this.load().catch(error => {
-      // A later use tries again, for example once the network is back.
-      this.loading = false
-      console.error("[mun] a renderer feature failed to load", error)
-    })
-  }
-
-  /** Runs once the feature is installed; the latest call per key wins. */
-  whenReady(key: object, run: (runtime: Runtime) => void): void {
-    if (this.runtime) { run(this.runtime); return }
-    this.waiting.set(key, run)
-    this.preload()
-  }
-
-  forget(key: object): void {
-    if (this.waiting.size > 0) this.waiting.delete(key)
-  }
-}
 
 export type MotionRuntime = typeof import("./features/motion.js").runtime
 export type ControlsRuntime = typeof import("./features/controls.js").runtime

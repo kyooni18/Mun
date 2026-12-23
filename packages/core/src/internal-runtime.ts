@@ -25,6 +25,7 @@ export { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "./inte
 export { pointerStyleCursor, pointerStyleCursors } from "./pointer-style.js"
 export { mapStateArrayData, reactiveIdentity, reactiveMutationVersion } from "./state.js"
 export { collectionCount, collectionIsEmpty } from "./collection-members.js"
+export { Feature } from "./feature.js"
 export { withFocusedScene, type FocusedSceneContext } from "./focused-scene.js"
 export { sameEnvironment } from "./observation.js"
 export { appStorageBinding } from "./app-storage.js"
