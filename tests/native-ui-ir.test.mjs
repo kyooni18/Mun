@@ -1207,3 +1207,14 @@ test("comments between modifiers do not change the native program", () => {
 export default Note()`, "Note.mun")
   assert.deepEqual(program(["// It's (not) .bold()", "/* { */"]).root.child, program(["", ""]).root.child)
 })
+
+test("an action's let snapshots its value; computed Font and Animation name the replacement", () => {
+  const view = body => `@main\nstruct A: View {\n  @State var n: Int = 1\n  @State var old: Int = 0\n  var body: some View {\n    ${body}\n  }\n}\n`
+  const program = compileMunUiProgram(view(`Button("b") {\n let a = n\n n = a + 1\n old = a\n }`), "A.mun")
+  const local = program.states.find(state => state.name.startsWith("$local.a."))
+  assert.deepEqual(program.root.child.action.actions.map(action => action.value.state ?? action.value.left.state), [
+    "@component/entry/A/n", local.name, local.name,
+  ])
+  assert.throws(() => compileMunUiProgram(view(`Button("b") {\n let a = n\n a += 1\n }`), "A.mun"), /'a' is a let constant/)
+  assert.throws(() => compileMunUiProgram(view(`Text("a").font(n > 1 ? .title : .caption)`), "A.mun"), /one `if` branch per value/)
+})

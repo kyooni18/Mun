@@ -160,6 +160,9 @@ export function resolveContractCall<A extends ContractArgument>(
   throw new SyntaxError(contractDiagnostic(symbols, supplied, context, result.failure.kind === "ambiguous"))
 }
 
+/** The replacement for a computed argument that native reads at compile time. */
+export const oneBranchPerValue = "Write one `if` branch per value, each with a literal."
+
 function contractDiagnostic(
   symbols: readonly SemanticInitializerSymbol[],
   supplied: readonly ContractArgument[],
@@ -186,8 +189,8 @@ function contractDiagnostic(
     if (reason) return `${call} does not match ${displaySignature(context.owner, candidate.signature, context.kind)}: ${reason}. ${list}`
   }
   // The labels fit, so a value's argument is what native cannot read: it is lowered statically.
-  const computed = context.kind === "value" ? supplied.find(argument => argument.type === undefined || argument.type === "dynamic") : undefined
-  if (computed) return `${call} needs literal arguments: ${computed.label ? `'${computed.label}:'` : "its argument"} is computed, and native reads ${context.owner} values at compile time. ${list}`
+  const computed = context.kind !== "view" ? supplied.find(argument => !argument.trailing && (argument.type === undefined || argument.type === "dynamic")) : undefined
+  if (computed) return `${call} needs literal arguments: ${computed.label ? `'${computed.label}:'` : "its argument"} is computed, and native reads ${context.kind === "value" ? `${context.owner} values` : "it"} at compile time. ${oneBranchPerValue} ${list}`
   return `${call} does not match a supported signature. ${list}`
 }
 

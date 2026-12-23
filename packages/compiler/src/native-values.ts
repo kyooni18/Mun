@@ -13,7 +13,7 @@ import {
   swiftUIApiManifest,
 } from "@mun-ui/core/swiftui-manifest"
 import { parseMunBuilder, type MunArgument } from "./ast.js"
-import { resolveContractCall, type ContractArgument } from "./native-contract.js"
+import { oneBranchPerValue, resolveContractCall, type ContractArgument } from "./native-contract.js"
 import { splitTopLevel } from "./scanner.js"
 
 /**
@@ -326,6 +326,7 @@ function resolveSignature(type: string, member: MemberSegment): { readonly signa
 
 /** A static SwiftUI Animation (`.easeInOut(duration: 0.3)`, `Animation.spring.delay(1)`). */
 export function lowerAnimationValue(source: string): Animation {
+  rejectChoice(source, "Animation")
   const chain = parseMemberChain(source)
   if (!chain || (chain.owner !== undefined && chain.owner !== "Animation") || chain.ownerCall || chain.members.length === 0) {
     throw new SyntaxError(`Expected a SwiftUI Animation such as .easeInOut(duration: 0.3): ${source}`)
@@ -501,6 +502,7 @@ const fontDesigns: readonly MunUiFontDesign[] = ["default", "monospaced", "round
 
 /** A static `Font.Weight` (`.semibold`, `Font.Weight.bold`). */
 export function lowerFontWeight(source: string): number {
+  rejectChoice(source, "Font.Weight")
   const name = source.trim().replace(/^(?:Font\.)?(?:Weight)?\./, "")
   const weight = fontWeights[name]
   if (weight === undefined) throw new SyntaxError(`Font.Weight must be one of ${Object.keys(fontWeights).map(item => `.${item}`).join(", ")}: ${source}`)
@@ -509,6 +511,7 @@ export function lowerFontWeight(source: string): number {
 
 /** A static SwiftUI Font (`.title`, `Font.headline`, `.system(size: 13, weight: .bold, design: .monospaced)`). */
 export function lowerFontValue(source: string): MunUiTypography {
+  rejectChoice(source, "Font")
   const chain = parseMemberChain(source)
   if (!chain || (chain.owner !== undefined && chain.owner !== "Font") || chain.ownerCall || chain.members.length !== 1) {
     throw new SyntaxError(`Font must be a semantic style such as .title or .system(size:weight:design:): ${source}`)
@@ -554,3 +557,10 @@ export function nativeValueImplementations(): readonly string[] {
 }
 
 export type { MunUiTransition }
+
+/** `condition ? .a : .b` at the top level, which a compile-time value cannot be. */
+function rejectChoice(source: string, what: string): void {
+  if (/\s\?\s/.test(source.replace(/\([\s\S]*\)/, ""))) {
+    throw new SyntaxError(`${what} is chosen at run time, and native reads ${what} values at compile time. ${oneBranchPerValue} Received: ${source}`)
+  }
+}

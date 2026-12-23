@@ -61,7 +61,7 @@ import {
 } from "./semantic.js"
 import { splitStatements, splitTopLevel } from "./scanner.js"
 import { findMatchingParenthesis, splitViewChain, collectStructDeclarations, type UiIdentityPath, type UiStateIdentityPath, identityPathKey, childIdentityPath, nodeIdentityPathForModifiers, stateIdentityPathForModifiers, type NativeCallContext, argumentSource, argumentClosure, staticTitle, flexibleBoth, stackChildren, inheritTypography, nativeViews, windowSymbols, type ModifierStep, NodeComposer, nativeModifiers, unsupportedModifier, unsupportedView } from "./ui-ir-nodes.js"
-import { emptyBindings, parsedExpressionLimit, assertWellFormedValueSource, componentSemanticArgument, bindingTypeMatches, stateTypeMap, bindingStateExpression, initializerDefaultSources, explicitInitializerAssignments, stateDeclarations, entryName, animationPlan } from "./ui-ir-expressions.js"
+import { emptyBindings, parsedExpressionLimit, assertWellFormedValueSource, componentSemanticArgument, bindingTypeMatches, stateTypeMap, bindingStateExpression, initializerDefaultSources, explicitInitializerAssignments, stateDeclarations, entryName, animationPlan, localStatePrefix } from "./ui-ir-expressions.js"
 import { literal, lowerValueExpression } from "./ui-ir-expressions.js"
 export { literal, parsedExpressionCacheStats, keyPathFromSource, lowerValueExpression, numberValue, bindingState, actionFromClosure, lowerTransition } from "./ui-ir-expressions.js"
 
@@ -1241,6 +1241,19 @@ function assertNoCustomLayout(source: string, fileName: string): void {
   )
 }
 
+/** The hidden states that the actions of a lowered tree write their `let` constants to. */
+function actionLocalStates(root: unknown): MunUiState[] {
+  const names = new Set<string>()
+  const visit = (value: unknown): void => {
+    if (typeof value !== "object" || value === null) return
+    const { kind, state } = value as { kind?: unknown; state?: unknown }
+    if (kind === "set-state" && typeof state === "string" && state.startsWith(localStatePrefix)) names.add(state)
+    for (const nested of Object.values(value)) visit(nested)
+  }
+  visit(root)
+  return [...names].map(name => ({ name, initial: null }))
+}
+
 function lowerMunUiProgram(
   source: string,
   fileName: string,
@@ -1282,7 +1295,7 @@ function lowerMunUiProgram(
       version: 1,
       sourceLanguage: "mun",
       entry: entry.name,
-      states: lowerer.states(),
+      states: [...lowerer.states(), ...actionLocalStates(root)],
       root,
     },
     lowerer,

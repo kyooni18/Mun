@@ -771,14 +771,41 @@ function conditionalAction(source: string, bindings: UiBindings): MunUiAction {
   }
 }
 
+/** Prefix of the hidden states that hold an action's `let` constants. */
+export const localStatePrefix = "$local."
+
+/**
+ * `let name = value` snapshots the value into a hidden state when the statement
+ * runs, so a later write to a state the value reads does not change it.
+ */
+function actionSequence(statements: readonly string[], body: string, bindings: UiBindings): MunUiAction {
+  const scope = new Map(bindings)
+  let hash = 5381
+  for (let index = 0; index < body.length; index += 1) hash = (Math.imul(hash, 33) ^ body.charCodeAt(index)) >>> 0
+  const declared = new Set<string>()
+  const actions = statements.map((statement): MunUiAction => {
+    if (!/^let\b/.test(statement)) return actionFromClosure(statement, scope)
+    const local = /^let\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=]+?)?=(?!=)\s*([\s\S]+?);?$/.exec(statement)
+    if (!local) throw new SyntaxError(`Native actions support 'let name = value' only: ${statement}`)
+    const [, name, value] = local
+    if (declared.has(name)) throw new SyntaxError(`'${name}' is declared twice in this action: ${statement}`)
+    declared.add(name)
+    const state = `${localStatePrefix}${name}.${hash.toString(36)}`
+    const action: MunUiAction = { kind: "set-state", state, value: lowerValueExpression(value, scope) }
+    scope.set(name, { kind: "state", state })
+    return action
+  })
+  return { kind: "sequence", actions }
+}
+
 export function actionFromClosure(source: string, bindings: UiBindings = emptyBindings): MunUiAction {
   const body = source.trim().replace(/;$/, "").trim()
   const statements = actionStatements(body)
-  if (statements.length !== 1) {
-    return { kind: "sequence", actions: statements.map(statement => actionFromClosure(statement, bindings)) }
-  }
+  // A lone `let` still goes through the sequence, so its value is checked.
+  if (statements.length !== 1 || /^let\b/.test(statements[0])) return actionSequence(statements, body, bindings)
   if (/^if\b/.test(statements[0] ?? "")) return conditionalAction(statements[0], bindings)
-  const actionProgram = parseMunBuilder(body)
+  // The parser reads `withAnimation { }` only with its parentheses.
+  const actionProgram = parseMunBuilder(body.replace(/^withAnimation\s*\{/, "withAnimation() {"))
   if (actionProgram.statements.length === 1) {
     const statement = actionProgram.statements[0]
     if (statement.kind === "call" && statement.callee === "withAnimation" && statement.trailing) {
@@ -810,6 +837,12 @@ export function actionFromClosure(source: string, bindings: UiBindings = emptyBi
       if (nested.transaction) return nested
       return { ...nested, transaction: transactionPlan(transactionSource) }
     }
+  }
+
+  const written = /^([A-Za-z_$][\w$]*)(?:\.value)?\s*(?:(?:\+|-|\*|\/|%)?=(?!=)|\.(?:toggle|insert|append|remove|move|update)\s*\()/.exec(body)?.[1]
+  const writtenBinding = written ? bindings.get(written) : undefined
+  if (writtenBinding?.kind === "state" && writtenBinding.state.startsWith(localStatePrefix)) {
+    throw new SyntaxError(`'${written}' is a let constant in this action and cannot be changed; store a value that changes in @State: ${body}`)
   }
 
   const toggleAssignment = body.match(/^([A-Za-z_$][\w$]*)\.value\s*=\s*!\s*\1\.value$/)
@@ -866,7 +899,11 @@ export function actionFromClosure(source: string, bindings: UiBindings = emptyBi
     }
   }
 
-  throw new SyntaxError(`Action body is not yet representable in native Mün IR: ${source.trim()}`)
+  const keyword = /^(var|for|while|guard|switch|return|defer|do|Task)\b/.exec(body)?.[1]
+  const hint = keyword === "var" ? " Use let for a value that does not change, or @State."
+    : keyword ? ` Native actions have no '${keyword}'; they take let, if/else, assignments and calls.`
+      : ""
+  throw new SyntaxError(`Action body is not yet representable in native Mün IR: ${source.trim()}${hint}`)
 }
 
 export function lowerAnimation(animation: Animation, source: string): MunMotionExecutionPlan {
