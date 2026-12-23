@@ -277,12 +277,44 @@ export function keyedCollectionEntries(node: KeyedCollectionViewNode, itemSnapsh
 export interface SplitCollectionRows {
   readonly entries: readonly KeyedCollectionEntry[]
   readonly values: readonly (readonly unknown[])[]
-  readonly raws: readonly unknown[]
+  readonly items: readonly unknown[]
   readonly outer: readonly unknown[]
   readonly clock: number
+  /** Whether a key occurred more than once, which is reported on every render. */
+  readonly duplicates: boolean
+  /** Rows with new values, when every key is where the previous render had it. */
+  readonly changed?: readonly number[]
 }
 
 const scalar = (value: unknown): boolean => value === null || (typeof value !== "object" && typeof value !== "function")
+
+const sameItem = (left: unknown, right: unknown): boolean => left === right || reactiveIdentity(left) === reactiveIdentity(right)
+
+/**
+ * The previous render's rows with only the differing ones replaced, so an update
+ * that keeps every key costs a comparison per row and allocates per changed row.
+ * Undefined when a key moved or a value is not a scalar.
+ */
+function replaceSplitRows(node: KeyedCollectionViewNode, split: CollectionRowSplit, previous: SplitCollectionRows, items: readonly unknown[], outer: readonly unknown[], clock: number): SplitCollectionRows | undefined {
+  const before = previous.items
+  const entries = previous.entries.slice()
+  const values = previous.values.slice()
+  const changed: number[] = []
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    if (item === before[index]) continue
+    const entry = entries[index]
+    if (!sameItem(item, before[index])) {
+      if (node.key(item, index)?.identity !== entry.baseKey) return undefined
+      const row = split.values(item, index, outer)
+      if (!row.every(scalar)) return undefined
+      values[index] = row
+      changed.push(index)
+    }
+    entries[index] = { key: entry.key, baseKey: entry.baseKey, displayKey: entry.displayKey, occurrence: entry.occurrence, item, index }
+  }
+  return { entries, values, items, outer, clock, duplicates: false, changed }
+}
 
 /**
  * Keys and memo values for every row, reusing the previous render's for a row
@@ -304,16 +336,19 @@ export function splitCollectionRows(node: KeyedCollectionViewNode, previous: Spl
   const reuse = previous !== undefined && previous.clock === clock && previous.outer.length === outer.length
     && previous.outer.every((value, index) => Object.is(value, outer[index]))
   const items = node.readItems?.() ?? node.items
+  if (reuse && !previous.duplicates && previous.items.length === items.length) {
+    const replaced = replaceSplitRows(node, split, previous, items, outer, clock)
+    if (replaced) return replaced
+  }
+  let duplicates = false
   const occurrences = new Map<string, number>()
   const entries = new Array<KeyedCollectionEntry>(items.length)
   const values = new Array<readonly unknown[]>(items.length)
-  const raws = new Array<unknown>(items.length)
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index]
-    const raw = raws[index] = reactiveIdentity(item)
     let baseKey: string
     let displayKey: string
-    if (reuse && index < previous.raws.length && previous.raws[index] === raw) {
+    if (reuse && index < previous.items.length && sameItem(previous.items[index], item)) {
       const before = previous.entries[index]
       baseKey = before.baseKey
       displayKey = before.displayKey
@@ -331,10 +366,13 @@ export function splitCollectionRows(node: KeyedCollectionViewNode, previous: Spl
     }
     const occurrence = occurrences.get(baseKey) ?? 0
     occurrences.set(baseKey, occurrence + 1)
-    if (occurrence > 0) node.onDuplicateKey?.(displayKey, occurrence)
+    if (occurrence > 0) {
+      duplicates = true
+      node.onDuplicateKey?.(displayKey, occurrence)
+    }
     entries[index] = { key: keyedCollectionEntryKey(baseKey, occurrence), baseKey, displayKey, occurrence, item, index }
   }
-  return { entries, values, raws, outer, clock }
+  return { entries, values, items, outer, clock, duplicates }
 }
 
 /** Binds the split to the same environment the memo reads through. */

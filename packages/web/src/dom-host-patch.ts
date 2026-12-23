@@ -110,7 +110,6 @@ type RowEntry = { readonly item: unknown; readonly index: number; readonly key: 
 class RowRange {
   readonly kind = "range"
   readonly key = undefined
-  readonly nodes: Node[] = []
   // A range is consumed by patchChildren before anything reads it as one item.
   get value(): ViewGraphValue { throw unsupported }
   get path(): Path | Identity { throw unsupported }
@@ -121,25 +120,26 @@ class RowRange {
     private readonly split: SplitCollectionRows,
     private readonly identity: Identity,
     private readonly sink: Node[],
+    /** The node of every row in the previous render, of which this range covers `start` to `end`. */
+    private readonly nodes: readonly Node[],
     private readonly start: number,
+    private readonly end: number,
   ) {}
+
+  get last(): Node { return this.nodes[this.end - 1] }
 
   /** The live node after the range, or false when the range is not in place. */
   follow(live: Node | null): Node | null | false {
-    for (const node of this.nodes) {
-      if (live !== node) return false
+    const { nodes, end } = this
+    for (let index = this.start; index < end; index += 1) {
+      if (!live || live !== nodes[index]) return false
       live = live.nextSibling
     }
     return live
   }
 
-  record(): void {
-    for (let offset = 0; offset < this.nodes.length; offset += 1) this.sink[this.start + offset] = this.nodes[offset]
-  }
-
   rows(): MemoRow[] {
-    return this.nodes.map((_, offset) => {
-      const entry = this.split.entries[this.start + offset]
+    return this.split.entries.slice(this.start, this.end).map(entry => {
       return new MemoRow(this.patch, this.node, entry, keyedCollectionChildKey(entry.key, 0), this.split.values[entry.index], this.identity, this.sink)
     })
   }
@@ -226,22 +226,36 @@ class HostPatch {
         const nodes = previous && recorded?.generation === this.context.rowMemoGeneration ? recorded.nodes : undefined
         // Recorded again only if this patch completes.
         this.context.splitNodes.delete(cacheKey!)
-        const sink = new Array<Node>(split.entries.length)
+        // Rows in a range keep their node; every other row overwrites its own.
+        const count = split.entries.length
+        const sink = nodes ? nodes.slice(0, count) : new Array<Node>(count)
+        sink.length = count
         this.splitNodes.push([cacheKey!, sink])
-        let range: RowRange | undefined
-        for (const entry of split.entries) {
-          const index = entry.index
-          // Reused values are the previous array itself, so identity proves the row unchanged.
-          const prior = nodes && index < previous!.values.length && previous!.values[index] === split.values[index]
-            && previous!.entries[index].key === entry.key ? nodes[index] : undefined
-          if (prior) {
-            if (!range) items.push(range = new RowRange(this, node, split, identity, sink, index))
-            range.nodes.push(prior)
-            continue
-          }
-          range = undefined
+        const row = (index: number) => {
+          const entry = split.entries[index]
           items.push(new MemoRow(this, node, entry, keyedCollectionChildKey(entry.key, 0), split.values[index], identity, sink))
         }
+        let start = 0
+        const closeRange = (end: number) => {
+          if (end > start) items.push(new RowRange(this, node, split, identity, sink, nodes!, start, end))
+          start = end + 1
+        }
+        if (nodes && split.changed) {
+          for (const index of split.changed) {
+            closeRange(index)
+            row(index)
+          }
+          closeRange(count)
+          return
+        }
+        for (let index = 0; index < count; index += 1) {
+          // Reused values are the previous array itself, so identity proves the row unchanged.
+          if (nodes && index < previous!.values.length && previous!.values[index] === split.values[index]
+            && previous!.entries[index].key === split.entries[index].key) continue
+          closeRange(index)
+          row(index)
+        }
+        closeRange(count)
         return
       }
       if (cacheKey) this.context.splitRows.delete(cacheKey)
@@ -420,8 +434,7 @@ class HostPatch {
       let node = parent.firstChild
       for (const item of items) {
         if (item.kind === "range") {
-          item.record()
-          node = item.nodes[item.nodes.length - 1].nextSibling
+          node = item.last.nextSibling
           continue
         }
         const next: ChildNode | null = node!.nextSibling

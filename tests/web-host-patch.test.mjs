@@ -190,6 +190,14 @@ test("a split row reuses its values only while its item, outer reads and State a
   assert.deepEqual(labels(), ["row 3", "mutated"])
   assert.deepEqual(await update(() => { rows.value = [...rows.value, row(4)] }), [4])
   assert.deepEqual(labels(), ["row 3", "mutated", "row 4"])
+  // Values remembered while the replacement was tracked must not outlive a later change to it.
+  await update(() => {
+    const next = rows.value.slice()
+    rows.value = next
+    next[1] = row(2, "late")
+    next.push(row(5))
+  })
+  assert.deepEqual(labels(), ["row 3", "late", "row 4", "row 5"])
   stop()
 })
 

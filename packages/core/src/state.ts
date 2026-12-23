@@ -1,5 +1,6 @@
 import { actionClosure } from "./closures.js"
 import { currentTransaction, snapshotTransaction, Transaction } from "./animation.js"
+import { arrayCheck, validateDataArray, validatedArrayValues } from "./graph/arrays.js"
 import { isViewNode } from "./graph/nodes.js"
 import { stateArraySubscriptionSnapshotSymbol } from "./state-internal.js"
 
@@ -97,6 +98,8 @@ interface StateRecord<T> {
 interface OwnershipEdge {
   count: number
   readonly children: readonly object[]
+  /** What an array held, proxies included, when each value is the child at its index. */
+  readonly values?: readonly unknown[]
 }
 
 const noChildren: readonly object[] = Object.freeze([])
@@ -535,7 +538,7 @@ function attachShallowRootArray(record: StateRecord<unknown>, value: unknown): b
  * return undefined so callers can retain their ordinary snapshot path.
  */
 function snapshotStateArrayForSubscription(record: StateRecord<unknown>, raw: object): readonly unknown[] | undefined {
-  if (record.listeners.size > 0) return undefined
+  if (record.listeners.size > 0) return validatedArrayValues(raw as readonly unknown[])
   let length: number
   try {
     if (!Array.isArray(raw) || Object.getPrototypeOf(raw) !== Array.prototype) return undefined
@@ -791,11 +794,32 @@ function reconcile(record: StateRecord<unknown>): void {
   record.edgeBaseline = edges.size
 }
 
-/** The reactive containers directly reachable from one raw container, read by descriptor. */
-function containerChildren(raw: object): readonly object[] {
+/**
+ * The first edge to one raw container, with the containers directly reachable
+ * from it, read by descriptor; just the count when there are none. The edge of
+ * the container it replaces, if any, spares a new array the lookups for every
+ * value that sits where the previous array had it.
+ */
+function firstEdge(raw: object, replaced?: OwnershipEdge): OwnershipEdge | number {
+  const values = arrayCheck(raw) === true ? validateDataArray(raw as readonly unknown[]) : undefined
+  if (values) {
+    const held = replaced?.values ?? noChildren
+    const children: object[] = []
+    for (let index = 0; index < values.length; index += 1) {
+      const value = values[index]
+      if (index < held.length && value === held[index]) {
+        children.push(replaced!.children[index])
+        continue
+      }
+      const child = unwrap(value)
+      if (reactiveContainer(child)) children.push(child)
+    }
+    if (children.length === 0) return 1
+    return children.length === values.length ? { count: 1, children, values } : { count: 1, children }
+  }
   let properties: readonly PropertyKey[]
   // Proxies may block reflection; the container itself stays reactive, as in attachGraph.
-  try { properties = Reflect.ownKeys(raw) } catch { return noChildren }
+  try { properties = Reflect.ownKeys(raw) } catch { return 1 }
   let children: object[] | undefined
   for (const property of properties) {
     let descriptor: PropertyDescriptor | undefined
@@ -804,7 +828,7 @@ function containerChildren(raw: object): readonly object[] {
     const child = unwrap(descriptor.value)
     if (reactiveContainer(child)) (children ??= []).push(child)
   }
-  return children ?? noChildren
+  return children ? { count: 1, children } : 1
 }
 
 /** Count one more edge to `value`, owning and descending into it on its first edge. */
@@ -822,8 +846,9 @@ function countEdges(record: StateRecord<unknown>, edges: Map<object, OwnershipEd
       edge.count += 1
       continue
     }
-    const children = containerChildren(raw)
-    edges.set(raw, children.length === 0 ? 1 : { count: 1, children })
+    const first = firstEdge(raw)
+    const children = typeof first === "number" ? noChildren : first.children
+    edges.set(raw, first)
     attachOwner(record, ownerFor(raw))
     for (let index = children.length - 1; index >= 0; index -= 1) pending.push(children[index])
   }
@@ -894,15 +919,16 @@ function replacePaired(record: StateRecord<unknown>, edges: Map<object, Ownershi
   }
   const edge = edges.get(before) as OwnershipEdge
   const replacement = after as object
-  const children = containerChildren(replacement)
   const old = edge.children
+  const first = firstEdge(replacement, edge)
+  const children = typeof first === "number" ? noChildren : first.children
   edges.delete(before)
   const owner = owners.get(before)
   if (owner) {
     removeOwnerRecord(owner, record)
     record.owners.delete(owner)
   }
-  edges.set(replacement, children.length === 0 ? 1 : { count: 1, children })
+  edges.set(replacement, first)
   attachOwner(record, ownerFor(replacement))
   const length = Math.max(children.length, old.length)
   let pairs: number[] | undefined
