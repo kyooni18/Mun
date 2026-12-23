@@ -4,9 +4,11 @@ export const CANVAS = 200
 const SCALE = 2
 
 export async function openBrowser() {
+  // Chromium's software compositor breaks wide backdrop blurs at 2x: a white to black blur jumps from 178 to 90 in
+  // 5 points. SwiftShader and real GPUs draw it smoothly, so the test asks for SwiftShader, which needs no GPU.
   const browser = await chromium.launch({
     headless: true,
-    args: ["--force-color-profile=srgb"],
+    args: ["--force-color-profile=srgb", "--use-angle=swiftshader"],
     ...(process.env.MUN_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MUN_CHROMIUM_EXECUTABLE } : {}),
   })
   const context = await browser.newContext({ viewport: { width: CANVAS, height: CANVAS }, deviceScaleFactor: SCALE })

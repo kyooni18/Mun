@@ -12,14 +12,21 @@ import { resolveTextType, textInputProps } from "./text-input.js"
 
 // Material paints are consumed by backgrounds and shapes. Apply a backdrop
 // filter to the painted box only, leaving its text and other content sharp.
-// Saturate before blurring so neighbouring backdrop colours blend after the
-// saturation adjustment. The tints approximate SwiftUI's two color schemes.
+// Saturating before the blur matches SwiftUI where two backdrop colours meet.
+// `contrast` moves the backdrop towards grey first, because CSS clamps between
+// filters where SwiftUI mostly does not; `brightness` gives thin materials back
+// the range that costs. The neutral tint then puts white, black and grey
+// backdrops where SwiftUI has them in each color scheme.
+const material = (adjust: string, light: string, dark: string) => ({
+  background: `light-dark(${light}, ${dark})`,
+  "backdrop-filter": `${adjust} blur(46px)`,
+})
 const materialPaints: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map([
-  ["-mun-ultra-thin-material", { background: "light-dark(#c7e4cf80, #41414172)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
-  ["-mun-thin-material", { background: "light-dark(#c0e9e398, #3c3c3c89)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
-  ["-mun-regular-material", { background: "light-dark(#d7f2eca0, #393939a2)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
-  ["-mun-thick-material", { background: "light-dark(#ddf0ebbe, #363636bb)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
-  ["-mun-ultra-thick-material", { background: "light-dark(#e2eceadf, #353535d3)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
+  ["-mun-ultra-thin-material", material("contrast(0.76) saturate(1.7) brightness(1.1)", "#f4f4f449", "#14141456")],
+  ["-mun-thin-material", material("contrast(0.68) saturate(1.8) brightness(1.1)", "#fdfdfd5f", "#0b0b0b61")],
+  ["-mun-regular-material", material("contrast(0.6) saturate(1.9) brightness(1.1)", "#ffffff78", "#0b0b0b72")],
+  ["-mun-thick-material", material("contrast(0.6) saturate(2.1)", "#fdfdfda0", "#1f1f1f8e")],
+  ["-mun-ultra-thick-material", material("contrast(0.4) saturate(2.1)", "#f8f8f8c1", "#13131391")],
 ])
 
 function alignmentCSSPosition(value: unknown, fallback = "center"): string {
@@ -248,7 +255,12 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
       break
     }
     case "minimumScaleFactor": style = textLayoutStyle(modifier.name, value); break
-    case "multilineTextAlignment": style = { "text-align": value === "leading" ? "start" : value === "trailing" ? "end" : "center" }; break
+    case "multilineTextAlignment": {
+      const alignment = value === "leading" ? "start" : value === "trailing" ? "end" : "center"
+      // Placeholder text is justified; this keeps its last line in place.
+      style = { "text-align": alignment, "text-align-last": alignment }
+      break
+    }
     case "truncationMode": style = textLayoutStyle(modifier.name, value); break
     case "textCase": style = { "text-transform": value === "uppercase" ? "uppercase" : value === "lowercase" ? "lowercase" : "none" }; break
     case "allowsTightening": style = textLayoutStyle(modifier.name, value); break

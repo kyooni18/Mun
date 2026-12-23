@@ -467,13 +467,15 @@ including its cap and dash pattern. These path operations preserve the
 proposed frame and keep a circular outline inside rectangular frames.
 
 `.background` and `.fill` accept the five SwiftUI materials from
-`.ultraThinMaterial` through `.ultraThickMaterial`. The material's paint
-box applies saturation before blur and uses a separate tint for each color
-scheme. Chromium and SwiftUI still differ near some high-contrast edges,
-especially through the thinnest materials. The rendering table samples a
-blue/orange backdrop and a purple/green backdrop, including forced dark mode.
-The [initial light-mode comparison](swiftui-material-comparison.png) shows
-the earlier tint and blur settings.
+`.ultraThinMaterial` through `.ultraThickMaterial`. White, black and grey
+backdrops come out within 3 levels of SwiftUI in both color schemes. Coloured
+backdrops are less exact, because CSS clamps colours between filters and one
+filter serves both schemes: a saturated backdrop in dark mode is paler
+than in SwiftUI (pure red behind a regular material gives red 146 against 189).
+The rendering table samples blue/orange, purple/green and plain backdrops,
+including forced dark mode. The
+[initial light-mode comparison](swiftui-material-comparison.png) shows the
+earlier tint and blur settings.
 
 `.rotation3DEffect` accepts Swift's `axis: (x:y:z:)` syntax. An immediately
 preceding fixed-width and fixed-height frame gives the renderer the size
@@ -485,8 +487,12 @@ browser measures the layout.
 On the web, `.redacted(reason: .placeholder)` paints one bar per line of text
 and replaces the paint of raster images and vector symbols with a tint over
 their existing boxes. These effects keep their layout and follow nested
-`.unredacted()` scopes. Text bars follow the browser's line widths.
-SwiftUI can extend a bar to the proposed width or end the final bar earlier.
+`.unredacted()` scopes. As in SwiftUI, every bar but the last fills the width
+and the last one follows the text alignment. One difference is deliberate:
+SwiftUI lays placeholder text out again with one width for every character, so
+its last bar, and sometimes the number of lines, differs from the real text.
+Mün keeps the real text's lines, so nothing moves when the content arrives. A
+line holding a single word is not stretched.
 
 ## Compatibility backends and animation
 
