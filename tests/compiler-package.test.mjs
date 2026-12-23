@@ -135,6 +135,13 @@ ForEach(items, { id: item => item.id }) { Row(item) }`), [])
 })
 
 
+test("canonical .mun rejects a closure for ForEach id: and keeps key paths", () => {
+  const each = id => compileMunFile(`let items: string[] = []\nForEach(items, id: ${id}) { x in Text("a") }`, "Identity.mun")
+  for (const closure of ["x => x", "(x) => x", "{ x in x }"]) assert.throws(() => each(closure), /ForEach id: takes a key path/)
+  assert.match(each("\\.self").code, /id: "self"/)
+})
+
+
 test("canonical .mun rejects raw HTML while compatibility .mun.ts remains isolated", () => {
   assert.throws(
     () => compileMunFile("<div>legacy host markup</div>", "Canonical.mun"),

@@ -157,6 +157,27 @@ export function rejectWebUnavailable(call: MunCallExpression): void {
 }
 
 /**
+ * SwiftUI's `id:` is a key path. A closure there matches no initializer, which
+ * without this is only found when the View renders.
+ */
+export function validateCollectionIdentity(source: string): void {
+  if (!/\b(?:ForEach|List)\b/.test(source) || !/\bid\s*:/.test(source)) return
+  const blanked = blankOpaqueSpans(source)
+  for (const call of blanked.matchAll(/(?<![\w$.])(ForEach|List)\s*\(/g)) {
+    const open = call.index + call[0].length - 1
+    let offset = open + 1
+    for (const argument of splitTopLevel(blanked.slice(offset, matching(blanked, open, "(", ")")))) {
+      const closure = /^id\s*:\s*(?:\{|(?:async\s+)?(?:function\b|[A-Za-z_$][\w$]*\s*=>|\([\s\S]*?\)\s*(?::[^=]*)?=>))/
+      offset = blanked.indexOf(argument, offset)
+      if (closure.test(argument)) {
+        throw new MunInitializerSyntaxError(`${call[1]} id: takes a key path, not a closure. Use id: \\.id or id: \\.self; to compute the identity, use ForEach(items, key: item => item.id).`, offset)
+      }
+      offset += argument.length
+    }
+  }
+}
+
+/**
  * Accessibility traits are a closed SwiftUI set; the web maps only some of
  * them. Name the rest at compile time instead of silently dropping them.
  */

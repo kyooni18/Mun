@@ -38,7 +38,7 @@ import { createMunSourceMap, mapGeneratedPosition } from "./source-map.js"
 import { bindingNames, unwrapTsExpression, directBlockBindings, importedMunValueBindings, hasCompleteStaticStateDependencies, lowerTopLevelState } from "./pipeline-analysis.js"
 import { type MunStruct, structInitializerPlans, compilerSemanticArgument, lowerStaticCanonicalCalls, semanticInitializerSymbol, lowerStructs, lowerStaticStructCalls } from "./pipeline-structs.js"
 import type { TopLevelStateDeclaration, MunApiBindings } from "./pipeline-structs.js"
-import { nestedNamedMunCallHint, validateAccessibilityTraits, validateModifierNames, modifierNames, implicitModifierDiagnostic, validateKnownCalls, validateKnownTypeScriptCalls, closureRoleForKnownCall, closureEffects } from "./pipeline-validation.js"
+import { nestedNamedMunCallHint, validateAccessibilityTraits, validateCollectionIdentity, validateModifierNames, modifierNames, implicitModifierDiagnostic, validateKnownCalls, validateKnownTypeScriptCalls, closureRoleForKnownCall, closureEffects } from "./pipeline-validation.js"
 import { validationSourceFile, canonicalInitializerSymbols } from "./pipeline-validation.js"
 export { validationSourceFile, canonicalInitializerSymbols, MunInitializerSyntaxError } from "./pipeline-validation.js"
 import type { InitializerSymbolRegistry } from "./pipeline-validation.js"
@@ -892,6 +892,7 @@ export function transformMunSource(authoredSource: string, fileName = "mun-sourc
     const originalDeclarations = parseMunStructs(source)
     validateWebBindings(originalDeclarations, initializerRegistryFor(originalDeclarations))
     validateAccessibilityTraits(source)
+    validateCollectionIdentity(source)
     validateModifierNames(source, originalDeclarations)
   }
   const withVueImports = lowerVueComponentImports(lowerSwiftKeyPaths(lowerObservableClasses(source)))
