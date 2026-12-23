@@ -20,10 +20,12 @@ const App = defineView("App", { initializers: [initializer("App()", args => args
 mount(App(), document.body)
 `,
   // It cannot see these; the renderer has to fetch their code itself.
-  hidden: `import { Button, Text, VStack } from "@mun-ui/core/compat"
+  hidden: `import * as mun from "@mun-ui/core/compat"
+import { Button, Text, VStack } from "@mun-ui/core/compat"
 import { mount } from "@mun-ui/web"
 const style = ["button", "Style"].join(""), popup = ["contextM", "enu"].join("")
-mount(VStack(() => [Button("Plain", () => {})[style]("borderedProminent"), Text("Target")[popup](() => [Button("Item", () => {})])]), document.body)
+const rows = mun.State(["a", "b", "c"]), forEach = (mun as any)[["For", "Each"].join("")]
+mount(VStack(() => [Button("Turn", () => { rows.value = [...rows.value.slice(1), rows.value[0] + "!"] }), mun.viewElement("p", null, [forEach(rows, (row: string) => row, (row: string) => mun.viewElement("i", null, [row]))]), Button("Plain", () => {})[style]("borderedProminent"), Text("Target")[popup](() => [Button("Item", () => {})])]), document.body)
 `,
 }
 
@@ -37,7 +39,7 @@ test("a production page has the features it mentions at once and fetches a misse
   await build({ root, configFile: false, logLevel: "error", plugins: [munPlugin()], build: { rollupOptions: { input: Object.keys(page).map(name => join(root, `${name}.html`)) } } })
   const entry = name => [...readFileSync(join(root, "dist", `${name}.html`), "utf8").matchAll(/assets\/([a-z-]+)-[\w-]+\.js/g)].map(match => match[1])
   assert.ok(entry("mentioned").includes("motion"))
-  for (const missed of ["motion", "controls", "control-styles"]) assert.ok(!entry("hidden").includes(missed), missed)
+  for (const missed of ["collections", "motion", "controls", "control-styles"]) assert.ok(!entry("hidden").includes(missed), missed)
   const server = await preview({ root, configFile: false, logLevel: "error", preview: { port: 0, host: "127.0.0.1" } })
   let browser
   try {
@@ -61,6 +63,13 @@ test("a production page has the features it mentions at once and fetches a misse
     assert.deepEqual(first.errors, [])
 
     const second = await open("hidden")
+    // Rows render and update before and after their code has arrived.
+    assert.equal(await second.tab.locator("p").textContent(), "abc")
+    for (const turned of ["bca!", "ca!b!"]) {
+      await second.tab.getByRole("button", { name: "Turn" }).click()
+      await second.tab.waitForFunction(text => document.querySelector("p").textContent === text, turned, { timeout: 5000 })
+      await second.tab.waitForLoadState("networkidle")
+    }
     await second.tab.waitForSelector("style[data-mun-control-styles]", { state: "attached" })
     await second.tab.waitForLoadState("networkidle")
     await second.tab.getByText("Target").click({ button: "right" })

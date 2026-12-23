@@ -15,7 +15,7 @@ import { noteAuthoredText } from "./features.js"
 import { domContentContainer, rawTextHtmlElements, type DomRenderContext } from "./shared.js"
 import { bindCandidateNode, bindInsertedSubtree, commitStagedSubtree, compiledTextSlotValue, outputNodes, HTML_NS, type DomViewRuntime } from "./dom.js"
 import { reconcileDomRange, removeNodeBatch } from "./dom-reconcile.js"
-import { directKeyedPatchPropsSafe, discardDomCollections, ownGraphDataValue, ownGraphKind, registerGenericStateCollection, reorderKnownKeyedChildren, safeGraphArrayValues } from "./dom-collections.js"
+import { directKeyedPatchPropsSafe, discardDomCollections, ownGraphDataValue, ownGraphKind, registerGenericStateCollection, reorderKnownKeyedChildren, safeGraphArrayValues } from "./dom-collection-base.js"
 
 type Identity = readonly (string | number)[]
 type NodeOfKind<Kind> = Extract<ViewGraphValue, { readonly kind: Kind }>

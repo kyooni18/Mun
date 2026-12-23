@@ -36,6 +36,8 @@ async function bundle(name, app) {
 const variant = (extra = '', modifier = '', header = '') => header + counter.replace('__EXTRA__', extra).replace('__MODIFIER__', modifier)
 // Initializer signatures are stable string markers that survive minification.
 const slider = /Slider\(value, range\?\)/u
+// Views that share a module with `Text` and `VStack`.
+const neighbours = /ScrollView\(|LabeledContent\(|ForEach\(items/u
 const blur = /data-pb-amount/u
 
 test('implicit built-ins and opt-in imports are tree-shaken per module', { timeout: 120_000 }, async () => {
@@ -45,6 +47,7 @@ test('implicit built-ins and opt-in imports are tree-shaken per module', { timeo
   const unusedOptIn = await bundle('unused-opt-in', variant('', '', 'import { ProgressiveBlur, BlurProfile } from "@mun-ui/ui/progressive-blur"\n'))
   const usedOptIn = await bundle('used-opt-in', variant('', '.modifier(progressiveBlur(BlurProfile.edge("bottom", 40)))', 'import { BlurProfile, progressiveBlur } from "@mun-ui/ui/progressive-blur"\n'))
   assert.doesNotMatch(plain, slider, 'an unreferenced built-in View is not bundled')
+  assert.doesNotMatch(plain, neighbours, 'nor one that shares a module with a used View')
   assert.match(withSlider, slider)
   assert.doesNotMatch(plain, blur)
   assert.equal(unusedOptIn, plain, 'an imported but unused opt-in feature adds nothing')
@@ -71,10 +74,10 @@ async function features(name, app) {
 }
 
 test('an app pays up front only for the renderer features it mentions', { timeout: 120_000 }, async () => {
-  const all = ['control-styles', 'controls', 'corners', 'effects', 'motion', 'presentation', 'text-layout']
+  const all = ['collections', 'control-styles', 'controls', 'corners', 'effects', 'motion', 'presentation', 'text-layout']
   assert.deepEqual(await features('features-plain', variant()), { first: [], later: all })
-  assert.deepEqual(await features('features-used', variant('Menu("More") { Text("One") }', '.animation(.default, value: count)')), {
-    first: ['control-styles', 'controls', 'motion'],
-    later: all.filter(name => !name.startsWith('control') && name !== 'motion'),
+  assert.deepEqual(await features('features-used', variant('Menu("More") { ForEach(["One", "Two"]) { name in Text(name) } }', '.animation(.default, value: count)')), {
+    first: ['collections', 'control-styles', 'controls', 'motion'],
+    later: ['corners', 'effects', 'presentation', 'text-layout'],
   })
 })

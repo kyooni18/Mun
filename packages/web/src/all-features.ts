@@ -10,4 +10,5 @@ import "./features/presentation.js"
 import "./features/corners.js"
 import "./features/effects.js"
 import "./features/text-layout.js"
+import "./features/collections.js"
 export {}

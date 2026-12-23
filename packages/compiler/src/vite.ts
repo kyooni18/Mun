@@ -134,6 +134,8 @@ const WEB_FEATURES: readonly (readonly [name: string, mention: RegExp])[] = [
   ["corners", /\bCapsule\b|\bcapsule\b|RoundedRectangle|roundedRectangle|[cC]ontinuous/],
   ["effects", /colorMultiply|luminanceToAlpha|scrollBounceBehavior|scaleEffect|rotationEffect|rotation3DEffect|\.offset\s*\(|transformEffect|projectionEffect/],
   ["text-layout", /truncationMode|minimumScaleFactor|allowsTightening/],
+  // Rows patched one by one; also hosts whose children come from an array.
+  ["collections", /ForEach|\bList\b|\.map\s*\(/],
 ]
 const WEB_FEATURE_PREFIX = "virtual:mun-web/"
 const MISSING_WEB_FEATURE = "\0mun-web-feature-missing"

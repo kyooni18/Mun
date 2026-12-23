@@ -1,6 +1,6 @@
 // The Vite plugin replaces this with the features an app mentions.
 import "./all-features.js"
-import { markMountRoot, noteHTML, noteText, releaseMountRoot } from "./preserved-spaces.js"
+import { markMountRoot, noteText, releaseMountRoot } from "./preserved-spaces.js"
 import {
   collectLogicalViewIdentities,
   collectStateReads,
@@ -56,10 +56,8 @@ import { sceneForMount } from "./focused-scene.js"
 import type { FocusedSceneContext } from "@mun-ui/core/internal/runtime"
 import { htmlRenderer } from "./html-renderer.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
-import { installLazyRowActivation, rowGraphMatchesShape } from "./lazy-rows.js"
-import { compileHtmlRow, primitiveRowValues, type HtmlRowWriter } from "./row-html.js"
 import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, domRefs, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
-import { activateWebPresentation, animateDomLayout, cancelDomAnimations, disposeBuiltinControls, disposeContinuousCorners, disposeTextLayout, disposeVisualEffects, disposeWebPresentation, flushMatchedGeometry, motionFeature, noteAuthoredText, snapshotMatchedGeometry } from "./features.js"
+import { activateWebPresentation, animateDomLayout, cancelDomAnimations, collectionsFeature, disposeBuiltinControls, disposeContinuousCorners, disposeTextLayout, disposeVisualEffects, disposeWebPresentation, flushMatchedGeometry, motionFeature, noteAuthoredText, snapshotMatchedGeometry } from "./features.js"
 import { installColorScheme } from "./color-scheme.js"
 import { installHitTesting } from "./hit-testing.js"
 import { disposeAccessibilityElement } from "./accessibility.js"
@@ -79,7 +77,7 @@ let gpuIslandRuntime: Promise<typeof import("./gpu-island.js")> | undefined
 import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion, withContentAnimation } from "./dom-motion.js"
 import { runCommitHooks } from "@mun-ui/core/internal/commit"
 import { onHotUpdate } from "@mun-ui/core/internal/hot"
-import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, discardOrderedTextRows, patchOrderedTextRows, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
+import { disposeDomCollection, discardDomCollections, registerDomCollection, subscribeDomCollection, registerGenericStateCollection } from "./dom-collection-base.js"
 import { patchHostBody, rowMemoValues, type HostPatchHooks } from "./dom-host-patch.js"
 import { safeBoundingRect, invalidateLazyScrollParents, lazyScrollParent, lazyMeasurementIndex, lazyRangeForElement, boundedLazyRange, sameLazyRange, lazySpacer } from "./dom-lazy.js"
 import { nodeKey, inheritBoundaryRootKeys, releaseDomSubtree, reconcileDomChildren, reconcileDomNode, reconcileDomRange } from "./dom-reconcile.js"
@@ -498,7 +496,6 @@ function trimHydrationContainerWhitespace(container: Node): void {
 }
 
 /** Elements the HTML parser drops unless it starts inside a table (or a template). */
-const tableParts = new Set(["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"])
 
 function descendHydrationPostorder(node: Node, reuse: DomHydrationReuseState): Node {
   let current = node
@@ -511,7 +508,7 @@ function descendHydrationPostorder(node: Node, reuse: DomHydrationReuseState): N
   }
 }
 
-function advanceHydrationPostorder(node: Node, reuse: DomHydrationReuseState): Node | undefined {
+export function advanceHydrationPostorder(node: Node, reuse: DomHydrationReuseState): Node | undefined {
   if (node.nextSibling) return descendHydrationPostorder(node.nextSibling, reuse)
   return reuse.ancestors.pop()
 }
@@ -1122,7 +1119,7 @@ function normalizeChildNamespace(child: Element, parent: Element, context: DomRe
   return replacement
 }
 
-function appendDomChild(parent: Node, child: Node, context: DomRenderContext): void {
+export function appendDomChild(parent: Node, child: Node, context: DomRenderContext): void {
   if (context.hydrating && context.hydrationLiveNodes?.has(child)) return
   if (child.nodeType === 11) {
     // DocumentFragment insertion already moves all of its children in one DOM
@@ -1271,228 +1268,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
     synchronizeDomSelectValue(element, props)
     return element
   }
-  const renderHydratedCompiledCollection = (
-    node: KeyedCollectionViewNode,
-    identity: readonly (string | number)[],
-    ownerKey: string | undefined,
-  ): Node | undefined => {
-    const reuse = runtime?.hydrationReuse
-    if (!reuse || node.compiled?.kind !== "flat-text-host") return undefined
-    const entries = collectionEntries(node, Boolean(ownerKey))
-    const plans = new Array<FlatKeyedHostRow>(entries.length)
-    for (let index = 0; index < entries.length; index += 1) {
-      const plan = directCollectionHostRow(node, entries[index])
-      if (!plan) return undefined
-      plans[index] = plan
-    }
-
-    const roots = new Array<Node>(entries.length)
-    const track = Boolean(ownerKey && isStateRef(node.source) && node.compiled.evaluateKey)
-    const order = track ? new Array<DomCollectionRow>(entries.length) : undefined
-    context.hasDomKeys = entries.length > 0 || context.hasDomKeys
-    for (let index = 0; index < entries.length; index += 1) {
-      const entry = entries[index]
-      const plan = plans[index]
-      const textNode = renderValue(plan.text)
-      const element = renderElement(plan.type, plan.props, [textNode])
-      if (element.nodeType !== 1 || textNode.nodeType !== 3) reuse.failed = true
-      context.domKeys.set(element, plan.key)
-      roots[index] = element
-      if (order && element.nodeType === 1 && textNode.nodeType === 3) {
-        const row: DomCollectionRow = {
-          entryKey: entry.key,
-          baseKey: entry.baseKey,
-          displayKey: entry.displayKey,
-          occurrence: entry.occurrence,
-          key: plan.key,
-          item: entry.item,
-          index: entry.index,
-          type: plan.type,
-          props: plan.props,
-          textValue: plan.text,
-          element: element as Element,
-          textNode: textNode as Text,
-        }
-        order[index] = row
-      }
-    }
-
-    if (order && ownerKey && order.length === entries.length) {
-      reuse.pendingCollections.push({
-        key: viewIdentityKey([...identity, "collection-executor"]),
-        ownerKey,
-        node,
-        sourceIdentity: collectionSourceIdentity(node),
-        rows: new Map(),
-        rowsDirty: true,
-        order,
-        rowsByItem: new Map(),
-        rowsByItemDirty: true,
-        actualKeys: new Set(),
-        occurrenceCounts: new Map(),
-        structuralIndexesDirty: true,
-        pendingMutations: [],
-        scheduled: false,
-      })
-    }
-    return renderFragment(roots)
-  }
-  /**
-   * Hydrates memoized, compiler-shaped rows without building them. The first
-   * row hydrates normally and proves the shape covers every prop but event
-   * handlers. Each later row is kept only if its server HTML equals the SSR row
-   * writer's output; it is then skipped by the hydration cursor and activated on
-   * its first event or patch (lazy-rows.ts). Any other row hydrates normally.
-   */
-  const renderLazyHydratedRows = (node: KeyedCollectionViewNode, renderEntry: (entry: ReturnType<typeof keyedCollectionEntries>[number]) => Node): Node => {
-    const reuse = runtime!.hydrationReuse!
-    const children: Node[] = []
-    const entries = keyedCollectionEntries(node)
-    const memo = node.memo
-    const shape = node.shape
-    let write: HtmlRowWriter | undefined
-    // A row's DOM key is its entry key plus a fixed child suffix.
-    let keySuffix: string | undefined
-    const events = new Set<string>()
-    // Compare in the page's server HTML, which is serialized once, rather than
-    // call `outerHTML` per row. `offset` is where the next live row starts, or -1.
-    let html = ""
-    let offset = -1
-    // The last row of a run kept as it is. The cursor steps past the whole run
-    // at once instead of walking into and out of every row.
-    let kept: Node | undefined
-    const stepPastKept = () => {
-      if (kept) reuse.next = advanceHydrationPostorder(kept, reuse)
-      kept = undefined
-    }
-    for (const entry of entries) {
-      const previous = children.at(-1)
-      const live = previous?.nextSibling
-      if (write && live && live.nodeType === 1 && context.lazyHydratedRows) {
-        const values = memo!(entry.item, entry.index)
-        const expected = primitiveRowValues(values) ? write(values) : undefined
-        // A serialized element is never a prefix of another one, so a match at the offset is this row.
-        if (expected !== undefined && (offset >= 0 ? html.startsWith(expected, offset) : (live as Element).outerHTML === expected)) {
-          if (offset >= 0) offset += expected.length
-          // The cursor is inside this row: drop the row's ancestors and step past it.
-          const depth = kept ? -1 : reuse.ancestors.lastIndexOf(live)
-          if (kept || depth >= 0 || reuse.next === live) {
-            if (depth >= 0) reuse.ancestors.length = depth
-            kept = live
-            if (keySuffix !== undefined) context.domKeys.set(live, entry.key + keySuffix)
-            context.rowMemos.set(live, { item: reactiveIdentity(entry.item), values })
-            context.lazyHydratedRows.set(live as Element, { content: node.content, item: entry.item, index: entry.index, key: entry.key })
-            children.push(live)
-            continue
-          }
-        }
-      }
-      stepPastKept()
-      const row = renderEntry(entry)
-      recordRowMemo(node, entry, row)
-      if (offset >= 0) offset = row === live ? offset + (row as Element).outerHTML.length : -1
-      if (children.length === 0 && memo && shape && row.nodeType === 1 && entries.length > 1
-        && rowGraphMatchesShape(node.content(entry.item, entry.index, entry.key), shape, events)) {
-        const key = context.domKeys.get(row)
-        if (key === undefined || (typeof key === "string" && key.startsWith(entry.key))) {
-          keySuffix = key === undefined ? undefined : key.slice(entry.key.length)
-          write = compileHtmlRow(shape)
-          context.lazyHydratedRows ??= new WeakMap()
-          context.lazyRowEvents ??= new Set()
-          for (const event of events) context.lazyRowEvents.add(event)
-          const first = (row as Element).outerHTML
-          html = context.serverHTML ?? ""
-          const start = html.indexOf(first)
-          // Found twice, it could be another list's row.
-          if (start >= 0 && html.indexOf(first, start + 1) < 0) offset = start + first.length
-        }
-      }
-      children.push(row)
-    }
-    stepPastKept()
-    return renderFragment(children)
-  }
-  /**
-   * Initial mount of memoized, compiler-shaped rows: the first row renders
-   * normally and proves the shape (as in lazy hydration); the rest are parsed
-   * from the SSR row writer's HTML in one template and left unbuilt until their
-   * first event or patch. Rows with non-primitive values render normally.
-   */
-  const renderShapedRows = (node: KeyedCollectionViewNode, renderEntry: (entry: ReturnType<typeof keyedCollectionEntries>[number]) => Node): Node | undefined => {
-    const entries = keyedCollectionEntries(node)
-    const memo = node.memo
-    const shape = node.shape
-    if (!memo || !shape || entries.length < 2 || typeof shape[0] !== "string") return undefined
-    const fragment = context.document.createDocumentFragment()
-    const first = renderEntry(entries[0])
-    recordRowMemo(node, entries[0], first)
-    const events = new Set<string>()
-    const key = context.domKeys.get(first)
-    const shaped = first.nodeType === 1 && (first as Element).namespaceURI === HTML_NS
-      && (key === undefined || (typeof key === "string" && key.startsWith(entries[0].key)))
-      && rowGraphMatchesShape(node.content(entries[0].item, entries[0].index, entries[0].key), shape, events)
-    appendDomChild(fragment, first, context)
-    if (!shaped) {
-      for (let index = 1; index < entries.length; index += 1) {
-        const row = renderEntry(entries[index])
-        recordRowMemo(node, entries[index], row)
-        appendDomChild(fragment, row, context)
-      }
-      return fragment
-    }
-    const keySuffix = key === undefined ? undefined : (key as string).slice(entries[0].key.length)
-    const write = compileHtmlRow(shape)
-    const rows = context.lazyHydratedRows ??= new WeakMap()
-    context.lazyRowEvents ??= new Set()
-    for (const event of events) context.lazyRowEvents.add(event)
-    let html = ""
-    let pending: { readonly entry: (typeof entries)[number]; readonly values: readonly unknown[] }[] = []
-    const flush = () => {
-      if (pending.length === 0) return
-      // Browsers have a much faster parser for simple HTML, but not inside a
-      // <template>. Only parts of a table need one: a <div> would drop them.
-      const template = tableParts.has(shape[0] as string) ? context.document.createElement("template") : undefined
-      const holder = template ?? context.document.createElement("div")
-      holder.innerHTML = noteHTML(html)
-      const content = template ? template.content : holder
-      if (content.childNodes.length === pending.length) {
-        let element = content.firstChild as Element
-        for (const { entry, values } of pending) {
-          if (keySuffix !== undefined) context.domKeys.set(element, entry.key + keySuffix)
-          context.rowMemos.set(element, { item: reactiveIdentity(entry.item), values })
-          rows.set(element, { content: node.content, item: entry.item, index: entry.index, key: entry.key })
-          const next = element.nextSibling as Element
-          fragment.appendChild(element)
-          element = next
-        }
-      } else {
-        // The parser did not produce one element per row: build them instead.
-        for (const { entry } of pending) {
-          const row = renderEntry(entry)
-          recordRowMemo(node, entry, row)
-          appendDomChild(fragment, row, context)
-        }
-      }
-      html = ""
-      pending = []
-    }
-    for (let index = 1; index < entries.length; index += 1) {
-      const entry = entries[index]
-      const values = memo(entry.item, entry.index)
-      if (primitiveRowValues(values)) {
-        html += write(values)
-        pending.push({ entry, values })
-        continue
-      }
-      flush()
-      const row = renderEntry(entry)
-      recordRowMemo(node, entry, row)
-      appendDomChild(fragment, row, context)
-    }
-    flush()
-    if (keySuffix !== undefined) context.hasDomKeys = true
-    return fragment
-  }
+  const rowHost = { context, runtime, renderValue, renderElement, renderFragment, recordRowMemo }
   type DomTemplateFactory = (renderSlot: (index: number) => Node) => Node
   const templateFactories = new WeakMap<object, DomTemplateFactory>()
   const compileTemplate = (value: CompiledTemplateValue): DomTemplateFactory => {
@@ -1715,7 +1491,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       if (boundary) {
         boundary.subscriptions.forEach(unsubscribe => unsubscribe())
         boundary.subscriptions.clear()
-        discardOrderedTextRows(boundary)
+        collectionsFeature.runtime?.discardOrderedTextRows(boundary)
       }
       boundary = {
         key,
@@ -1809,12 +1585,13 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
           if (target && previousOuterModifiers.length === 0 && !context.activeTransaction?.animation) {
             const graph = node.render(resolvedProps)
             settleRendered(graph)
-            const orderedText = force && boundary.children.size === 0 && patchOrderedTextRows(boundary, graph, context)
-            if (!orderedText) discardOrderedTextRows(boundary)
-            if (orderedText || (force && boundary.children.size === 0
-              && (patchKeyedCollectionBoundary(boundary, graph, context, runtime)
-                || patchFlatKeyedHostBoundary(boundary, graph, context)
-                || patchFlatHostBoundary(boundary, graph, context)))) {
+            const collections = collectionsFeature.runtime
+            const orderedText = collections && force && boundary.children.size === 0 && collections.patchOrderedTextRows(boundary, graph, context)
+            if (!orderedText) collections?.discardOrderedTextRows(boundary)
+            if (orderedText || (collections && force && boundary.children.size === 0
+              && (collections.patchKeyedCollectionBoundary(boundary, graph, context, runtime)
+                || collections.patchFlatKeyedHostBoundary(boundary, graph, context)
+                || collections.patchFlatHostBoundary(boundary, graph, context)))) {
               context.rowMemos = new WeakMap()
               context.rowMemoGeneration += 1
               boundary.pendingMutations.length = 0
@@ -1845,7 +1622,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
               runtime.forceAll = forcedAll
             }
           }
-          discardOrderedTextRows(boundary)
+          collectionsFeature.runtime?.discardOrderedTextRows(boundary)
           return render(resolvedProps)
         }),
         dependency => {
@@ -2061,13 +1838,16 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       return output
     },
     collection(node, renderEntry, identity) {
+      // Without the feature, rows render and update like any other content.
+      const collections = collectionsFeature.runtime
+      if (!collections) collectionsFeature.preload()
       const ownerKey = runtime?.stack.at(-1)
       const owner = ownerKey ? runtime?.boundaries.get(ownerKey) : undefined
       const canTrackCollection = Boolean(runtime && ownerKey && owner
         && !context.hydrating && !context.stagingProps && !context.stagingEvents)
       if (canTrackCollection && runtime && ownerKey && owner) {
         if (!runtime.suppressCollectionDirect && !owner.mounted && owner.currentNodes.length === 0) {
-          const direct = materializeDirectCollection(node, identity, ownerKey, context, runtime)
+          const direct = collections?.materializeDirectCollection(node, identity, ownerKey, context, runtime)
           if (direct) return direct
         }
         // Candidate fallback rendering suppresses direct DOM ownership, but a
@@ -2075,22 +1855,22 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
         // subscription after the previous executor is discarded.
         registerGenericStateCollection(node, identity, ownerKey, context, runtime)
       }
-      if (runtime?.hydrationReuse) {
-        const direct = renderHydratedCompiledCollection(node, identity, ownerKey)
+      if (collections && runtime?.hydrationReuse) {
+        const direct = collections.renderHydratedCompiledCollection(rowHost, node, identity, ownerKey)
         if (direct) return direct
-        return renderLazyHydratedRows(node, renderEntry)
+        return collections.renderLazyHydratedRows(rowHost, node, renderEntry)
       }
-      if (context.initialMount) {
-        const shaped = renderShapedRows(node, renderEntry)
+      if (collections && context.initialMount) {
+        const shaped = collections.renderShapedRows(rowHost, node, renderEntry)
         if (shaped) return shaped
       }
-      const fragment = context.document.createDocumentFragment()
+      const rows: Node[] = []
       for (const entry of keyedCollectionEntries(node)) {
         const row = renderEntry(entry)
         recordRowMemo(node, entry, row)
-        appendDomChild(fragment, row, context)
+        rows.push(row)
       }
-      return fragment
+      return renderFragment(rows)
     },
     lazy(node, render, identity, renderItem) {
       markUnsafeViewAncestors(context)
@@ -2391,7 +2171,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       }
       boundary.subscriptions.forEach(unsubscribe => unsubscribe())
       boundary.subscriptions.clear()
-      discardOrderedTextRows(boundary)
+      collectionsFeature.runtime?.discardOrderedTextRows(boundary)
       boundary.pendingMutations.length = 0
       discardDomCollections(viewRuntime, key)
       boundary.scheduled = false
@@ -3346,7 +3126,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           activateReusedHydratedTree(child, context, node => bindCandidateNode(node, node, context))
         }
         lazyRowCleanup()
-        lazyRowCleanup = installLazyRowActivation(container, context)
+        lazyRowCleanup = collectionsFeature.runtime?.installLazyRowActivation(container, context) ?? (() => {})
       } else {
         // Lazy rows were never built, so the candidate hydrator cannot use them.
         const lazyRows = attemptedHydration && context.lazyHydratedRows !== undefined
@@ -3397,7 +3177,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
           appendNodeBatch(container, outputChildren)
           bindInitialTree(outputChildren, context)
           lazyRowCleanup()
-          lazyRowCleanup = installLazyRowActivation(container, context)
+          lazyRowCleanup = collectionsFeature.runtime?.installLazyRowActivation(container, context) ?? (() => {})
         } else {
           precaptureLayout(container.childNodes, context)
           snapshotMatchedGeometry()
@@ -3461,7 +3241,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       for (const boundary of viewRuntime.boundaries.values()) {
         boundary.subscriptions.forEach(unsubscribe => cleanup(unsubscribe))
         boundary.subscriptions.clear()
-        discardOrderedTextRows(boundary)
+        collectionsFeature.runtime?.discardOrderedTextRows(boundary)
       }
       viewRuntime.boundaries.clear()
       for (const key of [...viewRuntime.collections.keys()]) cleanup(() => disposeDomCollection(viewRuntime, key))
