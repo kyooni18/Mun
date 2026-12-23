@@ -13,9 +13,11 @@ const hit = "pointer-events:var(--mun-hit-testing,auto)"
 
 export const hitTestingCSS = [
   // Text keeps its line breaks and spaces. Set once and inherited, so `nowrap` on any element below still wins.
+  // A hydrated root is only marked once some text needs it (preserved-spaces.ts).
   ":where([data-mun-root]){white-space:pre-wrap}",
   // `.border` draws with the inline outline, which would hide the focus ring: it reads this variable first.
-  ":where([data-mun-root] :focus-visible){--mun-focus-ring:auto 2px Highlight}",
+  // Not scoped to the root: marking the root would then restyle every element of a hydrated page.
+  ":where(:focus-visible){--mun-focus-ring:auto 2px Highlight}",
   '@property --mun-focus-ring{syntax:"*";inherits:false}',
   // Browsers test a rule ending in `>*` on every element. One plain compound per
   // `:where()`, starting with an attribute, lets them skip it from the ancestors:

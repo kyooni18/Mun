@@ -1,3 +1,4 @@
+import { noteHTML } from "./preserved-spaces.js"
 import { isBlockedDomName, isSafeUrlAttribute } from "./url-policy.js"
 import { classNameOf, type Animation } from "@mun-ui/core/compat"
 import { cssPropertyName, isEventPropName, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, normalizedTextAreaValue, type DomRenderContext } from "./shared.js"
@@ -210,7 +211,7 @@ export function synchronizeDomSelectValue(element: Element, props: Record<string
 function applyAttributeValue(element: Element, key: string, value: unknown): void {
   if (key === "unsafeHTML") {
     if (typeof value !== "string") throw new TypeError("unsafeHTML must be a string")
-    if (element.innerHTML !== value) element.innerHTML = value
+    if (element.innerHTML !== value) element.innerHTML = noteHTML(value)
     return
   }
   const name = htmlAttributeName(key)

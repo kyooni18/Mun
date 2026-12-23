@@ -1,4 +1,5 @@
 // Split from dom.ts without behavior change.
+import { noteText } from "./preserved-spaces.js"
 import { collectStateReads, isStateRef, subscribeState, viewIdentityKey, withRenderTransaction, type StateRef, type ViewGraphValue } from "@mun-ui/core/compat"
 import { isOwnedElement, keyedCollectionChildKey, keyedCollectionEntryKey, keyedCollectionEntries, reactiveIdentity, type KeyedCollectionEntry, type KeyedCollectionViewNode, type StateMutation } from "@mun-ui/core/internal/runtime"
 import { applyDomProps, patchDomProps } from "./props.js"
@@ -537,7 +538,7 @@ export function patchLocalCompiledCollectionMutations(
 
   for (const patch of staged) {
     patchDomProps(patch.previous.element, patch.plan.props, context)
-    if (patch.previous.textNode.nodeValue !== patch.plan.text) patch.previous.textNode.nodeValue = patch.plan.text
+    if (patch.previous.textNode.nodeValue !== patch.plan.text) patch.previous.textNode.nodeValue = noteText(patch.plan.text)
     replaceIndexedCollectionRow(instance, patch.previous, patch.next)
   }
   instance.node = node
@@ -597,7 +598,7 @@ function patchIndexedTextReplacement(
     const i = changed[j]
     const row = rows[i]
     const text = texts[j]
-    if ((trusted ? row.textValue : row.textNode.nodeValue) !== text) row.textNode.nodeValue = text
+    if ((trusted ? row.textValue : row.textNode.nodeValue) !== text) row.textNode.nodeValue = noteText(text)
     row.textValue = text
     row.item = snapshot[i]
   }
@@ -665,7 +666,7 @@ export function patchStableCompiledCollectionReplacement(
     const row = instance.order[index]
     const plan = plans[index]
     if (!Object.is(row.props, plan.props)) patchDomProps(row.element, plan.props, context)
-    if (row.textNode.nodeValue !== plan.text) row.textNode.nodeValue = plan.text
+    if (row.textNode.nodeValue !== plan.text) row.textNode.nodeValue = noteText(plan.text)
     row.displayKey = displays[index]
     row.item = snapshot[index]
     row.props = plan.props
@@ -760,7 +761,7 @@ export function patchStructuralCompiledCollectionMutation(
     }
     for (const { entry, plan, item } of staged) {
       const element = createTaggedElement(context, plan.type)
-      const textNode = context.document.createTextNode(plan.text)
+      const textNode = context.document.createTextNode(noteText(plan.text))
       patchDomProps(element, plan.props, context)
       domContentContainer(element)?.appendChild(textNode)
       parent.appendChild(element)
@@ -879,7 +880,7 @@ export function materializeDirectCollection(
     const entry = entries[index]
     const plan = plans[index]
     const element = createTaggedElement(context, plan.type)
-    const textNode = context.document.createTextNode(plan.text)
+    const textNode = context.document.createTextNode(noteText(plan.text))
     element.appendChild(textNode)
     context.domKeys.set(element, plan.key)
     applyDomProps(element, plan.props, context)
@@ -1076,13 +1077,13 @@ export function patchPersistentCollection(
       existingIndices.push(oldIndex.get(element)!)
     } else {
       element = createTaggedElement(context, item.plan.type)
-      textNode = context.document.createTextNode(item.plan.text)
+      textNode = context.document.createTextNode(noteText(item.plan.text))
       element.appendChild(textNode)
     }
     context.domKeys.set(element, item.plan.key)
     if (item.evaluated || !item.reuse) {
       patchDomProps(element, item.plan.props, context)
-      if (textNode.nodeValue !== item.plan.text) textNode.nodeValue = item.plan.text
+      if (textNode.nodeValue !== item.plan.text) textNode.nodeValue = noteText(item.plan.text)
     }
     const row: DomCollectionRow = {
       entryKey: item.entry.key,
@@ -1354,7 +1355,7 @@ export function patchOrderedTextRows(boundary: DomViewBoundary, graph: ViewGraph
   if (moves) commitTextRowMoves(bound, moves)
   for (let i = 0; i < changed.length; i++) {
     const index = changed[i]
-    texts[index].nodeValue = next[i]
+    texts[index].nodeValue = noteText(next[i])
     values[index] = next[i]
   }
   if (observer) {
@@ -1393,7 +1394,7 @@ export function patchFlatHostBoundary(boundary: DomViewBoundary, value: ViewGrap
     const row = plan.rows[index]
     const { live, text } = matched[index]
     patchDomProps(live, row.props, context)
-    if (text.nodeValue !== row.text) text.nodeValue = row.text
+    if (text.nodeValue !== row.text) text.nodeValue = noteText(row.text)
   }
   return true
 }
@@ -1448,7 +1449,7 @@ export function patchFlatKeyedHostBoundary(boundary: DomViewBoundary, value: Vie
       const { live, text } = matched[index]!
       const row = plan.rows[index]
       patchDomProps(live, row.props, context)
-      if (text.nodeValue !== row.text) text.nodeValue = row.text
+      if (text.nodeValue !== row.text) text.nodeValue = noteText(row.text)
     }
     return true
   }
@@ -1470,13 +1471,13 @@ export function patchFlatKeyedHostBoundary(boundary: DomViewBoundary, value: Vie
       existingIndices.push(existing.position)
     } else {
       live = createTaggedElement(context, row.type)
-      text = context.document.createTextNode(row.text)
+      text = context.document.createTextNode(noteText(row.text))
       live.appendChild(text)
     }
     desired[index] = live
     context.domKeys.set(live, row.key)
     patchDomProps(live, row.props, context)
-    if (text.nodeValue !== row.text) text.nodeValue = row.text
+    if (text.nodeValue !== row.text) text.nodeValue = noteText(row.text)
   }
 
   // First minimize moves among rows that survived the mutation, then insert

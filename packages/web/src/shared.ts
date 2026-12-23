@@ -849,6 +849,8 @@ export interface DomRenderContext {
   hasRefs: boolean
   /** Elements whose currently remembered DOM props contain a non-null ref. */
   readonly refElements: Set<Element>
+  /** The container's HTML as the server wrote it, while the first pass hydrates it. */
+  serverHTML?: string
   hydrating: boolean
   /** SSR state payload adopter, present only until the first render completes. */
   stateAdopter?: { adopt(name: string, state: Record<string, unknown>): void }

@@ -1,3 +1,4 @@
+import { markMountRoot, noteHTML, noteText, releaseMountRoot } from "./preserved-spaces.js"
 import {
   collectLogicalViewIdentities,
   collectStateReads,
@@ -1225,7 +1226,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       }
       reuse.failed = true
     }
-    return context.document.createTextNode(text)
+    return context.document.createTextNode(noteText(text))
   }
   const renderElement = (type: unknown, props: Record<string, unknown> | null, children: readonly Node[]): Node => {
     const tag = typeof type === "string" ? type : "div"
@@ -1352,12 +1353,19 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
     // A row's DOM key is its entry key plus a fixed child suffix.
     let keySuffix: string | undefined
     const events = new Set<string>()
+    // Compare in the page's server HTML, which is serialized once, rather than
+    // call `outerHTML` per row. `offset` is where the next live row starts, or -1.
+    let html = ""
+    let offset = -1
     for (const entry of entries) {
       const previous = children.at(-1)
       const live = previous?.nextSibling
       if (write && live && live.nodeType === 1 && context.lazyHydratedRows) {
         const values = memo!(entry.item, entry.index)
-        if (primitiveRowValues(values) && (live as Element).outerHTML === write(values)) {
+        const expected = primitiveRowValues(values) ? write(values) : undefined
+        // A serialized element is never a prefix of another one, so a match at the offset is this row.
+        if (expected !== undefined && (offset >= 0 ? html.startsWith(expected, offset) : (live as Element).outerHTML === expected)) {
+          if (offset >= 0) offset += expected.length
           // The cursor is inside this row: drop the row's ancestors and step past it.
           const depth = reuse.ancestors.lastIndexOf(live)
           if (depth >= 0 || reuse.next === live) {
@@ -1373,6 +1381,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       }
       const row = renderEntry(entry)
       recordRowMemo(node, entry, row)
+      if (offset >= 0) offset = row === live ? offset + (row as Element).outerHTML.length : -1
       if (children.length === 0 && memo && shape && row.nodeType === 1 && entries.length > 1
         && rowGraphMatchesShape(node.content(entry.item, entry.index, entry.key), shape, events)) {
         const key = context.domKeys.get(row)
@@ -1382,6 +1391,11 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
           context.lazyHydratedRows ??= new WeakMap()
           context.lazyRowEvents ??= new Set()
           for (const event of events) context.lazyRowEvents.add(event)
+          const first = (row as Element).outerHTML
+          html = context.serverHTML ?? ""
+          const start = html.indexOf(first)
+          // Found twice, it could be another list's row.
+          if (start >= 0 && html.indexOf(first, start + 1) < 0) offset = start + first.length
         }
       }
       children.push(row)
@@ -1426,7 +1440,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
     const flush = () => {
       if (pending.length === 0) return
       const template = context.document.createElement("template")
-      template.innerHTML = html
+      template.innerHTML = noteHTML(html)
       const content = template.content
       if (content.childNodes.length === pending.length) {
         let element = content.firstChild as Element
@@ -1981,7 +1995,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
             if (program) applyCompiledPatch(previous, program, fullPatchCandidates(program, nextText), context)
             else for (let index = 0; index < nextText.length; index += 1) {
                 const live = previous.textSlots[index]
-                if (live && live.nodeValue !== nextText[index]) live.nodeValue = nextText[index]
+                if (live && live.nodeValue !== nextText[index]) live.nodeValue = noteText(nextText[index])
               }
           }
           if (previous.roots.length === 1) {
@@ -2239,7 +2253,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
   if (canMaterializeDOM) {
     installColorScheme(document)
     installHitTesting(document)
-    container.setAttribute?.("data-mun-root", "")
+    if (!options.hydrate) markMountRoot(container)
     const context: DomRenderContext = {
       document,
       experimentalResidentCompute,
@@ -3071,7 +3085,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
             if (!applied) return false
           } else for (let index = 0; index < nextText.length; index += 1) {
               const live = instance.textSlots[index]
-              if (live && live.nodeValue !== nextText[index]) live.nodeValue = nextText[index]
+              if (live && live.nodeValue !== nextText[index]) live.nodeValue = noteText(nextText[index])
             }
           if (nextRootProps) {
             for (let index = 0; index < instance.roots.length; index += 1) {
@@ -3224,7 +3238,11 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       const dependencies = new Set<StateRef<unknown>>()
       context.hydrating = Boolean(options.hydrate && !hasMounted)
       const attemptedHydration = context.hydrating
-      if (attemptedHydration) trimHydrationContainerWhitespace(container)
+      if (attemptedHydration) {
+        trimHydrationContainerWhitespace(container)
+        context.serverHTML = container.innerHTML
+        markMountRoot(container, context.serverHTML)
+      }
       const existingChildren = directChildNodes(container)
       if (attemptedHydration) {
         context.hydrationLiveNodes = new WeakSet<Node>()
@@ -3333,6 +3351,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
         // run indefinitely without another root pass, so exit hydration now
         // and release the initial props (including obsolete handler closures).
         context.hydrating = false
+        context.serverHTML = undefined
         context.hydrationProps = new WeakMap()
       }
       if (!hydrated) {
@@ -3411,6 +3430,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       stopped = true
       stopHotUpdates()
       lazyRowCleanup()
+      releaseMountRoot(container)
       let failed = false
       let failure: unknown
       const cleanup = (action: () => void) => {

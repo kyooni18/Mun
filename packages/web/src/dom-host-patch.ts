@@ -7,6 +7,7 @@
 // child list cannot be matched, by returning false so the caller reconciles the
 // whole body. Both fallbacks start from a consistent DOM because every write
 // made here is one the reconciler would also have made.
+import { noteText } from "./preserved-spaces.js"
 import { viewIdentityKey, type ViewGraphValue, type ViewHostNode } from "@mun-ui/core/compat"
 import { keyedCollectionChildKey, keyedCollectionEntries, keyedViewIdentity, reactiveIdentity, reactiveMutationVersion, splitCollectionRows, type SplitCollectionRows, viewTypeIdentity, type KeyedCollectionViewNode } from "@mun-ui/core/internal/runtime"
 import { patchDomProps } from "./props.js"
@@ -351,7 +352,7 @@ class HostPatch {
         && !live.nextSibling && !this.context.domKeys.has(live)) {
         const text = String(child)
         noteAuthoredText(live as Text, text)
-        if (live.nodeValue !== text) live.nodeValue = text
+        if (live.nodeValue !== text) live.nodeValue = noteText(text)
         return
       }
     }
@@ -394,7 +395,7 @@ class HostPatch {
     if (item.kind === "text") {
       if (live.nodeType === 3 && !(live.parentElement && this.runtime.contentTransitionStates.has(live.parentElement))) {
         noteAuthoredText(live as Text, item.text)
-        if (live.nodeValue !== item.text) live.nodeValue = item.text
+        if (live.nodeValue !== item.text) live.nodeValue = noteText(item.text)
         return live
       }
     } else if (item.kind === "element") {

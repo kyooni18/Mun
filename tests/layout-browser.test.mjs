@@ -674,3 +674,36 @@ test("a View keeps its key handler when an if before it adds layers", async () =
     assert.deepEqual(errors, [])
   } finally { await close() }
 })
+
+const hydratedSpacesEntry = `
+import { State, Text, VStack, viewHost } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount, renderToHTML } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+const root = document.getElementById("root")
+window.hydrate = initial => {
+  const text = State(initial)
+  const view = () => viewHost("Root", window.hydrate, {}, () => VStack(Text(text.value).className("text")))
+  const host = root.appendChild(document.createElement("div"))
+  host.innerHTML = renderToHTML(view())
+  const server = host.querySelector(".text")
+  const stop = mount(view(), host, { hydrate: true })
+  const live = host.querySelector(".text")
+  return { kept: live === server, space: () => getComputedStyle(live).whiteSpace, set: value => { text.value = value }, stop }
+}
+document.body.append(Object.assign(document.createElement("p"), { className: "ready", textContent: "ready" }))
+`
+
+test("hydrating marks the root for kept spaces only once a text has some", async () => {
+  // Marking it earlier changes an inherited text property and lays the whole server page out again.
+  const { page, errors, close } = await openPage(hydratedSpacesEntry, ".ready")
+  try {
+    assert.deepEqual(await page.evaluate(async () => {
+      const spaced = window.hydrate("a   b")
+      const plain = window.hydrate("a b")
+      const seen = [spaced.kept, spaced.space(), plain.kept, plain.space()]
+      plain.set("a\nb")
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+      return [...seen, plain.space()]
+    }), [true, "pre-wrap", true, "normal", "pre-wrap"])
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})

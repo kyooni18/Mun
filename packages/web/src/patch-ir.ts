@@ -1,3 +1,4 @@
+import { noteText } from "./preserved-spaces.js"
 import { isBlockedDomName, isSafeUrlAttribute } from "./url-policy.js"
 
 export type PatchScalar = string | number | boolean | null | undefined
@@ -191,7 +192,7 @@ export function applyPatchLocation(nodes: readonly Node[], location: PatchLocati
   if (!node) throw new RangeError(`Patch IR references missing node ${location.node}`)
   if (location.kind === "text") {
     if (node.nodeType !== 3) throw new TypeError("text patch target must be a Text node")
-    node.nodeValue = scalarText(value)
+    node.nodeValue = noteText(scalarText(value))
   } else if (location.kind === "attribute") {
     const element = elementNode(node, "attribute")
     if (value == null || value === false || !isSafeUrlAttribute(location.key, value)) element.removeAttribute(location.key)
