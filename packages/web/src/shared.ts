@@ -641,9 +641,11 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     }
     case "draggable": return {
       draggable: true,
-      onDragStart(event: { dataTransfer?: { setData?: (type: string, value: string) => void } }) {
+      onDragStart(event: { stopPropagation?: () => void; dataTransfer?: { setData?: (type: string, value: string) => void } }) {
         let serialized: string
         try { serialized = typeof value === "string" ? value : JSON.stringify(value) } catch { serialized = String(value) }
+        // The innermost draggable owns the drag; an outer one must not overwrite its payload.
+        event?.stopPropagation?.()
         event?.dataTransfer?.setData?.("application/x-mun+json", serialized)
         event?.dataTransfer?.setData?.("text/plain", serialized)
       },
@@ -676,8 +678,11 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
           report(false)
           const raw = event?.dataTransfer?.getData?.("application/x-mun+json") || event?.dataTransfer?.getData?.("text/plain") || ""
           let item: unknown = raw
-          try { item = JSON.parse(raw) } catch {}
-          action([item], { x: finite(event?.clientX, 0), y: finite(event?.clientY, 0) })
+          // A String destination keeps "123" or "true" as text.
+          if (modifier.arguments[0] !== String) try { item = JSON.parse(raw) } catch {}
+          // SwiftUI reports the location in the destination's own coordinate space.
+          const box = (event?.currentTarget as { getBoundingClientRect?: () => { left: number; top: number } } | null | undefined)?.getBoundingClientRect?.()
+          action([item], { x: finite(event?.clientX, 0) - (box?.left ?? 0), y: finite(event?.clientY, 0) - (box?.top ?? 0) })
         },
       }
     }

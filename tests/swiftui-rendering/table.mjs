@@ -77,6 +77,7 @@ export const rows = [
   [`${T}.padding().background(.red).cornerRadius(8).padding().background(.blue)`],
   [`${S}.offset(x: 20).background(.blue)`],
   [`${S}.scaleEffect(2).scaleEffect(0.5)`],
+  [`${T}.draggable("a").dropDestination(for: String.self) { items, location in return true } isTargeted: { over in }`, { only: "size" }],
   [`${S}.padding(8).border(.blue, width: 4)`],
   [`${S}.frame(width: 60, height: 60).background(.blue).frame(width: 80, height: 80).background(.green)`],
 

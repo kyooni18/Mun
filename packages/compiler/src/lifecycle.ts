@@ -12,6 +12,7 @@ function closure(body: string): string {
   const header = /^\s*([A-Za-z_$][A-Za-z0-9_$]*(?:\s*,\s*[A-Za-z_$][A-Za-z0-9_$]*)*)\s+in\b/.exec(body)
   let parameters = header ? header[1].split(",").map(name => name.trim()) : []
   let statements = header ? body.slice(header[0].length) : body
+  parameters = parameters.map((name, index) => name === "_" ? `_${index}` : name)
   if (parameters.includes("new")) {
     parameters = parameters.map(name => name === "new" ? "newValue" : name)
     statements = statements.replace(/\bnew\b(?!\s*[A-Za-z_$(])/g, "newValue")
@@ -85,6 +86,67 @@ export function lowerLifecycleModifiers(source: string): string {
           : [action]
     while (call.length > 0 && call.at(-1) === undefined) call.pop()
     output += `.${name}(${call.map(item => item ?? "undefined").join(", ")})`
+    cursor = end
+  }
+  return output
+}
+
+const dropDestinationCall = /\.dropDestination\b/y
+
+/**
+ * `.dropDestination(for: String.self) { items, location in } isTargeted: { on in }` becomes
+ * `.dropDestination(String, (items, location) => {}, (on) => {})`. It runs before the labeled
+ * modifier lowering, which knows neither two closure parameters nor the second trailing closure.
+ */
+export function lowerDropDestination(source: string): string {
+  if (!source.includes(".dropDestination")) return source
+  let output = ""
+  let cursor = 0
+  while (cursor < source.length) {
+    const character = source[cursor]
+    if (character === "/" && (source[cursor + 1] === "/" || source[cursor + 1] === "*")) {
+      const end = skipComment(source, cursor)
+      output += source.slice(cursor, end)
+      cursor = end
+      continue
+    }
+    if (character === "\"" || character === "'" || character === "`") {
+      const end = skipString(source, cursor)
+      output += source.slice(cursor, end)
+      cursor = end
+      continue
+    }
+    dropDestinationCall.lastIndex = cursor
+    const match = dropDestinationCall.exec(source)
+    const open = match ? skipTrivia(source, cursor + match[0].length) : 0
+    if (!match || source[open] !== "(") { output += character; cursor += 1; continue }
+    const close = matching(source, open, "(", ")")
+    const args = splitTopLevel(source.slice(open + 1, close)).filter(argument => argument.trim()).map(labeled)
+    const unknown = args.find(argument => argument.label !== undefined && !["for", "action", "isTargeted"].includes(argument.label))
+    if (unknown) throw new SyntaxError(`Unknown labeled argument ${unknown.label}: in .dropDestination(...); the web supports dropDestination(for:action:isTargeted:)`)
+    const value = (label: string): string | undefined => args.find(argument => argument.label === label)?.value
+    const positional = args.filter(argument => argument.label === undefined).map(argument => argument.value)
+    const callback = (text: string | undefined): string | undefined => text?.startsWith("{") ? closure(lowerDropDestination(text.slice(1, -1))) : text
+    const type = value("for") ?? positional.shift()
+    let action = callback(value("action") ?? positional.shift())
+    let targeted = callback(value("isTargeted") ?? positional.shift())
+    let end = close + 1
+    const block = (at: number): string | undefined => {
+      if (source[at] !== "{") return undefined
+      const last = matching(source, at, "{", "}")
+      end = last + 1
+      return callback(source.slice(at, last + 1))
+    }
+    if (action === undefined) {
+      action = block(skipTrivia(source, end))
+      const label = skipTrivia(source, end)
+      const trailing = /^isTargeted\s*:\s*/.exec(source.slice(label))
+      if (action !== undefined && trailing) targeted = block(label + trailing[0].length) ?? targeted
+    }
+    if (type === undefined || action === undefined) throw new SyntaxError(".dropDestination(for:) requires a payload type and an action closure")
+    // `String.self` is Swift's metatype; the runtime only tells String payloads from JSON ones.
+    const payload = type.replace(/^([A-Z][\w$]*)\.self$/, (_, name: string) => name === "String" ? "String" : JSON.stringify(name))
+    output += `.dropDestination(${[payload, action, targeted].filter(item => item !== undefined).join(", ")})`
     cursor = end
   }
   return output

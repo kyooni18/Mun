@@ -28,7 +28,7 @@ import { lowerCompiledCollections } from "./collection-specialization.js"
 import { lowerStateArrayMaps } from "./state-specialization.js"
 import { lowerBoolToggle, lowerCollectionMembers, lowerStructStateAccess, lowerSwiftInterpolation } from "./struct-state.js"
 import { lowerLabeledCalls, lowerObservableClasses, lowerParameters, lowerSwiftKeyPaths } from "./observable.js"
-import { lowerBareClosureCalls, lowerBareConditions, lowerLifecycleModifiers } from "./lifecycle.js"
+import { lowerBareClosureCalls, lowerBareConditions, lowerDropDestination, lowerLifecycleModifiers } from "./lifecycle.js"
 import { validateWebBindings, validateWebLowering } from "./web-analysis.js"
 import { canonicalViewSymbols } from "./semantic.js"
 import { addNamedImports, munBuiltinSymbols, resolveMunBuiltins } from "./builtins.js"
@@ -897,7 +897,7 @@ export function transformMunSource(authoredSource: string, fileName = "mun-sourc
   const withVueImports = lowerVueComponentImports(lowerSwiftKeyPaths(lowerObservableClasses(source)))
   const withForeignImports = lowerReactComponentImports(withVueImports)
   const withAnimationArguments = lowerNamedAnimationFactoryCalls(/\.mun$/i.test(fileName) ? lowerAnimationValues(withForeignImports) : withForeignImports)
-  const withModifierArguments = lowerNamedModifierCalls(withAnimationArguments)
+  const withModifierArguments = lowerNamedModifierCalls(/\.mun$/i.test(fileName) ? lowerDropDestination(withAnimationArguments) : withAnimationArguments)
   const declarations = parseMunStructs(withModifierArguments)
   const registry = initializerRegistryFor(declarations)
   // Button validation and struct dependency proof both need the same pre-lowered

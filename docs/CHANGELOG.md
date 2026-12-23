@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `.dropDestination(for: String.self) { items, location in } isTargeted: { over in }` compiles in `.mun`;
+  it used to stop with "Cannot find 'items' in scope". **Behaviour change** on the web: a `String`
+  destination receives text such as `"123"` as a string, `location` is in the destination's own
+  coordinates (it used to be the window's), and an outer `.draggable` no longer replaces the payload
+  of an inner one.
 - **Layout change:** on the web (DOM, SSR, React, Vue) modifiers keep their order and repeats, as in
   SwiftUI. A chain used to be merged into one style where the last value won. What an app may notice:
   - `.background(c).padding()` no longer paints the outer padding, and `.padding().background(c).padding()`

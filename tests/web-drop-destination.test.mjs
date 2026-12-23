@@ -49,4 +49,11 @@ test("nested drop destinations: the innermost one wins, children do not flicker 
   fire(dom.window, byId("space"), "dragenter")
   fire(dom.window, byId("space"), "drop", "b.md")
   assert.deepEqual(log.splice(0), ["outer targeted true", "outer targeted false", "outer:b.md"])
+
+  // A String destination gets text that happens to parse as JSON unchanged.
+  let received
+  const other = dom.window.document.createElement("div")
+  mount(Text("t").accessibilityIdentifier("t").dropDestination(String, items => { received = items[0]; return true }), other)
+  fire(dom.window, other.querySelector('[data-accessibility-id="t"]'), "drop", "123")
+  assert.equal(received, "123")
 })
