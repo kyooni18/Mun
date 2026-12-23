@@ -233,14 +233,10 @@ function snapshotModifierNode(value: unknown): ViewModifierNode | undefined {
   const arguments_ = ownDataValue(value, "arguments")
   if (typeof name !== "string" || arrayCheck(arguments_) !== true) return undefined
   const props = ownDataValue(value, "props")
-  const normalizedArguments = Object.freeze(snapshotArrayValues(arguments_ as readonly unknown[]).map(item => snapshotModifierArgument(name, item)))
-  const mask = shapeArgumentStyle(name, normalizedArguments[0])
-  const normalizedProps = props === undefined ? undefined : props === null ? null : snapshotRecord(props, true) as object
-  return Object.freeze({
-    name,
-    arguments: normalizedArguments,
-    ...(Object.keys(mask).length > 0 ? { props: Object.freeze({ style: Object.freeze(mask) }) } : normalizedProps === undefined ? {} : { props: normalizedProps }),
-  })
+  // `ownedModifier` freezes and, for the names that need it, snapshots each value.
+  const modifier = ownedModifier(name, snapshotArrayValues(arguments_ as readonly unknown[]))
+  if (modifier.props !== undefined || props === undefined) return modifier
+  return Object.freeze({ name, arguments: modifier.arguments, props: props === null ? null : snapshotRecord(props, true) as object })
 }
 
 function applyContentModifier(node: ViewNode, value: ContentModifier): ModifiableViewNode {
@@ -308,7 +304,8 @@ function ownedModifier(name: string, authored: readonly unknown[]): ViewModifier
         ? { name, arguments: arguments_, props: Object.freeze({ style: Object.freeze(style) }) }
         : { name, arguments: arguments_ })
     }
-    default: return Object.freeze({ name, arguments: Object.freeze([...authored]) })
+    // A frozen list is a snapshot already (`snapshotModifierNode` passes one).
+    default: return Object.freeze({ name, arguments: Object.isFrozen(authored) ? authored : Object.freeze([...authored]) })
   }
 }
 
@@ -732,10 +729,11 @@ function materializeModifiedContent(content: ViewNode, normalizedIncoming: reado
 
 export function modifiedContent(content: ViewNode, modifier: ViewModifierNode | readonly ViewModifierNode[]): ModifiableViewNode {
   const incoming = arrayCheck(modifier) === true ? snapshotArrayValues(modifier as readonly ViewModifierNode[]) : [modifier]
-  const normalizedIncoming = incoming.flatMap(item => {
+  const normalizedIncoming: ViewModifierNode[] = []
+  for (const item of incoming) {
     const snapshot = snapshotModifierNode(item)
-    return snapshot ? [snapshot] : []
-  })
+    if (snapshot) normalizedIncoming.push(snapshot)
+  }
   return materializeModifiedContent(content, normalizedIncoming)
 }
 

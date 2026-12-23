@@ -77,6 +77,12 @@ export function snapshotArrayValues(value: readonly unknown[]): readonly unknown
     if (dataOnlySnapshots.has(value as object)) return value
     const length = Object.getOwnPropertyDescriptor(value, "length")
     if (!length || !("value" in length) || !Number.isSafeInteger(length.value) || length.value < 0) return Object.freeze([])
+    if (length.value === 1) {
+      // Most argument and child lists. Freezing a literal is several times
+      // faster than freezing an array made with a length.
+      const descriptor = Object.getOwnPropertyDescriptor(value, 0)
+      return Object.freeze([descriptor && "value" in descriptor ? descriptor.value as unknown : undefined])
+    }
     const snapshot = new Array<unknown>(length.value)
     for (let index = 0; index < length.value; index += 1) {
       const descriptor = Object.getOwnPropertyDescriptor(value, index)

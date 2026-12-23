@@ -103,17 +103,22 @@ for (const itemCount of itemCounts) {
     }
   }
 
-  const chained = measure('Mun chained modifier construction', itemCount, () => {
+  const buildChained = () => {
     for (let index = 0; index < itemCount; index += 1) {
       let element = Text(String(index))
       for (const step of modifierSteps) element = step(element)
     }
-  })
-  const flat = measure('Mun flat modifier construction', itemCount, () => {
+  }
+  const buildFlat = () => {
     for (let index = 0; index < itemCount; index += 1) {
       modifiedContent(Text(String(index)), modifierRecords)
     }
-  })
+  }
+  // The depth runs above have already compiled the chained steps. Without this,
+  // the small counts compare a warm path with the first calls of a cold one.
+  for (let warmup = 0; warmup < Math.ceil(2000 / itemCount); warmup += 1) { buildChained(); buildFlat() }
+  const chained = measure('Mun chained modifier construction', itemCount, buildChained)
+  const flat = measure('Mun flat modifier construction', itemCount, buildFlat)
   const flatResult = flat / Math.max(chained, 0.001)
   results.push({ name: 'flat modifier ratio', itemCount, average: flatResult })
   console.log(`flat modifier ratio at ${itemCount}: ${flatResult.toFixed(2)}x (budget ${flatRatio}x chained)`)
