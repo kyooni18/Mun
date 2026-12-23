@@ -23,6 +23,8 @@ const T = 'Text("A")'
 const B = 'Button("A") { }'
 const I = 'Image(systemName: "star")'
 const S = "Color.red.frame(width: 40, height: 40)"
+const materialCard = (left, right, material) =>
+  `ZStack { HStack(spacing: 0) { Color.${left}.frame(width: 90, height: 120); Color.${right}.frame(width: 90, height: 120) }; Text("Material").frame(width: 130, height: 68).background(.${material}, in: .rect(cornerRadius: 12)) }.frame(width: 180, height: 120)`
 const G = "Color(red: 0.4, green: 0.5, blue: 0.6).frame(width: 40, height: 40)"
 const IMAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAT0lEQVR4nO3PAQkAAAyEwO9feoshgnABdLep8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyD0aJPaIiU1OTAAAAABJRU5ErkJggg=="
 const LINES = 'Text("One\\nTwo\\nThree\\nFour")'
@@ -109,10 +111,13 @@ export const rows = [
   [`${T}.padding().background(.ultraThinMaterial)`, { only: "size area" }],
   [`${T}.padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))`, { only: "size area" }],
   ...["ultraThinMaterial", "thinMaterial", "regularMaterial", "thickMaterial", "ultraThickMaterial"].map(material => [
-    `ZStack { HStack(spacing: 0) { Color.blue.frame(width: 90, height: 120); Color.orange.frame(width: 90, height: 120) }; Text("Material").frame(width: 130, height: 68).background(.${material}, in: .rect(cornerRadius: 12)) }.frame(width: 180, height: 120)`,
-    material === "ultraThickMaterial" ? undefined : "P6: colour",
-    { css: ["[data-mun='RoundedRectangle']", "backdrop-filter", "blur(34px) saturate(1.05)"] },
+    materialCard("blue", "orange", material),
+    material === "ultraThinMaterial" ? "P6: colour" : undefined,
+    { css: ["[data-mun='RoundedRectangle']", "backdrop-filter", "saturate(1.5) blur(34px)"] },
   ]),
+  [materialCard("purple", "green", "ultraThinMaterial")],
+  [`${materialCard("purple", "green", "regularMaterial")}.preferredColorScheme(.dark)`,
+    { swift: `${materialCard("purple", "green", "regularMaterial")}.environment(\\.colorScheme, .dark)` }],
   [`${T}.background { Color.red }`],
   [`${T}.background(.red.opacity(0.2))`],
   [`${S}.overlay(alignment: .top) { ${T} }`],
@@ -157,6 +162,8 @@ export const rows = [
   [`Text("AAAA AAAA AAAA AAAA").frame(width: 36).redacted(reason: .placeholder)`, "P6: colour", { appleFont: true }],
   [`Image("data:image/png;base64,${IMAGE_PNG}").foregroundStyle(.blue).redacted(reason: .placeholder)`,
     { swift: `fixtureImage("${IMAGE_PNG}").foregroundStyle(.blue).redacted(reason: .placeholder)` }],
+  [`Image(new VectorSymbol({ viewBox: "0 0 40 24", layers: [{ d: "M20 0 L40 12 L20 24 L0 12 Z", fill: "red" }] })).resizable().frame(width: 40, height: 24).foregroundStyle(.blue).redacted(reason: .placeholder)`,
+    { swift: 'Image(systemName: "star.fill").resizable().frame(width: 40, height: 24).foregroundStyle(.blue).redacted(reason: .placeholder)' }],
   [`VStack(alignment: .leading, spacing: 4) { Text("A"); Text("A").unredacted() }.redacted(reason: .placeholder)`],
 
   // Layout

@@ -126,9 +126,12 @@ function groupedFormCSS(): string[] {
 // The decoration follows each text line without changing wrapping. Crop the
 // image's paint outside its source while retaining the original intrinsic size.
 const redactedText = ':where(span:not([data-mun-box], [data-mun]):not(:has(> *)):not(:empty))'
+const redactedSymbol = ':where(svg[data-mun="VectorSymbol"])'
 const redactionCSS = `@scope ([data-mun-redaction="placeholder"]) to ([data-mun-redaction="none"]){
   :scope${redactedText}, ${redactedText}{-webkit-text-fill-color:transparent;text-shadow:none;user-select:none;text-decoration:underline solid color-mix(in srgb,currentColor 16%,transparent)!important;text-decoration-thickness:0.69em!important;text-underline-offset:-0.69em;text-decoration-skip-ink:none}
   :scope:where(img), :where(img){object-view-box:xywh(100% 100% 100% 100%);background-color:color-mix(in srgb,currentColor 16%,transparent)}
+  :scope${redactedSymbol}, ${redactedSymbol}{background-color:color-mix(in srgb,currentColor 16%,transparent)}
+  :scope${redactedSymbol}>path, ${redactedSymbol}>path{visibility:hidden}
   @supports not (object-view-box:xywh(100% 100% 100% 100%)){
     :scope:where(img), :where(img){object-fit:scale-down!important;object-position:left 1000vmax top 1000vmax!important}
   }

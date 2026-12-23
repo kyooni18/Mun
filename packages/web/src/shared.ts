@@ -12,12 +12,14 @@ import { resolveTextType, textInputProps } from "./text-input.js"
 
 // Material paints are consumed by backgrounds and shapes. Apply a backdrop
 // filter to the painted box only, leaving its text and other content sharp.
+// Saturate before blurring so neighbouring backdrop colours blend after the
+// saturation adjustment. The tints approximate SwiftUI's two color schemes.
 const materialPaints: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map([
-  ["-mun-ultra-thin-material", { background: "light-dark(#e9f8d63d, #25252558)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
-  ["-mun-thin-material", { background: "light-dark(#e9f8d65c, #28282888)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
-  ["-mun-regular-material", { background: "light-dark(#e9f8d67a, #2c2c2cb8)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
-  ["-mun-thick-material", { background: "light-dark(#edf8de99, #303030d6)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
-  ["-mun-ultra-thick-material", { background: "light-dark(#eef3e3c2, #343434f0)", "backdrop-filter": "blur(34px) saturate(1.05)" }],
+  ["-mun-ultra-thin-material", { background: "light-dark(#c7e4cf80, #41414172)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
+  ["-mun-thin-material", { background: "light-dark(#c0e9e398, #3c3c3c89)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
+  ["-mun-regular-material", { background: "light-dark(#d7f2eca0, #393939a2)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
+  ["-mun-thick-material", { background: "light-dark(#ddf0ebbe, #363636bb)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
+  ["-mun-ultra-thick-material", { background: "light-dark(#e2eceadf, #353535d3)", "backdrop-filter": "saturate(1.5) blur(34px)" }],
 ])
 
 function alignmentCSSPosition(value: unknown, fallback = "center"): string {

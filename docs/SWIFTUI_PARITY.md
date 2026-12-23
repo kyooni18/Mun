@@ -468,10 +468,12 @@ proposed frame and keep a circular outline inside rectangular frames.
 
 `.background` and `.fill` accept the five SwiftUI materials from
 `.ultraThinMaterial` through `.ultraThickMaterial`. The material's paint
-box applies the backdrop filter and adaptive tint. The
-[SwiftUI and Chromium comparison](swiftui-material-comparison.png) shows the
-five light materials against the same split-colour backdrop. The tint and
-blur approximate SwiftUI's compositing in the browser.
+box applies saturation before blur and uses a separate tint for each color
+scheme. Chromium and SwiftUI still differ near some high-contrast edges,
+especially through the thinnest materials. The rendering table samples a
+blue/orange backdrop and a purple/green backdrop, including forced dark mode.
+The [initial light-mode comparison](swiftui-material-comparison.png) shows
+the earlier tint and blur settings.
 
 `.rotation3DEffect` accepts Swift's `axis: (x:y:z:)` syntax. An immediately
 preceding fixed-width and fixed-height frame gives the renderer the size
@@ -481,8 +483,9 @@ Server-rendered HTML for those views uses the default CSS distance until the
 browser measures the layout.
 
 On the web, `.redacted(reason: .placeholder)` paints one bar per line of text
-and a solid tint over a raster image's box. Both keep their layout and follow
-nested `.unredacted()` scopes. Text bars follow the browser's line widths.
+and replaces the paint of raster images and vector symbols with a tint over
+their existing boxes. These effects keep their layout and follow nested
+`.unredacted()` scopes. Text bars follow the browser's line widths.
 SwiftUI can extend a bar to the proposed width or end the final bar earlier.
 
 ## Compatibility backends and animation
