@@ -470,7 +470,10 @@ blur approximate SwiftUI's compositing in the browser.
 `.rotation3DEffect` accepts Swift's `axis: (x:y:z:)` syntax. An immediately
 preceding fixed-width and fixed-height frame gives the renderer the size
 SwiftUI uses to scale perspective. Other views use a fixed CSS perspective
-distance.
+distance. On the web, `.redacted(reason: .placeholder)` uses a
+single bar for each text element and preserves the layout. It follows nested
+`.unredacted()` scopes. Multiline text shares one bar, and image placeholders
+are pending.
 
 ## Compatibility backends and animation
 

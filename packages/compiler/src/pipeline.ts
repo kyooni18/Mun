@@ -706,6 +706,9 @@ function lowerNamedModifierCalls(source: string): string {
         throw syntaxError(`.${candidate.name} does not support labeled tuple arguments on the web.`, candidate.open)
       }
       if (/^\s*\{\s*[A-Za-z_$][A-Za-z0-9_$]*\s+in\b/.test(value)) return lowerCallback(value, true)
+      if (candidate.name === "redacted" && /^\.[\w$]+$/.test(value) && value !== ".placeholder") {
+        throw syntaxError(".redacted supports reason: .placeholder on the web", candidate.open)
+      }
       if (candidate.name === "contentTransition") return lowerContentTransitionArgument(value)
       if (candidate.name === "transition") return lowerTransitionArgument(value)
       if (candidate.name === "onTapGesture" && label === "perform") return lowerCallback(value, false)

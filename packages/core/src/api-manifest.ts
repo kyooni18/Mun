@@ -827,6 +827,8 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("truncationMode", ["truncationMode(_:)"], "approximation"),
   compatModifier("textCase", ["textCase(_:)"], "approximation"),
   compatModifier("allowsTightening", ["allowsTightening(_:)"], "approximation"),
+  compatModifier("redacted", ["redacted(reason:)"], "approximation", { note: "Placeholder redaction for web text.", lowering: { kind: "slots", labels: ["reason"] } }),
+  compatModifier("unredacted", ["unredacted()"], "approximation"),
   compatModifier("hidden", ["hidden()"], "approximation"),
   {
     kind: "modifier",

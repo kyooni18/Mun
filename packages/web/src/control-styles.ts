@@ -123,8 +123,16 @@ function groupedFormCSS(): string[] {
   ]
 }
 
+// Text and simple inline labels are leaf spans. Layout wrappers stay in place.
+const redactedText = ':where(span:not([data-mun-box], [data-mun]):not(:has(> *)):not(:empty))'
+const redactionCSS = `@scope ([data-mun-redaction="placeholder"]) to ([data-mun-redaction="none"]){
+  :scope${redactedText}, ${redactedText}{position:relative;-webkit-text-fill-color:transparent;text-shadow:none;user-select:none}
+  :scope${redactedText}::after, ${redactedText}::after{content:"";position:absolute;inset-inline:0.075em;inset-block-start:50%;transform:translateY(-50%);block-size:0.69em;border-radius:0.2em;background-color:color-mix(in srgb,currentColor 16%,transparent);pointer-events:none}
+}`
+
 /** Include this once in the HTML shell when server-rendering named control styles. */
 export const controlStylesCSS = [
+  redactionCSS,
   ...Object.entries({ mini: ['11px', '20px', '1px', '5px'], small: ['12px', '24px', '2px', '7px'], regular: ['14px', '30px', '4px', '10px'], large: ['16px', '36px', '6px', '12px'], extraLarge: ['18px', '44px', '8px', '16px'] }).map(([value, [font, height, vertical, horizontal]]) => theme('controlSize', value, {
     'control-font-size': font!, 'control-min-height': height!, 'control-padding-y': vertical!, 'control-padding-x': horizontal!,
   })),
@@ -250,7 +258,7 @@ const installed = new WeakSet<Document>()
 const styleSelector = [
   ...Object.keys(supportedStyles).map(attribute),
   "data-mun-role", "data-mun-tag", "data-mun-presentation", "data-mun-menu-content",
-  "data-mun-image-scale", "data-mun-container-frame", "data-mun-button-border-shape",
+  "data-mun-image-scale", "data-mun-container-frame", "data-mun-button-border-shape", "data-mun-redaction",
 ].map(name => `[${name}]`).join(",")
 /** A single scoped sheet; no observers, layout reads, or extra input/reconciliation layer. */
 export function syncControlStyles(element: Element): void {

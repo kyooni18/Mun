@@ -53,6 +53,8 @@ const CONTENTS = 1 << 27
 const HIT = 1 << 28
 /** A hit area other than the whole box, which a background after it adds to. */
 const HIT_SHAPE = 1 << 29
+/** Redaction scopes must have separate roots when both are on one view. */
+const REDACTION = 1 << 30
 
 const TRANSFORM = TURN | SCALE | MATRIX
 const FILLS = FILL_WIDTH | FILL_HEIGHT
@@ -96,6 +98,7 @@ rule("margin", AUTHORED)
 rule("className", AUTHORED)
 rule("resizable scaledToFill", FILLS, 0, 0, Kind.Text)
 rule("foreground foregroundStyle", FOREGROUND, 0, 0, Kind.Foreground)
+rule("redacted unredacted", REDACTION, REDACTION)
 // These describe the text, image or control itself, so they stay with it.
 rule("font fontSize bold fontWeight fontDesign fontWidth italic underline strikethrough monospaced monospacedDigit textSelection imageScale buttonBorderShape kerning tracking baselineOffset lineSpacing lineLimit minimumScaleFactor multilineTextAlignment truncationMode textCase allowsTightening contentTransition symbolRenderingMode symbolVariant scaledToFit buttonStyle toggleStyle pickerStyle textFieldStyle textEditorStyle listStyle progressViewStyle controlSize scrollDisabled scrollIndicators scrollBounceBehavior scrollClipDisabled scrollDismissesKeyboard keyboardShortcut", 0, 0, 0, Kind.Text)
 rule("frame", 0, 0, 0, Kind.Frame)

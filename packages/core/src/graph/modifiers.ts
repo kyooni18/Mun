@@ -406,6 +406,8 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   truncationMode(this: ViewNode, value: unknown) { return applyModifier(this, "truncationMode", [value]) },
   textCase(this: ViewNode, value: unknown) { return applyModifier(this, "textCase", [value]) },
   allowsTightening(this: ViewNode, value: boolean) { return applyModifier(this, "allowsTightening", [value]) },
+  redacted(this: ViewNode, reason: "placeholder") { return applyModifier(this, "redacted", [reason]) },
+  unredacted(this: ViewNode) { return applyModifier(this, "unredacted", []) },
   foreground(this: ViewNode, value: ShapeStyle) { return applyModifier(this, "foreground", [shapeStyleCss(value)]) },
   foregroundStyle(this: ViewNode, primary: ShapeStyle, secondary?: ShapeStyle, tertiary?: ShapeStyle) { return applyModifier(this, "foregroundStyle", [shapeStyleCss(primary), secondary === undefined ? undefined : shapeStyleCss(secondary), tertiary === undefined ? undefined : shapeStyleCss(tertiary)]) },
   background(this: ViewNode, valueOrAlignment: unknown, contentOrAlignment: unknown = "center", trailingContent?: unknown) {

@@ -150,7 +150,8 @@ export const rows = [
   [`Text("A long line that is cut").frame(width: 60).lineLimit(1).truncationMode(.middle)`, "P7: area colour"],
   [`Text("Shrinks to fit").lineLimit(1).minimumScaleFactor(0.5).frame(width: 50)`, "P7: size area", { appleFont: true }],
   [`${T}.textSelection(.enabled)`, { css: ["#canvas > *", "user-select", "text"] }],
-  [`${T}.redacted(reason: .placeholder)`, "P6: compile"],
+  [`${T}.redacted(reason: .placeholder)`],
+  [`VStack(alignment: .leading, spacing: 4) { Text("A"); Text("A").unredacted() }.redacted(reason: .placeholder)`],
 
   // Layout
   [`${S}`],

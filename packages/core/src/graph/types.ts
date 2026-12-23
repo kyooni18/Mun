@@ -472,6 +472,8 @@ export interface Modifiers {
   truncationMode(value: TruncationMode): ModifiableViewNode
   textCase(value: TextCase): ModifiableViewNode
   allowsTightening(value: boolean): ModifiableViewNode
+  redacted(reason: "placeholder"): ModifiableViewNode
+  unredacted(): ModifiableViewNode
   foreground(value: ShapeStyle): ModifiableViewNode
   foregroundStyle(primary: ShapeStyle, secondary?: ShapeStyle, tertiary?: ShapeStyle): ModifiableViewNode
   background(style: ShapeStyle, alignment: undefined, shape: ViewNode): ModifiableViewNode

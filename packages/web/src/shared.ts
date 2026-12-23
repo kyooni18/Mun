@@ -446,6 +446,8 @@ const longPressFallbackKey = {}
 export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
   const [value] = modifier.arguments
   switch (modifier.name) {
+    case "redacted": return value === "placeholder" ? { "data-mun-redaction": "placeholder" } : {}
+    case "unredacted": return { "data-mun-redaction": "none" }
     case "symbolRenderingMode": return symbolRenderingProps(value)
     case "controlSize": case "buttonStyle": case "toggleStyle": case "pickerStyle":
     case "formStyle": case "textFieldStyle": case "textEditorStyle": case "listStyle": case "labelStyle": case "progressViewStyle":
