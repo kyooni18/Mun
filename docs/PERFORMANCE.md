@@ -151,6 +151,56 @@ A non-enumerable named property on a plain dense array is no longer tracked for
 in-place mutation: finding one takes `Reflect.ownKeys`, which costs more than
 the rest of the walk.
 
+### Goals 2 and 3, second pass, 2026-12-24
+
+Interleaved headless Chromium runs at 5,000 rows, before and after (two runs of
+31 samples, both medians shown, load average 1 to 3):
+
+| ms | Before | After | Vue | Hand-written DOM |
+|---|---|---|---|---|
+| Mount, script only | 14.6, 14.8 | 11.3, 11.3 | 6.4, 6.4 | 4.4, 4.4 |
+| Mount with layout | 53.7, 53.4 | 50.2, 50.1 | 44.5, 44.1 | 48.1, 47.9 |
+| Hydrate, script only | 11.8, 11.8 | 8.9, 9.0 | 6.0, 6.0 | — |
+| Hydrate with layout | 47.9, 48.2 | 8.9, 9.0 | 6.0, 6.0 | — |
+
+Hydration meets its 10 ms target. Mount with layout misses 45 ms by about 5 ms:
+39 of its 50 ms are the browser's style and layout of the new rows. Under a load that made
+Vue 20% slower too, hydration measured 10.5 to 11.3 ms.
+Steady updates did not move (one row 0.9, select 0.5 → 0.4, reverse 6.5 → 6.4 ms).
+The comparison entry grew by 698 bytes gzip (137,496 → 138,194).
+
+- Hydrating marked the root for preserved spaces, which changed an inherited
+  text property and laid the whole server page out again. The root is now marked
+  only once a text has such spaces. The script-only number never showed this.
+- Mounted rows were parsed in a `<template>`, where Chromium does not use its
+  fast parser for simple HTML. They are parsed in a `<div>` now (self time 5.1 →
+  2.6 ms), except table parts, whose tags a `<div>` drops.
+- The hydration cursor steps past a run of kept rows once, instead of into and
+  out of each row.
+
+`benchmarks/modifiers.mjs`, 10,000 items, two interleaved runs in ms. Plain
+React styles took 15 to 23 ms in that session:
+
+| | Before | After |
+|---|---|---|
+| Depth 1 | 31.2, 33.1 | 22.4, 22.7 |
+| Depth 5 | 58.5, 62.1 | 33.1, 33.1 |
+| Depth 10 | 94.1, 98.2 | 47.7, 46.4 |
+| Depth 20 | 167.4, 172.4 | 75.6, 74.1 |
+| Ten chained steps, construction only | 80.4, 81.4 | 33.4, 33.3 |
+| The same steps as one flat list | 51.5, 52.2 | 40.2, 40.1 |
+
+Every step changed the prototype of a finished object, copied its modifier list
+with `concat`, and parsed the type names of its arguments again. A step is now
+built with its prototype in place, copies with a spread, and the parsed type
+names are remembered. A chain still copies its list at every step.
+
+Nothing is resolved at compile time yet. The static modifier specialization
+(`lowerStaticSemanticSpecializations`) changed a `.ts` sample but not the same
+source as `.mun`. Its runtime entry, `modifiedContentCompiled`, also skips
+normalization that the methods do (`frame`, `foregroundStyle`, `transition`), so
+turning it on for `.mun` needs that parity first.
+
 ### Goals 2 to 4: what changed
 
 Lazy rows were approved as a semantic change. A compiler-proven row (memo plus
@@ -167,7 +217,7 @@ A patch to the row builds it the same way.
   and the page shell. Vue still takes half the time because it does not check
   rows at all.
 - **Mount** (5k: 79.3 → 51.7 ms in A/B). Rows after the first are written as
-  one HTML string and parsed with a single `<template>`. They also skip the
+  one HTML string and parsed at once. They also skip the
   initial binding walk. In a profile, the parse is now the largest part. The
   gap left to Vue is about 10 ms of State snapshotting, keyed entry building
   and teardown bookkeeping.
