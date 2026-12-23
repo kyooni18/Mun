@@ -40,7 +40,7 @@ test("menus and context menus: web popups, and a presenter that draws them inste
     await expect(contextMenu).toHaveCount(0)
     await options.click()
     await page.getByRole("menuitem", { name: "Notes" }).click()
-    await expect(log).toContainText("log notes")
+    await expect(log).toContainText("log original")
 
     // A presenter receives the items as data; the chosen id runs the current action.
     await page.evaluate(() => {
@@ -68,6 +68,7 @@ test("menus and context menus: web popups, and a presenter that draws them inste
       { type: "separator" },
       { type: "header", title: "Recent" },
       { type: "item", title: "Notes", enabled: true, help: "/tmp/notes" },
+      { type: "item", title: "Other", enabled: true, help: "/tmp/notes" },
       { type: "separator" },
       { type: "submenu", title: "More", enabled: true, items: [{ type: "item", title: "Deeper", enabled: true }] },
     ])
@@ -80,6 +81,16 @@ test("menus and context menus: web popups, and a presenter that draws them inste
     await options.click()
     await choose(["More", "Deeper"])
     await expect(log).toContainText("log deeper")
+
+    await options.click()
+    await page.getByRole("button", { name: "Remove first recent" }).click()
+    await expect(page.locator('[data-mun-menu-content] button').filter({ hasText: "Notes" })).toHaveCount(1)
+    await choose(["Notes"])
+    await expect(options).toHaveAttribute("aria-expanded", "false")
+    await expect(log).toContainText("log deeper")
+    await options.click()
+    await choose(["Notes"])
+    await expect(log).toContainText("log replacement")
 
     await page.getByText("b.md", { exact: true }).click({ button: "right" })
     await expect(contextMenu).toBeHidden()

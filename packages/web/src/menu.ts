@@ -51,13 +51,15 @@ export function menuPresenter(): MunMenuPresenter | null {
 }
 
 interface Choice {
-  /** Titles from the root, each with its occurrence among its siblings. */
-  readonly path: string
+  readonly element: Element
+  readonly title: string
+  readonly value?: string
+  readonly enabled: boolean
   readonly run: () => void
 }
 
 function textOf(element: Element | null | undefined): string {
-  return (element?.textContent ?? "").replace(/\s+/g, " ").trim()
+  return (element?.textContent ?? "").trimEnd()
 }
 
 function symbolOf(element: Element): string | undefined {
@@ -65,35 +67,30 @@ function symbolOf(element: Element): string | undefined {
 }
 
 function enabled(element: Element): boolean {
-  return !element.hasAttribute("disabled") && element.getAttribute("aria-disabled") !== "true" && !element.closest("[inert]")
+  return !element.matches(":disabled") && !element.closest('[disabled], [aria-disabled="true"], [inert]')
 }
 
 /** Reads a menu's content element into items, collecting what each id would do. */
 export function readMenu(content: Element): { items: MunMenuItem[]; choices: Choice[] } {
   const choices: Choice[] = []
 
-  const read = (container: Element, prefix: string): MunMenuItem[] => {
+  const read = (container: Element): MunMenuItem[] => {
     const items: MunMenuItem[] = []
-    const seen = new Map<string, number>()
-    const pathOf = (title: string) => {
-      const occurrence = seen.get(title) ?? 0
-      seen.set(title, occurrence + 1)
-      return `${prefix}/${JSON.stringify(title)}:${occurrence}`
-    }
-    const item = (element: Element, title: string, run: () => void, extra: { checked?: boolean; path?: string } = {}) => {
+    const item = (element: Element, title: string, run: () => void, extra: { checked?: boolean; value?: string } = {}) => {
+      const canChoose = enabled(element)
       const help = element.getAttribute("title")
       const symbol = symbolOf(element)
       items.push({
         type: "item",
         id: choices.length,
         title,
-        enabled: enabled(element),
+        enabled: canChoose,
         ...(extra.checked === undefined ? {} : { checked: extra.checked }),
         ...(element.getAttribute("data-mun-role") === "destructive" ? { destructive: true } : {}),
         ...(symbol === undefined ? {} : { symbol }),
         ...(help && help !== title ? { help } : {}),
       })
-      choices.push({ path: extra.path ?? pathOf(title), run })
+      choices.push({ element, title, value: extra.value, enabled: canChoose, run })
     }
     const walk = (element: Element) => {
       for (const child of element.children) {
@@ -105,7 +102,7 @@ export function readMenu(content: Element): { items: MunMenuItem[]; choices: Cho
           const inner = child.querySelector(":scope > [data-mun-menu-content]")
           const title = textOf(summary)
           const symbol = summary ? symbolOf(summary) : undefined
-          if (inner) items.push({ type: "submenu", title, enabled: enabled(child), ...(symbol === undefined ? {} : { symbol }), items: read(inner, pathOf(title)) })
+          if (inner) items.push({ type: "submenu", title, enabled: enabled(child), ...(symbol === undefined ? {} : { symbol }), items: read(inner) })
         } else if (kind === "Section") {
           const header = textOf(child.querySelector(":scope > [data-mun-section-header]"))
           items.push({ type: "separator" })
@@ -120,7 +117,7 @@ export function readMenu(content: Element): { items: MunMenuItem[]; choices: Cho
           if (label) items.push({ type: "header", title: label })
           for (const row of child.querySelectorAll("label")) {
             const input = row.querySelector("input")
-            if (input) item(row, textOf(row), () => input.click(), { checked: input.checked, path: pathOf(`${label ?? ""}=${textOf(row)}`) })
+            if (input) item(input, textOf(row), () => input.click(), { checked: input.checked, value: input.value })
           }
           items.push({ type: "separator" })
         } else if (child.localName === "select") {
@@ -134,12 +131,12 @@ export function readMenu(content: Element): { items: MunMenuItem[]; choices: Cho
               select.value = value
               const EventClass = select.ownerDocument.defaultView?.Event
               if (EventClass) select.dispatchEvent(new EventClass("change", { bubbles: true }))
-            }, { checked: select.value === value, path: pathOf(`${label ?? ""}=${textOf(option)}`) })
+            }, { checked: select.value === value, value })
           }
           items.push({ type: "separator" })
         } else if (kind === "Toggle") {
           const input = child.querySelector("input")
-          if (input) item(child, textOf(child), () => input.click(), { checked: input.checked })
+          if (input) item(input, textOf(child), () => input.click(), { checked: input.checked })
         } else if (child.localName === "button") {
           item(child, textOf(child), () => (child as HTMLElement).click())
         } else if (child.querySelector("button,hr,select,input,details,section")) {
@@ -155,7 +152,7 @@ export function readMenu(content: Element): { items: MunMenuItem[]; choices: Cho
     return tidy(items)
   }
 
-  return { items: read(content, ""), choices }
+  return { items: read(content), choices }
 }
 
 /** No leading, trailing or doubled separators. */
@@ -169,14 +166,26 @@ function tidy(items: readonly MunMenuItem[]): MunMenuItem[] {
   return result
 }
 
+const activePresentations = new WeakMap<Document, object>()
+
 /** Shows `content` as a native menu and performs what is chosen. */
 export async function presentMenu(content: Element, point: { readonly x: number; readonly y: number }): Promise<void> {
   const present = presenter
   if (!present) return
-  const shown = readMenu(content)
-  const id = await present({ items: shown.items, x: point.x, y: point.y })
-  const wanted = id === null ? undefined : shown.choices[id]?.path
-  if (wanted === undefined || !content.isConnected) return
-  // Resolved now: the content may have re-rendered while the menu was up.
-  readMenu(content).choices.find(choice => choice.path === wanted)?.run()
+  const document = content.ownerDocument
+  const presentation = {}
+  activePresentations.set(document, presentation)
+  const { items, choices } = readMenu(content)
+  const opening = content.getAttribute("data-mun-opening")
+  try {
+    const id = await present({ items, ...point })
+    const wanted = id === null ? undefined : choices[id]
+    if (!wanted?.enabled || !content.isConnected || !wanted.element.isConnected || presenter !== present ||
+        activePresentations.get(document) !== presentation || content.getAttribute("data-mun-opening") !== opening) return
+    // Match the live row so an identical title cannot redirect a choice after a keyed removal.
+    readMenu(content).choices.find(choice => choice.enabled && choice.element === wanted.element &&
+      choice.title === wanted.title && choice.value === wanted.value)?.run()
+  } finally {
+    if (activePresentations.get(document) === presentation) activePresentations.delete(document)
+  }
 }

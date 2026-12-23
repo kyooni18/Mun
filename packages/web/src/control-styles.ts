@@ -214,7 +214,7 @@ export const controlStylesCSS = [
   ':where([data-mun="ContextMenu"]){position:fixed}',
   ':where([data-mun="ContextMenu"][hidden]){display:none}',
   ':where([data-mun="Menu"] [data-mun="Menu"][open]>[data-mun-menu-content],[data-mun="ContextMenu"] [data-mun="Menu"][open]>[data-mun-menu-content]){inset-inline-start:100%;top:-5px}',
-  ':where([data-mun-menu-content] button,[data-mun-menu-content] summary){display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;padding:2px 10px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-align:start}',
+  ':where([data-mun-menu-content] button,[data-mun-menu-content] summary){display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;padding:2px 10px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-align:start;white-space:pre}',
   ':where([data-mun-menu-content] button:hover:not(:disabled),[data-mun-menu-content] summary:hover){background:AccentColor;color:AccentColorText}',
   ':where([data-mun-menu-content] button[data-mun-role="destructive"]){color:var(--mun-destructive-tint,#d70015)}',
   ':where([data-mun-menu-content] button:disabled){opacity:.45}',

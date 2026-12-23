@@ -3,6 +3,7 @@ struct App: View {
   @State var log: String = "none"
   @State var sort: String = "name"
   @State var foldersFirst: Bool = true
+  @State var recent: [String] = ["original", "replacement"]
   @State var files: [String] = ["a.md", "b.md"]
 
   var body: some View {
@@ -17,7 +18,9 @@ struct App: View {
         Divider()
         Toggle("Folders on Top", isOn: $foldersFirst)
         Section("Recent") {
-          Button("Notes") { log = "notes" }.help("/tmp/notes")
+          ForEach(recent, id: \.self) { identity in
+            Button(identity == "original" || recent.length == 1 ? "Notes" : "Other") { log = identity }.help("/tmp/notes")
+          }
         }
         Menu("More") {
           Button("Deeper") { log = "deeper" }
@@ -34,6 +37,7 @@ struct App: View {
             Button("Delete", role: .destructive) { files = files.filter(other => other != file); log = "delete \(file)" }
           }
       }
+      Button("Remove first recent") { recent = recent.slice(1) }
       TextField("Field", text: $log)
     }
   }
