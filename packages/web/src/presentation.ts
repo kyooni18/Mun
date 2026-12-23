@@ -33,7 +33,7 @@ function focusElement(element: Element | null): void {
 
 function focusableElements(element: HTMLElement): HTMLElement[] {
   return [...element.querySelectorAll<HTMLElement>(
-    'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+    'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex="-1"])',
   )].filter(candidate => candidate.isConnected && candidate.getAttribute("aria-hidden") !== "true"
     && !(candidate.hasAttribute("data-mun-implicit") && cancelButton(element) !== candidate))
 }
@@ -70,6 +70,16 @@ function isOutside(element: HTMLElement, event: MouseEvent): boolean {
   if (box.width === 0 && box.height === 0) return true
   return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
 }
+
+/** A sheet has no title argument, so its first heading names it for assistive technology. */
+function nameSheet(element: HTMLElement): void {
+  if (element.getAttribute("data-mun") !== "Sheet" || element.hasAttribute("aria-label") || element.hasAttribute("aria-labelledby")) return
+  const heading = element.querySelector<HTMLElement>('h1,h2,h3,h4,h5,h6,[role="heading"]')
+  if (!heading) return
+  if (!heading.id) heading.id = `mun-sheet-title-${++sheetTitles}`
+  element.setAttribute("aria-labelledby", heading.id)
+}
+let sheetTitles = 0
 
 function isComposing(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229
@@ -186,6 +196,7 @@ export function activateWebPresentation(element: HTMLElement): void {
   syncScrollLock(document, state)
 
   if (kind === "modal") {
+    nameSheet(element)
     const dialog = element as HTMLDialogElement
     if (!dialog.open) {
       try {
@@ -236,8 +247,9 @@ export function disposeWebPresentation(element: HTMLElement): void {
   syncScrollLock(document, state)
   if (wasTop) {
     const nextTop = state.entries.at(-1)
-    if (nextTop) focusElement(nextTop.element)
-    else focusElement(entry.restoreFocus)
+    // One dialog over another gives focus back to what opened it, not to the start of the one below.
+    const opener = entry.restoreFocus
+    focusElement(nextTop && !(opener?.isConnected && nextTop.element.contains(opener)) ? nextTop.element : opener)
   }
   if (state.entries.length === 0 && state.bodyOverflow === undefined) presentationStates.delete(document)
 }

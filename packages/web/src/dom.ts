@@ -55,7 +55,7 @@ import { renderToHTML } from "./ssr.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
 import { installLazyRowActivation, rowGraphMatchesShape } from "./lazy-rows.js"
 import { compileHtmlRow, primitiveRowValues, type HtmlRowWriter } from "./row-html.js"
-import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
+import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, domRefs, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
 import { disposeContinuousCorners } from "./continuous-corners.js"
 import { disposeTextLayout, noteAuthoredText } from "./text-layout.js"
 import { installColorScheme } from "./color-scheme.js"
@@ -2318,7 +2318,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
     domViewRuntimes.set(context, viewRuntime)
     const scene = sceneForMount(container)
     const renderer = createDomRenderer(context, scene)
-    let activeRefs = new Map<Element, { readonly reference: unknown; readonly cleanup: () => void }>()
+    let activeRefs = new Map<Element, Map<unknown, () => void>>()
     let geometryScheduled = false
     let lazyMeasureScheduled = false
     let lazyItemObserver: ResizeObserver | undefined
@@ -2508,28 +2508,24 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
     }
     const commitRefs = () => {
       if (!context.hasRefs && activeRefs.size === 0) return
-      const desired = new Map<Element, unknown>()
+      const desired = new Map<Element, ReadonlySet<unknown>>()
       for (const element of context.refElements) {
         if (!refElementBelongsToMount(element)) {
           context.refElements.delete(element)
           continue
         }
         const reference = context.domProps.get(element)?.ref
-        if (reference !== undefined && reference !== null) desired.set(element, reference)
+        if (reference !== undefined && reference !== null) desired.set(element, new Set(domRefs(reference)))
       }
       // Detach before attaching: a View whose element was replaced gives the same callback
       // to the new one, and a later `ref(null)` for the old one would disconnect it.
-      for (const [element, previous] of activeRefs) {
-        if (previous.reference !== desired.get(element)) previous.cleanup()
+      for (const [element, references] of activeRefs) {
+        for (const [reference, cleanup] of references) if (!desired.get(element)?.has(reference)) cleanup()
       }
-      const next = new Map<Element, { readonly reference: unknown; readonly cleanup: () => void }>()
-      for (const [element, reference] of desired) {
+      const next = new Map<Element, Map<unknown, () => void>>()
+      for (const [element, references] of desired) {
         const previous = activeRefs.get(element)
-        if (previous && previous.reference === reference) {
-          next.set(element, previous)
-          continue
-        }
-        next.set(element, { reference, cleanup: setDomRef(reference, element) })
+        next.set(element, new Map([...references].map(reference => [reference, previous?.get(reference) ?? setDomRef(reference, element)])))
       }
       activeRefs = next
       scene.commit()
@@ -3440,7 +3436,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
       viewRuntime.exitTransitions.clear()
       cleanup(() => viewRuntime.transitionLayer?.remove())
       viewRuntime.transitionLayer = undefined
-      activeRefs.forEach(entry => cleanup(entry.cleanup))
+      activeRefs.forEach(references => references.forEach(detach => cleanup(detach)))
       activeRefs.clear()
       cleanup(() => scene.commit())
       cleanup(() => lazyItemObserver?.disconnect())

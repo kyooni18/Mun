@@ -55,19 +55,13 @@ function domStyle(element: Element, value: unknown): void {
 }
 
 const refPairs = new WeakMap<object, readonly [unknown, unknown]>()
-export function setDomRef(reference: unknown, element: Element): () => void {
+/** The references behind one `ref` prop, so that a new `elementRef` closure leaves the others on its element attached. */
+export function domRefs(reference: unknown): readonly unknown[] {
   const pair = reference && typeof reference === "object" ? refPairs.get(reference) : undefined
-  if (pair) {
-    const cleanups = pair.map(item => setDomRef(item, element))
-    return () => {
-      const errors: unknown[] = []
-      for (const cleanup of cleanups) {
-        try { cleanup() } catch (error) { errors.push(error) }
-      }
-      if (errors.length === 1) throw errors[0]
-      if (errors.length > 1) throw new AggregateError(errors, "DOM ref cleanup failed")
-    }
-  }
+  return pair ? pair.flatMap(domRefs) : [reference]
+}
+
+export function setDomRef(reference: unknown, element: Element): () => void {
   if (typeof reference === "function") {
     // A callback ref may return its own cleanup (React 19 semantics); it then
     // replaces the ref(null) call, which lets one callback serve many elements.

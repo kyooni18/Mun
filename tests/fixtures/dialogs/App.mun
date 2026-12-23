@@ -43,10 +43,13 @@ struct MoveSheet: View {
   let onMove: (String) -> Void
   @Environment(\.dismiss) var dismiss
   @State var path: String = ""
+  @State var shown: Int = 0
+  @State var checking: Bool = false
 
   var body: some View {
     VStack {
-      Text("Moving \(name)")
+      Text("Moving \(name)").accessibilityHeading(.h2)
+      Text("shown \(shown)")
       TextField("Path", text: $path)
       Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
       Button("Move") {
@@ -55,7 +58,14 @@ struct MoveSheet: View {
       }
       .keyboardShortcut(.defaultAction)
       .disabled(path === "")
+      Button("Check") { checking = true }
+        .sheet(isPresented: $checking) {
+          Button("Close") { checking = false }
+          Element("iframe", { title: "Elsewhere", srcdoc: "<button>Inside</button>" })
+        }
     }
+    .onAppear { shown = shown + 1 }
+    .elementRef({ element in element?.setAttribute("data-seen", "true") })
   }
 }
 

@@ -79,6 +79,19 @@ test("alerts, confirmation dialogs and sheets answer roles, Return, Escape and f
     await page.mouse.click(5, 5) // A sheet with Cancel is not dismissed from outside.
     await expect(sheet).toHaveCount(1)
     await path.fill("b.md")
+    // Its heading names it, and drawing it again must not make it appear again.
+    await expect(page.getByRole("dialog", { name: "Moving a.md" })).toContainText("shown 1")
+
+    // A sheet over a sheet: Tab reaches a frame in it, and closing returns to its opener.
+    await opener("Check").click()
+    const upper = sheet.last()
+    await expect(opener("Close")).toBeFocused()
+    await page.keyboard.press("Shift+Tab")
+    await expect(upper.locator("iframe")).toBeFocused()
+    await opener("Close").click()
+    await expect(sheet).toHaveCount(1)
+    await expect(opener("Check")).toBeFocused()
+    await path.focus()
     await page.keyboard.press("Enter")
     await expect(sheet).toHaveCount(0)
     await expect(log).toHaveText("log moved b.md")
