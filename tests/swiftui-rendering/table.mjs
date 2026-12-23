@@ -208,6 +208,8 @@ export const rows = [
   [`${S}.scaleEffect(1.5)`],
   [`${T}.font(.system(size: 40)).scaleEffect(x: 1, y: -1)`, "P7: size"],
   [`${S}.rotation3DEffect(.degrees(60), axis: (x: 0, y: 1, z: 0))`],
+  [`Color.clear.frame(maxWidth: .infinity, minHeight: 60, maxHeight: 60).background(.red).rotation3DEffect(.degrees(60), axis: (x: 0, y: 1, z: 0))`],
+  [`Color.clear.frame(minWidth: 60, maxWidth: 60, maxHeight: .infinity).background(.red).rotation3DEffect(.degrees(60), axis: (x: 1, y: 0, z: 0))`],
   [`${T}.padding().glassEffect()`, "deliberate: compile", { diagnostic: ".glassEffect" }],
   [`${S}.contentShape(Rectangle())`],
   [`GeometryReader { proxy in ${T}.frame(width: proxy.size.width) }.contentShape(Rectangle())`],

@@ -985,7 +985,7 @@ function stageReusableModifierPatch(
   baseStyle: Record<string, unknown> | undefined,
   context: DomRenderContext,
 ): boolean {
-  if (modifier.name === "frame" || modifier.name === "box" || modifier.name === "keyed" || modifier.name === "withProps" || modifier.name === "elementRef" || modifier.name === "keyframeAnimation") return false
+  if (modifier.name === "frame" || modifier.name === "box" || modifier.name === "keyed" || modifier.name === "withProps" || extraProps.ref !== undefined) return false
   const runtime = runtimeFor(context)
   if (!runtime) return false
   const candidates = content.nodeType === 8
@@ -1634,7 +1634,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       const style = baseStyle ? { ...baseStyle } as Record<string, unknown> : undefined
       if (style) stackComposableStyles(style, modifier, context.domProps.get(element)?.style, element)
       const props: Record<string, unknown> = { ...extraProps, ...(style ? { style } : {}) }
-      if ((modifier.name === "elementRef" || modifier.name === "keyframeAnimation") && props.ref !== undefined) props.ref = combineDomRefs(context.domProps.get(element)?.ref, props.ref)
+      if (props.ref !== undefined && modifier.name !== "withProps") props.ref = combineDomRefs(context.domProps.get(element)?.ref, props.ref)
       const appliedProps = composeModifierEvents(context.domProps.get(element), modifierElementProps(props, element.localName, element.getAttribute("type")))
       if (Object.keys(appliedProps).length > 0) applyDomProps(element, appliedProps, context)
     })

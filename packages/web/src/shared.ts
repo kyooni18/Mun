@@ -7,6 +7,7 @@ import { textLayoutStyle } from "./text-layout.js"
 import { symbolRenderingProps } from "./symbols.js"
 import { colorMultiplyStyle } from "./visual-effects.js"
 import { keyframeAnimationRef } from "./element-motion.js"
+import { observeRotationExtent, rotationExtent } from "./rotation-perspective.js"
 import { resolveTextType, textInputProps } from "./text-input.js"
 
 // Material paints are consumed by backgrounds and shapes. Apply a backdrop
@@ -335,10 +336,13 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "rotation3DEffect": {
       const axis = modifier.arguments[1] && typeof modifier.arguments[1] === "object" ? modifier.arguments[1] as { x?: unknown; y?: unknown; z?: unknown } : {}
       const perspective = finite(modifier.arguments[4], 1)
-      const distance = finite(modifier.arguments[5], 1000)
+      const extent = finite(modifier.arguments[5], NaN)
+      const distance = Number.isFinite(extent)
+        ? `${Math.max(1, extent / perspective)}px`
+        : `max(1px, calc(var(${rotationExtent}, 1000px) / ${perspective}))`
       const anchor = alignmentCSSPosition(modifier.arguments[2], "center center")
       const depth = finite(modifier.arguments[3], 0)
-      style = { transform: `${perspective > 0 ? `perspective(${Math.max(1, distance / perspective)}px) ` : ""}rotate3d(${finite(axis.x, 0)}, ${finite(axis.y, 0)}, ${finite(axis.z, 1)}, ${finite(value, 0)}deg)`, "transform-origin": depth ? `${anchor === "center" ? "center center" : anchor} ${depth}px` : anchor }
+      style = { transform: `${perspective > 0 ? `perspective(${distance}) ` : ""}rotate3d(${finite(axis.x, 0)}, ${finite(axis.y, 0)}, ${finite(axis.z, 1)}, ${finite(value, 0)}deg)`, "transform-origin": depth ? `${anchor === "center" ? "center center" : anchor} ${depth}px` : anchor }
       break
     }
     case "contentShape": style = { ...(modifier.props as { style?: Record<string, string> } | null | undefined)?.style }; break
@@ -452,7 +456,11 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
     case "controlSize": case "buttonStyle": case "toggleStyle": case "pickerStyle":
     case "formStyle": case "textFieldStyle": case "textEditorStyle": case "listStyle": case "labelStyle": case "progressViewStyle":
       return controlStyleProps(modifier.name, value)
-    case "scaleEffect": case "rotationEffect": case "offset": case "transformEffect": case "projectionEffect": case "rotation3DEffect":
+    case "rotation3DEffect":
+      return finite(modifier.arguments[4], 1) > 0 && !Number.isFinite(modifier.arguments[5])
+        ? { "data-mun-transformable": true, ref: observeRotationExtent }
+        : { "data-mun-transformable": true }
+    case "scaleEffect": case "rotationEffect": case "offset": case "transformEffect": case "projectionEffect":
       return { "data-mun-transformable": true }
     case "background": case "backgroundStyle":
       return typeof value === "object" && modifier.name === "background" || value == null || transparent.test(String(value)) ? {} : { "data-mun-hit": "" }
