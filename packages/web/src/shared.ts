@@ -879,3 +879,7 @@ export function validateUnsafeHTML(tag: string, props: Record<string, unknown> |
   if (!unsafeHtmlHosts.has(tag.toLowerCase())) throw new TypeError('unsafeHTML is not supported on this element')
   return value
 }
+
+export function safeBoundingRect(element: Element): DOMRect | undefined {
+  try { return element.getBoundingClientRect() } catch { return undefined }
+}

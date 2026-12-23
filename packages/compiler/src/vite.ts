@@ -136,6 +136,8 @@ const WEB_FEATURES: readonly (readonly [name: string, mention: RegExp])[] = [
   ["text-layout", /truncationMode|minimumScaleFactor|allowsTightening/],
   // Rows patched one by one; also hosts whose children come from an array.
   ["collections", /ForEach|\bList\b|\.map\s*\(/],
+  // Virtualized stacks. A missed one stays empty until this is there.
+  ["lazy", /Lazy[A-Z]|lazyView/],
 ]
 /** The same for modifiers whose code lives in `@mun-ui/core`. A missed one shows its content unmodified until it loads. */
 const CORE_FEATURES: typeof WEB_FEATURES = [

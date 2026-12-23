@@ -1,13 +1,9 @@
 // Split from dom.ts without behavior change.
 import { type LazyViewNode, type LazyViewRange } from "@mun-ui/core/compat"
 import { applyDomProps } from "./props.js"
-import { type DomRenderContext } from "./shared.js"
+import { safeBoundingRect, type DomRenderContext } from "./shared.js"
 import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
 
-
-export function safeBoundingRect(element: Element): DOMRect | undefined {
-  try { return element.getBoundingClientRect() } catch { return undefined }
-}
 
 export function lazyEstimate(node: LazyViewNode): number {
   const value = node.props["data-mun-lazy-estimate"]

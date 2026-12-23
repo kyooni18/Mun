@@ -23,6 +23,7 @@ export type PresentationRuntime = typeof import("./features/presentation.js").ru
 export type CornersRuntime = typeof import("./features/corners.js").runtime
 export type EffectsRuntime = typeof import("./features/effects.js").runtime
 export type CollectionsRuntime = typeof import("./features/collections.js").runtime
+export type LazyRuntime = typeof import("./features/lazy.js").runtime
 export type TextLayoutRuntime = typeof import("./features/text-layout.js").runtime
 
 // The dynamic imports go through `./lazy/`, because bundlers warn about a
@@ -35,6 +36,7 @@ export const cornersFeature = /* @__PURE__ */ new Feature<CornersRuntime>(() => 
 export const effectsFeature = /* @__PURE__ */ new Feature<EffectsRuntime>(() => import("./lazy/effects.js"))
 export const textLayoutFeature = /* @__PURE__ */ new Feature<TextLayoutRuntime>(() => import("./lazy/text-layout.js"))
 export const collectionsFeature = /* @__PURE__ */ new Feature<CollectionsRuntime>(() => import("./lazy/collections.js"))
+export const lazyFeature = /* @__PURE__ */ new Feature<LazyRuntime>(() => import("./lazy/lazy.js"))
 
 // Motion. Nothing can be running before the runtime is there, so cancelling is
 // a no-op, and a change is written directly by the caller.
