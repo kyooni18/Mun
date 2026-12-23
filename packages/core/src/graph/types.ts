@@ -1,6 +1,7 @@
 import type { TaskSignal } from "../lifecycle.js"
 import type { HoverPhase, KeyPressPhase } from "../input-events.js"
 import type { Animation } from "../animation.js"
+import type { StrokeStyle } from "./circle-path.js"
 import type { EdgeSet, FrameAlignment, FrameOptions, LayoutEdgeInsets } from "../layout.js"
 import type { MunStyleProperties } from "../html.js"
 import type { Namespace, ViewIdentity, ViewIdentitySegment } from "../identity.js"
@@ -481,7 +482,8 @@ export interface Modifiers {
   background(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   background(content: () => ViewGraphValue): ModifiableViewNode
   fill(style?: ShapeStyle): ModifiableViewNode
-  stroke(style?: ShapeStyle, lineWidth?: Length): ModifiableViewNode
+  trim(from?: number, to?: number): ModifiableViewNode
+  stroke(style?: ShapeStyle, lineWidth?: Length | StrokeStyle, strokeStyle?: StrokeStyle): ModifiableViewNode
   strokeBorder(style?: ShapeStyle, lineWidth?: Length): ModifiableViewNode
   overlay(value: StructuralModifierValue | ShapeStyle, alignment?: FrameAlignment): ModifiableViewNode
   overlay(content: () => ViewGraphValue): ModifiableViewNode

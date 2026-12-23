@@ -12,6 +12,7 @@ import { matchedGeometryKey, type Namespace } from "../identity.js"
 import type { MunStyleProperties } from "../html.js"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "../corners.js"
 import { Font, Color, LinearGradient, shapeStyleCss, type ShapeStyle } from "../style.js"
+import { fillCirclePath, isTrimmedCircle, strokeCirclePath, trimCircle, type StrokeStyle } from "./circle-path.js"
 import { arrayCheck, snapshotArrayValues } from "./arrays.js"
 import { foldTraits, traitList, traitProps } from "./accessibility-traits.js"
 import { memberName } from "./semantic-tags.js"
@@ -427,10 +428,20 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
     return applyModifier(this, "background", [value, contentOrAlignment, frameProposal(this, {})])
   },
 
+  trim(this: ViewNode, from = 0, to = 1) { return trimCircle(this, from, to) },
   /** `Shape.fill(_:)`: paint the shape with a ShapeStyle (the foreground style by default). */
-  fill(this: ViewNode, style: ShapeStyle = "currentColor") { return applyModifier(this, "fill", [shapeStyleCss(style)]) },
-  /** `Shape.stroke(_:lineWidth:)`: outline the shape instead of filling it. */
-  stroke(this: ViewNode, style: ShapeStyle = "currentColor", lineWidth: Length = 1) { return applyModifier(this, "stroke", [shapeStyleCss(style), lineWidth]) },
+  fill(this: ViewNode, style: ShapeStyle = "currentColor") {
+    const paint = shapeStyleCss(style)
+    return isTrimmedCircle(this) ? fillCirclePath(this, paint) : applyModifier(this, "fill", [paint])
+  },
+  /** `Shape.stroke`: outline the shape instead of filling it. */
+  stroke(this: ViewNode, style: ShapeStyle = "currentColor", lineWidth?: Length | StrokeStyle, strokeStyle?: StrokeStyle) {
+    const paint = shapeStyleCss(style)
+    if (lineWidth !== null && typeof lineWidth === "object") return strokeCirclePath(this, paint, undefined, lineWidth)
+    return strokeStyle !== undefined || isTrimmedCircle(this)
+      ? strokeCirclePath(this, paint, lineWidth, strokeStyle)
+      : applyModifier(this, "stroke", [paint, lineWidth ?? 1])
+  },
   /** `InsettableShape.strokeBorder(_:lineWidth:)`: an outline that stays inside the shape's frame. */
   strokeBorder(this: ViewNode, style: ShapeStyle = "currentColor", lineWidth: Length = 1) { return applyModifier(this, "strokeBorder", [shapeStyleCss(style), lineWidth]) },
   overlay(this: ViewNode, value: unknown, alignment: unknown = "center", trailingContent?: unknown) {

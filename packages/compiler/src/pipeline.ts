@@ -732,6 +732,10 @@ function lowerNamedModifierCalls(source: string): string {
       named.set(entry.label, lowerModifierValue(entry.value, entry.label))
     }
 
+    if (candidate.name === "stroke" && named.has("style") && named.has("lineWidth")) {
+      throw syntaxError(".stroke accepts either lineWidth: or style:", candidate.open)
+    }
+
     if (candidate.name === "background" && named.has("in")) {
       if (positional.length !== 1 || named.has("alignment")) {
         throw syntaxError(".background with in: requires a style followed by the shape", candidate.open)

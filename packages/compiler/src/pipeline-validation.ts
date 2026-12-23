@@ -287,7 +287,8 @@ export function validateModifierNames(source: string, declarations: readonly Mun
       cursor = matching(text, cursor + label[0].length, "{", "}") + 1
     }
   }
-  const checkChain = (color: boolean): void => {
+  const checkChain = (color: boolean, circle = false): void => {
+    let trimmed = false
     while (true) {
       const member = /^\s*\.\s*([A-Za-z_$][\w$]*)(?=\s*[({])/.exec(text.slice(cursor))
       if (!member) return
@@ -295,6 +296,22 @@ export function validateModifierNames(source: string, declarations: readonly Mun
       const dot = cursor + member[0].indexOf(".")
       cursor += member[0].length
       const open = skipTrivia(text, cursor)
+      if (name === "trim" || name === "stroke" || name === "fill") {
+        const arguments_ = text[open] === "(" ? splitTopLevel(text.slice(open + 1, matching(text, open, "(", ")"))) : []
+        const styledStroke = name === "stroke" && arguments_.some(argument => /^style\s*:/.test(argument))
+        if (!circle && (name === "trim" || styledStroke)) {
+          const spelling = name === "trim" ? ".trim(from:to:)" : ".stroke(_:style:)"
+          throw new MunInitializerSyntaxError(`${spelling} is supported on Circle on the web`, dot)
+        }
+        const paint = arguments_[0] ?? ""
+        if ((styledStroke || trimmed && name !== "trim")
+          && /^(?:Color)?\.[a-z]\w*\.gradient\b|^(?:LinearGradient|\.linearGradient)\s*\(|^\.\w+Material$/.test(paint)) {
+          throw new MunInitializerSyntaxError(`.${name} on a circle path requires a solid color on the web`, dot)
+        }
+        trimmed ||= name === "trim"
+      }
+      circle &&= name === "trim"
+      trimmed &&= circle
       if (!modifierNames.has(name) && !(color && name === "toString")) {
         const argument = text[open] === "(" ? source.slice(open + 1, matching(text, open, "(", ")")).trim() : ""
         throw new MunInitializerSyntaxError(unknownModifierMessage(name, argument), dot)
@@ -314,7 +331,7 @@ export function validateModifierNames(source: string, declarations: readonly Mun
       const initializer = parseMunBuilder(source.slice(call.index, close + 1), call.index).statements[0]
       if (initializer?.kind === "call") rejectWebUnavailable(initializer)
     }
-    checkChain(color !== undefined)
+    checkChain(color !== undefined, constructor === "Circle")
   }
   for (const read of viewMemberReads(text, declarations)) {
     cursor = read.end

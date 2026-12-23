@@ -47,6 +47,7 @@ export type {
   ViewValue,
   MunRenderer,
 } from "./graph/types.js"
+export { StrokeStyle } from "./graph/circle-path.js"
 export { EdgeInsets } from "./graph/types.js"
 export * from "./graph/environment.js"
 export { modifiedContent, modifiedContentCompiled, modifier, modifierGraphOf } from "./graph/modifiers.js"

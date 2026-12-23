@@ -460,6 +460,12 @@ The web renderer accepts `.background(style, in: shape)` with the default
 corners and uses `corner-shape: squircle` for continuous corners where the
 browser implements it.
 
+On the web, `Circle().trim(from:to:)` measures clockwise from the circle’s
+right edge. A solid-color fill closes the arc with a chord. The
+`.stroke(_:style:)` overload uses `StrokeStyle` for a centered circle outline,
+including its cap and dash pattern. These path operations preserve the
+proposed frame and keep a circular outline inside rectangular frames.
+
 `.background` and `.fill` accept the five SwiftUI materials from
 `.ultraThinMaterial` through `.ultraThickMaterial`. The material's paint
 box applies the backdrop filter and adaptive tint. The

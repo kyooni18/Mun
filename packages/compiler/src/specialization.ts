@@ -302,7 +302,7 @@ function staticModifierChain(node: ts.CallExpression): { readonly base: ts.Expre
   return calls.length > 0 ? { base: current, calls } : undefined
 }
 
-const runtimeNormalizedModifiers = new Set(["onTapGesture", "background", "overlay", "listRowBackground", "shadow", "containerRelativeFrame", "rotation3DEffect"])
+const runtimeNormalizedModifiers = new Set(["onTapGesture", "background", "overlay", "listRowBackground", "shadow", "containerRelativeFrame", "rotation3DEffect", "trim", "stroke", "fill"])
 
 function requiresRuntimeModifier(name: string, call: ts.CallExpression): boolean {
   if (!runtimeNormalizedModifiers.has(name)) return false
