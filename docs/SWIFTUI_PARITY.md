@@ -295,6 +295,29 @@ it, for example the second padding of `.padding().background(c).padding()`.
 - `.opacity` fades the View as one picture. SwiftUI fades each layer by itself
   unless `.compositingGroup()` is applied, so nested backgrounds show through each other there.
 
+## Hit testing on the web
+
+As in SwiftUI, a stack, `Spacer`, `Color.clear` or the space a `.frame` or
+`.padding` adds to a stack takes no clicks; what is drawn does. Clicks in the
+gaps reach the layer below. `.contentShape(Rectangle())` before a gesture makes
+the whole area a target, and any other shape limits it to that shape.
+`packages/web/src/hit-testing.ts` does this with one zero-specificity style
+sheet, so app CSS wins.
+
+What differs from SwiftUI:
+
+- A `Button`, other controls and a `ScrollView` are hit over their whole box,
+  also with a plain style. Padding on a `Text` or another leaf is hit too.
+- The ring of a `.border` on a stack is not hit.
+- A `.background` or `.contentShape` after a gesture can extend that gesture when both are on
+  one element. A child outside a non-rectangular `.contentShape` is still hit.
+- A View at `.opacity(0)` is still hit. Use `.allowsHitTesting(false)`.
+- A stack with a `.className` is left to the app's CSS, and one whose `.style` sets a background or
+  scrolls is hit everywhere. `pointer-events: none` in a class around Mün stacks does not reach
+  their children; `.allowsHitTesting(false)` does.
+- The React and Vue renderers keep the CSS behaviour: the whole box is hit and `.contentShape` has no
+  effect.
+
 ## Matched geometry
 
 `.matchedGeometryEffect(id:in:)` gives Views a shared identity. When a pass

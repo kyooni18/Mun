@@ -18,6 +18,10 @@
 - **Layout change:** a `ForEach`, a `Group` or an `if` with several Views inside a `ZStack` now
   overlaps its Views and follows the stack's `alignment`, as in SwiftUI. They used to form rows;
   wrap them in a `VStack` to keep that.
+- **Behaviour change:** in `@mun-ui/web` the empty area of a stack no longer takes clicks, as in
+  SwiftUI, so controls in a layer below it work. `.onTapGesture` and `.onHover` on a stack no longer
+  fire there; put `.contentShape(Rectangle())` before them to keep that. `.contentShape(_:eoFill:)`
+  is new ([hit testing](SWIFTUI_PARITY.md#hit-testing-on-the-web)).
 - **Motion change:** the first `.background(color)` change after mount animates like every later one;
   it used to jump. A `.background` image or gradient keeps its `alignment` when it changes.
 - **Motion change:** text in a `.contentTransition` follows a `foregroundStyle` that animates at the same

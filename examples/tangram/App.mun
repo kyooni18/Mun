@@ -41,6 +41,7 @@ struct App: View {
         )
         .frame(width: proxy.size.width, height: proxy.size.height)
       }
+      .contentShape(Rectangle())
       .onTapGesture { show(index + 1) }
       .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
         spread = pressing ? 0.2 : 0
