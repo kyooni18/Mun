@@ -552,7 +552,9 @@ function snapshotStateArrayForSubscription(record: StateRecord<unknown>, raw: ob
   const snapshot = new Array<unknown>(length)
   let indexedProperties = 0
   const refs = new Map<object, number>()
-  let preparable = true
+  // Ownership is prepared for an array that is the State's own value. One held
+  // further down (`model.value.rows`) is counted with the rest of that value.
+  let preparable = unwrap(record.current) === raw
   for (const property of properties) {
     if (property === "length") continue
     const index = arrayIndex(property)

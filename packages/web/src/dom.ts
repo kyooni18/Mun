@@ -500,6 +500,9 @@ function trimHydrationContainerWhitespace(container: Node): void {
   while (isBlank(container.lastChild)) container.removeChild(container.lastChild)
 }
 
+/** Elements the HTML parser drops unless it starts inside a table (or a template). */
+const tableParts = new Set(["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"])
+
 function descendHydrationPostorder(node: Node, reuse: DomHydrationReuseState): Node {
   let current = node
   while (true) {
@@ -1357,6 +1360,13 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
     // call `outerHTML` per row. `offset` is where the next live row starts, or -1.
     let html = ""
     let offset = -1
+    // The last row of a run kept as it is. The cursor steps past the whole run
+    // at once instead of walking into and out of every row.
+    let kept: Node | undefined
+    const stepPastKept = () => {
+      if (kept) reuse.next = advanceHydrationPostorder(kept, reuse)
+      kept = undefined
+    }
     for (const entry of entries) {
       const previous = children.at(-1)
       const live = previous?.nextSibling
@@ -1367,10 +1377,10 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
         if (expected !== undefined && (offset >= 0 ? html.startsWith(expected, offset) : (live as Element).outerHTML === expected)) {
           if (offset >= 0) offset += expected.length
           // The cursor is inside this row: drop the row's ancestors and step past it.
-          const depth = reuse.ancestors.lastIndexOf(live)
-          if (depth >= 0 || reuse.next === live) {
+          const depth = kept ? -1 : reuse.ancestors.lastIndexOf(live)
+          if (kept || depth >= 0 || reuse.next === live) {
             if (depth >= 0) reuse.ancestors.length = depth
-            reuse.next = advanceHydrationPostorder(live, reuse)
+            kept = live
             if (keySuffix !== undefined) context.domKeys.set(live, entry.key + keySuffix)
             context.rowMemos.set(live, { item: reactiveIdentity(entry.item), values })
             context.lazyHydratedRows.set(live as Element, { content: node.content, item: entry.item, index: entry.index, key: entry.key })
@@ -1379,6 +1389,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
           }
         }
       }
+      stepPastKept()
       const row = renderEntry(entry)
       recordRowMemo(node, entry, row)
       if (offset >= 0) offset = row === live ? offset + (row as Element).outerHTML.length : -1
@@ -1400,6 +1411,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       }
       children.push(row)
     }
+    stepPastKept()
     return renderFragment(children)
   }
   /**
@@ -1439,18 +1451,22 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
     let pending: { readonly entry: (typeof entries)[number]; readonly values: readonly unknown[] }[] = []
     const flush = () => {
       if (pending.length === 0) return
-      const template = context.document.createElement("template")
-      template.innerHTML = noteHTML(html)
-      const content = template.content
+      // Browsers have a much faster parser for simple HTML, but not inside a
+      // <template>. Only parts of a table need one: a <div> would drop them.
+      const template = tableParts.has(shape[0] as string) ? context.document.createElement("template") : undefined
+      const holder = template ?? context.document.createElement("div")
+      holder.innerHTML = noteHTML(html)
+      const content = template ? template.content : holder
       if (content.childNodes.length === pending.length) {
         let element = content.firstChild as Element
         for (const { entry, values } of pending) {
           if (keySuffix !== undefined) context.domKeys.set(element, entry.key + keySuffix)
           context.rowMemos.set(element, { item: reactiveIdentity(entry.item), values })
           rows.set(element, { content: node.content, item: entry.item, index: entry.index, key: entry.key })
-          element = element.nextSibling as Element
+          const next = element.nextSibling as Element
+          fragment.appendChild(element)
+          element = next
         }
-        fragment.appendChild(content)
       } else {
         // The parser did not produce one element per row: build them instead.
         for (const { entry } of pending) {

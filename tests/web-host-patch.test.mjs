@@ -338,6 +338,30 @@ export function body() {
   await flush()
   assert.equal(app.picked.value, 2)
   edited.stop()
+
+  // The same between two rows that are kept as they are.
+  app.picked.value = 0
+  const between = hydrate(container => { container.querySelectorAll("span")[2].textContent = "stale" })
+  assert.deepEqual(between.server.map(row => row.textContent), ["row 1x", "row 2x", "row 3x", "fourx"])
+  between.stop()
+})
+
+test("shaped table rows mount as table rows", () => {
+  // Outside a table the parser drops <tr> and <td>. Two rows leave one text node
+  // for the one parsed row, so counting the parsed nodes would not notice.
+  const compiled = transformMunSource(`import { Element, ForEach, State } from "@mun-ui/core"
+export const rows = State([1, 2].map(id => ({ id, label: "row " + id })))
+export function body() {
+  return Element("table", null, Element("tbody", null, ForEach(rows.value, item => item.id, item => Element("tr", { title: item.label }, Element("td", null, item.label)))))
+}
+`, "Rows.mun.ts")
+  assert.match(compiled, /memoizedCollectionContent\(/)
+  const scope = { ...core, ...runtime }
+  const app = new Function(...Object.keys(scope), `${compiled.replace(/^import .*$/gm, "").replace(/^export /gm, "")}; return { body }`)(...Object.values(scope))
+  const container = new JSDOM("<div id=app></div>").window.document.getElementById("app")
+  const stop = mount(view("TableRows", () => app.body())(), container)
+  assert.deepEqual([...container.querySelectorAll("tbody > tr > td")].map(cell => cell.textContent), ["row 1", "row 2"])
+  stop()
 })
 
 test("only an event handler may be missing from a row's shape", async () => {
