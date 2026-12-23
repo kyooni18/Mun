@@ -167,7 +167,25 @@ function genericConstraint(genericParameters: string | undefined, type: string):
   return match?.[1]?.trim() ?? (match ? "unknown" : undefined)
 }
 
-function splitTypeAlternatives(type: string): readonly string[] {
+/**
+ * Overload resolution reads the same few declared types on every call, so what
+ * it parses out of one is kept. An editor also sends types it is still typing;
+ * the table starts over before those can pile up.
+ */
+function rememberByType<Result>(parse: (type: string) => Result): (type: string) => Result {
+  const known = new Map<string, Result>()
+  return type => {
+    let result = known.get(type)
+    if (result === undefined) {
+      result = parse(type)
+      if (known.size >= 1000) known.clear()
+      known.set(type, result)
+    }
+    return result
+  }
+}
+
+const splitTypeAlternatives = rememberByType((type: string): readonly string[] => {
   const result: string[] = []
   let start = 0
   let angle = 0
@@ -191,7 +209,7 @@ function splitTypeAlternatives(type: string): readonly string[] {
   }
   result.push(type.slice(start).trim())
   return result.filter(Boolean)
-}
+})
 
 const swiftScalarTypes: Readonly<Record<string, string>> = {
   String: "string", Character: "string", Int: "number", Double: "number", Float: "number", CGFloat: "number", Bool: "boolean",
@@ -202,7 +220,7 @@ const swiftScalarTypes: Readonly<Record<string, string>> = {
  * spellings (canonical .mun) and TypeScript spellings (legacy .mun.ts) meet
  * here: `String`/`string`, `[T]`/`T[]`, `[K: V]`/`Record<K, V>`, `T?`.
  */
-function normalizedType(type: string): string {
+const normalizedType: (type: string) => string = rememberByType((type: string): string => {
   const text = type.trim().replace(/\s+/g, " ").replace(/\?$/, "")
   if (swiftScalarTypes[text]) return swiftScalarTypes[text]
   const bracket = /^\[([\s\S]+)\]$/.exec(text)
@@ -217,7 +235,7 @@ function normalizedType(type: string): string {
     return `${normalizedType(inner)}[]`
   }
   return text
-}
+})
 
 function stringLiteralTypeValue(type: string | undefined): string | undefined {
   if (!type || !/^['"].*['"]$/.test(type)) return undefined

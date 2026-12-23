@@ -288,7 +288,35 @@ function radioPicker(content: ViewNode, style: string): ViewNode {
 }
 
 function applyModifier(content: ViewNode, name: string, arguments_: readonly unknown[]): ModifiableViewNode {
-  return modifiedContent(content, { name, arguments: arguments_ })
+  return appendModifier(content, ownedModifier(name, arguments_))
+}
+
+/**
+ * A modifier node from a name and an argument list this module or the compiler
+ * just built, so neither needs the descriptor checks of `snapshotModifierNode`.
+ * Values an author can still change are copied all the same.
+ */
+function ownedModifier(name: string, authored: readonly unknown[]): ViewModifierNode {
+  switch (name) {
+    case "style": case "frame": case "className": case "withProps": {
+      return Object.freeze({ name, arguments: Object.freeze(authored.map(item => snapshotModifierArgument(name, item))) })
+    }
+    case "mask": case "clipShape": case "contentShape": {
+      const style = shapeArgumentStyle(name, authored[0])
+      const arguments_ = Object.freeze([...authored])
+      return Object.freeze(Object.keys(style).length > 0
+        ? { name, arguments: arguments_, props: Object.freeze({ style: Object.freeze(style) }) }
+        : { name, arguments: arguments_ })
+    }
+    default: return Object.freeze({ name, arguments: Object.freeze([...authored]) })
+  }
+}
+
+/** `materializeModifiedContent` for the one modifier each step of a chain adds. */
+function appendModifier(content: ViewNode, modifier: ViewModifierNode): ModifiableViewNode {
+  const chained = content.kind === "modified"
+  const modifiers = chained ? [...content.modifiers, modifier] : [modifier]
+  return Object.freeze(new ModifiedNode(chained ? content.content : content, Object.freeze(modifiers), modifier))
 }
 
 /**
@@ -414,18 +442,18 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   background(this: ViewNode, valueOrAlignment: unknown, contentOrAlignment: unknown = "center", trailingContent?: unknown) {
     if (trailingContent !== undefined && isViewNode(trailingContent)) {
       const painted = applyModifier(trailingContent, "fill", [shapeStyleCss(valueOrAlignment as ShapeStyle)])
-      return applyModifier(this, "background", [painted, "center", frameProposal(this, {})])
+      return applyModifier(this, "background", [painted, "center", frameProposal(this, undefined)])
     }
     const layer = builderLayer([valueOrAlignment, contentOrAlignment, trailingContent])
     if (layer) {
       // A lone ShapeStyle from the builder paints as a CSS background, exactly like `.background(_:)`.
       const style = layer.content instanceof Color || layer.content instanceof LinearGradient ? shapeStyleCss(layer.content) : layerView(layer.content)
-      return applyModifier(this, "background", [style, layer.alignment, frameProposal(this, {})])
+      return applyModifier(this, "background", [style, layer.alignment, frameProposal(this, undefined)])
     }
     const value = valueOrAlignment instanceof Color || valueOrAlignment instanceof LinearGradient
       ? shapeStyleCss(valueOrAlignment)
       : valueOrAlignment
-    return applyModifier(this, "background", [value, contentOrAlignment, frameProposal(this, {})])
+    return applyModifier(this, "background", [value, contentOrAlignment, frameProposal(this, undefined)])
   },
 
   trim(this: ViewNode, from = 0, to = 1) { return trimCircle(this, from, to) },
@@ -446,7 +474,7 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   strokeBorder(this: ViewNode, style: ShapeStyle = "currentColor", lineWidth: Length = 1) { return applyModifier(this, "strokeBorder", [shapeStyleCss(style), lineWidth]) },
   overlay(this: ViewNode, value: unknown, alignment: unknown = "center", trailingContent?: unknown) {
     const layer = builderLayer([value, alignment, trailingContent])
-    return applyModifier(this, "overlay", layer ? [layerView(layer.content), layer.alignment, frameProposal(this, {})] : [layerView(value), alignment, frameProposal(this, {})])
+    return applyModifier(this, "overlay", layer ? [layerView(layer.content), layer.alignment, frameProposal(this, undefined)] : [layerView(value), alignment, frameProposal(this, undefined)])
   },
   /** `.sheet(isPresented:) { }`: present content in a modal dialog while the binding is true. */
   sheet(this: ViewNode, ...args: unknown[]) { return withSheet(this, args) },
@@ -570,7 +598,7 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   scrollClipDisabled(this: ViewNode, value = true) { return applyModifier(this, "scrollClipDisabled", [value]) },
   scrollDismissesKeyboard(this: ViewNode, value: string) { return applyModifier(this, "scrollDismissesKeyboard", [value]) },
   listRowInsets(this: ViewNode, valueOrEdges: unknown, length?: Length) { return applyModifier(this, "listRowInsets", arguments.length >= 2 ? [valueOrEdges, length] : [valueOrEdges]) },
-  listRowBackground(this: ViewNode, value: unknown) { return applyModifier(this, "listRowBackground", [typeof value === "function" ? (value as () => unknown)() : value, "center", frameProposal(this, {})]) },
+  listRowBackground(this: ViewNode, value: unknown) { return applyModifier(this, "listRowBackground", [typeof value === "function" ? (value as () => unknown)() : value, "center", frameProposal(this, undefined)]) },
   listRowSeparator(this: ViewNode, value: unknown, edges = "all") { return applyModifier(this, "listRowSeparator", [value, edges]) },
   listSectionSeparator(this: ViewNode, value: unknown, edges = "all") { return applyModifier(this, "listSectionSeparator", [value, edges]) },
   symbolRenderingMode(this: ViewNode, value: unknown) { return applyModifier(this, "symbolRenderingMode", [value]) },
@@ -630,6 +658,22 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
   keyframeAnimation(this: ViewNode, keyframes: unknown, animation: unknown = null, isActive: unknown = true) { return applyModifier(this, "keyframeAnimation", [keyframes, animation ?? null, isActive !== false]) },
 }) as unknown as Modifiers)
 
+type ModifiedNodeConstructor = new (content: ViewNode, modifiers: readonly ViewModifierNode[], last: ViewModifierNode) => ModifiableViewNode
+
+/**
+ * Every step of a modifier chain makes one of these. Built with the modifier
+ * prototype in place, because changing the prototype of a finished object, as
+ * `decorate` does, was the largest cost of a chain.
+ */
+const ModifiedNode = function (this: Record<string, unknown>, content: ViewNode, modifiers: readonly ViewModifierNode[], last: ViewModifierNode) {
+  this.kind = "modified"
+  this.content = content
+  this.modifiers = modifiers
+  this.name = last.name
+  this.arguments = last.arguments
+} as unknown as ModifiedNodeConstructor
+ModifiedNode.prototype = modifierPrototype
+
 // A ShapeStyle value answers View modifiers by first becoming its fill View.
 // `Color.opacity(_:)` stays the value method SwiftUI defines (it returns a Color).
 for (const style of [Color, LinearGradient]) {
@@ -683,13 +727,7 @@ function materializeModifiedContent(content: ViewNode, normalizedIncoming: reado
     ? [...content.modifiers, ...normalizedIncoming]
     : [...normalizedIncoming])
   const finalModifier = normalizedModifiers[normalizedModifiers.length - 1]
-  return decorate({
-    kind: "modified" as const,
-    content: content.kind === "modified" ? content.content : content,
-    modifiers: normalizedModifiers,
-    name: finalModifier.name,
-    arguments: finalModifier.arguments,
-  }, true)
+  return Object.freeze(new ModifiedNode(content.kind === "modified" ? content.content : content, normalizedModifiers, finalModifier))
 }
 
 export function modifiedContent(content: ViewNode, modifier: ViewModifierNode | readonly ViewModifierNode[]): ModifiableViewNode {
@@ -727,15 +765,7 @@ export function modifiedContentCompiled(
     flush()
     return decorate(current)
   }
-  const normalizedIncoming = modifiers.map(([name, arguments_]) => {
-    const normalizedArguments = Object.freeze(arguments_.map(item => snapshotModifierArgument(name, item)))
-    const mask = shapeArgumentStyle(name, normalizedArguments[0])
-    return Object.freeze({
-      name,
-      arguments: normalizedArguments,
-      ...(Object.keys(mask).length > 0 ? { props: Object.freeze({ style: Object.freeze(mask) }) } : {}),
-    }) as ViewModifierNode
-  })
+  const normalizedIncoming = modifiers.map(([name, arguments_]) => ownedModifier(name, arguments_))
   return materializeModifiedContent(content, normalizedIncoming)
 }
 
