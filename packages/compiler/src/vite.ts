@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import * as ts from "typescript"
 import { createMunSourceMap } from "./source-map.js"
 import { hasMunSyntax, transformMunSource } from "./pipeline.js"
@@ -115,6 +117,60 @@ function locateError(error: unknown, source: string, id: string): unknown {
   return located
 }
 
+/**
+ * Parts of the web renderer an app only pays for when it uses them. By default the
+ * renderer brings all of them. A client build drops that import and names, in each
+ * module that mentions a feature, the ones to load with it. The renderer loads
+ * anything missed here on first use, which is too late for an animation that starts
+ * at once, while a needless match only costs bytes: the patterns are broad.
+ */
+const WEB_FEATURES: readonly (readonly [name: string, mention: RegExp])[] = [
+  // Both switches animate without being asked to.
+  ["motion", /animat|transition|transaction|matchedGeometry|keyframe|\b(?:Toggle|Switch)\b/i],
+  ["controls", /\bMenu\b|contextMenu|RadioGroup|\bNavigation[A-Z]/],
+  ["presentation", /\bsheet\b|\bSheet\b|\balert\b|\bAlert\b|[cC]onfirmationDialog|\b[pP]opover\b|fullScreenCover/],
+  ["corners", /\bCapsule\b|\bcapsule\b|RoundedRectangle|roundedRectangle|[cC]ontinuous/],
+  ["effects", /colorMultiply|luminanceToAlpha|scrollBounceBehavior|scaleEffect|rotationEffect|rotation3DEffect|\.offset\s*\(|transformEffect|projectionEffect/],
+  ["text-layout", /truncationMode|minimumScaleFactor|allowsTightening/],
+]
+const WEB_FEATURE_PREFIX = "virtual:mun-web/"
+const MISSING_WEB_FEATURE = "\0mun-web-feature-missing"
+
+const ALL_WEB_FEATURES_RE = /[\\/]web[\\/]dist[\\/]all-features\.js$/
+
+const ownPackages = new Map<string, boolean>()
+/** Mün's own packages define every feature's names without using them. */
+function isMunPackage(directory: string): boolean {
+  const known = ownPackages.get(directory)
+  if (known !== undefined) return known
+  const manifest = join(directory, "package.json")
+  let own = false
+  if (existsSync(manifest)) {
+    const { name } = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string }
+    own = name?.startsWith("@mun-ui/") ?? false
+    // A nameless manifest only sets the module type of a build folder.
+    if (!name && dirname(directory) !== directory) own = isMunPackage(dirname(directory))
+  } else if (dirname(directory) !== directory) own = isMunPackage(dirname(directory))
+  ownPackages.set(directory, own)
+  return own
+}
+
+function webFeatureImports(source: string, id: string): string {
+  const fileName = id.split("?", 1)[0]
+  // `?raw`, `?url` and the Vue host module do not run this source.
+  if (/[?&](?:raw|url|vue-host)\b/.test(id)) return ""
+  if (!MUN_SOURCE_RE.test(fileName)) {
+    if (!HOST_SCRIPT_RE.test(fileName) || !source.includes("@mun-ui/")) return ""
+    if (/[\\/](?:node_modules|dist)[\\/]/.test(fileName) && isMunPackage(dirname(fileName))) return ""
+  }
+  return WEB_FEATURES.filter(([, mention]) => mention.test(source))
+    .map(([name]) => `\nimport ${JSON.stringify(WEB_FEATURE_PREFIX + name)}`).join("")
+}
+
+interface ResolveContext {
+  resolve(source: string, importer?: string, options?: { skipSelf?: boolean }): Promise<{ id: string } | null>
+}
+
 export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
   const cache = new Map<string, { source: string; result: MunTransformResult | null }>()
   const maximumCacheEntries = 128
@@ -131,6 +187,8 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
   // Dev server only: .mun modules accept their own updates and re-run under
   // a hot scope, so View types keep their identity and mounted State survives.
   let serving = false
+  // Set by a Vite client build. The dev server and other callers keep every web feature.
+  let buildRoot: string | undefined
   const transform = (source: string, id: string): MunTransformResult | null => {
     const fileName = id.split("?", 1)[0]
     const query = id.slice(fileName.length + (id.includes("?") ? 1 : 0))
@@ -244,7 +302,8 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
   return {
     name: "mun-compiler",
     enforce: "pre" as const,
-    configResolved(resolvedConfig: { command?: string; build?: { sourcemap?: boolean | "inline" | "hidden" } }) {
+    configResolved(resolvedConfig: { command?: string; root?: string; build?: { ssr?: unknown; sourcemap?: boolean | "inline" | "hidden" } }) {
+      buildRoot = resolvedConfig.command === "build" && !resolvedConfig.build?.ssr ? resolvedConfig.root : undefined
       serving = resolvedConfig.command === "serve"
       // Direct unit tests and non-Vite callers have no resolved config, so the
       // option defaults to the historical detailed-map behavior. In a real
@@ -276,6 +335,25 @@ export function createMunVitePlugin(options: MunVitePluginOptions = {}) {
       }
       return context.modules
     },
-    transform,
+    async resolveId(this: ResolveContext, source: string) {
+      if (!source.startsWith(WEB_FEATURE_PREFIX)) return undefined
+      // Beside the renderer the app really uses, also when an alias points it elsewhere.
+      const renderer = await this.resolve("@mun-ui/web", join(buildRoot ?? ".", "index.html"), { skipSelf: true })
+      const feature = renderer && join(dirname(renderer.id.split("?", 1)[0]), "features", `${source.slice(WEB_FEATURE_PREFIX.length)}.js`)
+      // Without one (a React or Vue host, or an older web renderer) there is nothing to load.
+      if (!feature || !existsSync(feature)) return MISSING_WEB_FEATURE
+      return { id: feature.replace(/\\/g, "/"), moduleSideEffects: true }
+    },
+    load(id: string) {
+      return id === MISSING_WEB_FEATURE ? "" : undefined
+    },
+    transform(source: string, id: string, transformOptions?: { ssr?: boolean }) {
+      const result = transform(source, id)
+      if (buildRoot === undefined || transformOptions?.ssr) return result
+      if (ALL_WEB_FEATURES_RE.test(id)) return { code: "export {}", map: null }
+      // Appended, so the source keeps its positions and its map.
+      const imports = webFeatureImports(source, id)
+      return imports ? { code: (result?.code ?? source) + imports, map: result?.map ?? null } : result
+    },
   }
 }

@@ -50,3 +50,31 @@ test('implicit built-ins and opt-in imports are tree-shaken per module', { timeo
   assert.equal(unusedOptIn, plain, 'an imported but unused opt-in feature adds nothing')
   assert.match(usedOptIn, blur)
 })
+
+/** Renderer features a page gets with its first script, and those it would load on first use. */
+async function features(name, app) {
+  const dir = join(root, name)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'App.mun'), app)
+  writeFileSync(join(dir, 'main.ts'), 'import { mount } from "@mun-ui/web"\nimport App from "./App.mun"\nmount(App, document.body)\n')
+  const { output } = await build({ root: dir, logLevel: 'silent', configFile: false, plugins: [munPlugin()], build: { write: false, rollupOptions: { input: join(dir, 'main.ts') } } })
+  const chunks = new Map(output.filter(item => item.type === 'chunk').map(chunk => [chunk.fileName, chunk]))
+  const reached = new Set()
+  const visit = file => {
+    if (reached.has(file)) return
+    reached.add(file)
+    chunks.get(file).imports.forEach(visit)
+  }
+  for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName)
+  const names = files => files.flatMap(file => Object.keys(chunks.get(file).modules)).map(id => /\/web\/dist\/features\/([\w-]+)\.js$/.exec(id)?.[1]).filter(Boolean).sort()
+  return { first: names([...reached]), later: names([...chunks.keys()].filter(file => !reached.has(file))) }
+}
+
+test('an app pays up front only for the renderer features it mentions', { timeout: 120_000 }, async () => {
+  const all = ['controls', 'corners', 'effects', 'motion', 'presentation', 'text-layout']
+  assert.deepEqual(await features('features-plain', variant()), { first: [], later: all })
+  assert.deepEqual(await features('features-used', variant('Menu("More") { Text("One") }', '.animation(.default, value: count)')), {
+    first: ['controls', 'motion'],
+    later: all.filter(name => name !== 'controls' && name !== 'motion'),
+  })
+})

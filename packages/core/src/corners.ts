@@ -1,3 +1,5 @@
+import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "./corner-smoothing.js"
+
 /**
  * Continuous-corner path generation based on the Figma/Lisse squircle
  * construction. The math stays DOM-free so every Mun renderer can share it.
@@ -16,7 +18,7 @@ export interface CornerRadiusStrings {
   readonly bottomLeft: string
 }
 
-export const APPLE_CONTINUOUS_CORNER_SMOOTHING = 0.65
+export { APPLE_CONTINUOUS_CORNER_SMOOTHING }
 export const FIGMA_CONTINUOUS_CORNER_SMOOTHING = 0.6
 
 const toRadians = (degrees: number): number => degrees * Math.PI / 180

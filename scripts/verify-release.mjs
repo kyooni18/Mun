@@ -88,7 +88,9 @@ for (const target of releaseTargets) {
   if (target.requireExports) assert.ok(manifest.exports?.["."], `${manifest.name} must expose its root through exports`)
 
   if (target.canonical) {
-    assert.equal(manifest.sideEffects, false, `${manifest.name} must be declared tree-shakeable`)
+    // The web renderer's features install themselves when imported; the rest is pure.
+    const sideEffects = manifest.name === "@mun-ui/web" ? ["./dist/all-features.js", "./dist/features/*.js"] : false
+    assert.deepEqual(manifest.sideEffects, sideEffects, `${manifest.name} must be declared tree-shakeable`)
   }
 
   const targets = new Set(exportTargets(manifest.exports))

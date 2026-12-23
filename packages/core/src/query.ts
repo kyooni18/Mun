@@ -1,4 +1,7 @@
 import { State } from "./state.js"
+import { connectQueryCache } from "./query-seed.js"
+
+export { seedQueryCache } from "./query-seed.js"
 
 /**
  * Keyed data cache for use inside `.task`.
@@ -154,6 +157,7 @@ export class QueryClient {
 }
 
 const defaultClient = new QueryClient()
+connectQueryCache(data => defaultClient.hydrate(data))
 let scopedClient: QueryClient | undefined
 
 /** The client used by the free functions: the SSR-scoped one during a server render. */
@@ -176,9 +180,6 @@ export function mutate<T>(run: (signal: AbortSignal | undefined) => Promise<T>, 
 }
 /** Bumps on every invalidation; include it in `.task(id:)` to refetch. */
 export function queryRevision(): number { return revision.value }
-/** Seeds the browser cache from an SSR payload's `data`. */
-export function seedQueryCache(data: Record<string, unknown>): void { defaultClient.hydrate(data) }
-
 export class HTTPError extends Error {
   constructor(readonly status: number, readonly url: string) {
     super(`HTTP ${status} for ${url}`)

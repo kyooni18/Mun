@@ -1,3 +1,5 @@
+// The Vite plugin replaces this with the features an app mentions.
+import "./all-features.js"
 import { markMountRoot, noteHTML, noteText, releaseMountRoot } from "./preserved-spaces.js"
 import {
   collectLogicalViewIdentities,
@@ -52,34 +54,29 @@ import {
 import { compositorMotionPropertyMask, layoutMotionPropertyMask, motionPropertyBit, paintMotionPropertyMask } from "@mun-ui/core/internal/motion-abi"
 import { sceneForMount } from "./focused-scene.js"
 import type { FocusedSceneContext } from "@mun-ui/core/internal/runtime"
-import { renderToHTML } from "./ssr.js"
+import { htmlRenderer } from "./html-renderer.js"
 import { activateReusedHydratedTree, hydratedPropsMatch, hydrateNode } from "./hydration.js"
 import { installLazyRowActivation, rowGraphMatchesShape } from "./lazy-rows.js"
 import { compileHtmlRow, primitiveRowValues, type HtmlRowWriter } from "./row-html.js"
 import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, domRefs, patchDomProps, setDomRef, synchronizeDomSelectValue, type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
-import { disposeContinuousCorners } from "./continuous-corners.js"
-import { disposeTextLayout, noteAuthoredText } from "./text-layout.js"
+import { activateWebPresentation, animateDomLayout, cancelDomAnimations, disposeBuiltinControls, disposeContinuousCorners, disposeTextLayout, disposeVisualEffects, disposeWebPresentation, flushMatchedGeometry, motionFeature, noteAuthoredText, snapshotMatchedGeometry } from "./features.js"
 import { installColorScheme } from "./color-scheme.js"
 import { installHitTesting } from "./hit-testing.js"
-import { disposeVisualEffects } from "./visual-effects.js"
-import { disposeBuiltinControls } from "./controls.js"
 import { disposeAccessibilityElement } from "./accessibility.js"
-import { animateDomLayout, cancelDomAnimations, type DomLayoutBox } from "./motion.js"
+import type { DomLayoutBox } from "./motion.js"
 import { recordMunBoundaryDisposed, recordMunBoundaryRender, recordMunRuntimeEvent, munDevtoolsEnabled } from "./devtools.js"
 import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, layoutBox, modifierElementProps, normalizedRawTextValue, layerStyles, propsOf, wrapperHost, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
 import { disposeFocusScope } from "./focus.js"
 import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
-import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
-import { activateWebPresentation, disposeWebPresentation } from "./presentation.js"
+import type { WebTransitionPlayback } from "./transition.js"
 import { contentTransitions, preloadContentTransitions } from "./content-transition-loader.js"
 import { applyPatchLocation, visitPatchIndices, definePatchIR, type PatchIR } from "./patch-ir.js"
 import { readStatePayload, StateAdopter, type MunStatePayload } from "./state-payload.js"
-import { seedQueryCache } from "@mun-ui/core/query"
+import { seedQueryCache } from "@mun-ui/core/internal/runtime"
 import { setGPUIslandCanvasDisposer } from "./gpu-island-registry.js"
 
 let gpuIslandRuntime: Promise<typeof import("./gpu-island.js")> | undefined
 import { contentMotionProperty, recordMotionProperty, takePendingMotionProperties, clearPendingMotionProperties, recordMotionStyleProperties, animationDomainArguments, recordAnimationDomain, recordCompiledAutoAnimationDomain, copyMotionRenderState, resolveMotionRenderState, resolveMotionState, resolveContentTransitionState, contentAttributeMotionPolicy, intrinsicAttributeMotionPolicy, commitResolvedMotionState, beforeLayoutBox, precaptureLayout, captureLayoutNeighborhood, captureLayoutChildren, clearLayoutCaptures, flushLayoutMotion, withContentAnimation } from "./dom-motion.js"
-import { flushMatchedGeometry, snapshotMatchedGeometry } from "./matched-geometry.js"
 import { runCommitHooks } from "@mun-ui/core/internal/commit"
 import { onHotUpdate } from "@mun-ui/core/internal/hot"
 import { directCollectionHostRow, disposeDomCollection, discardDomCollections, registerDomCollection, collectionEntries, collectionSourceIdentity, subscribeDomCollection, materializeDirectCollection, registerGenericStateCollection, discardOrderedTextRows, patchOrderedTextRows, patchKeyedCollectionBoundary, patchFlatHostBoundary, patchFlatKeyedHostBoundary } from "./dom-collections.js"
@@ -668,7 +665,7 @@ function activateDomTransition(node: Node, context: DomRenderContext): void {
   if (mountingInitialTree || runtime.animationsDisabled()) return
   if (state.transition.descriptor.insertion.length === 0) return
   // An enclosing .animation(_:value:) chooses the timing while its content is reconciled.
-  playWebTransition(node as Element, state.transition, true, context.activeTransaction?.animation ?? state.animation)
+  motionFeature.runtime?.playWebTransition(node as Element, state.transition, true, context.activeTransaction?.animation ?? state.animation)
 }
 
 function ensureTransitionLayer(context: DomRenderContext): HTMLElement | undefined {
@@ -690,14 +687,15 @@ export function canExitWithTransition(node: Node, context: DomRenderContext): bo
   if (node.nodeType !== 1) return false
   const runtime = runtimeFor(context)
   const state = runtime?.transitionStates.get(node)
-  return Boolean(runtime && !runtime.animationsDisabled() && !context.activeTransaction?.disablesAnimations && state && state.transition.descriptor.removal.length > 0 && context.document.body)
+  return Boolean(runtime && motionFeature.runtime && !runtime.animationsDisabled() && !context.activeTransaction?.disablesAnimations && state && state.transition.descriptor.removal.length > 0 && context.document.body)
 }
 
 export function beginExitTransition(parent: Node, node: Node, context: DomRenderContext): boolean {
   if (!canExitWithTransition(node, context) || node.parentNode !== parent) return false
   const runtime = runtimeFor(context)
   const state = runtime?.transitionStates.get(node)
-  if (!runtime || !state) return false
+  const motion = motionFeature.runtime
+  if (!runtime || !state || !motion) return false
   if (runtime.exitTransitions.has(node)) return true
   const layer = ensureTransitionLayer(context)
   if (!layer) return false
@@ -732,7 +730,7 @@ export function beginExitTransition(parent: Node, node: Node, context: DomRender
 
 	// The exit belongs to the transaction that removes the view (SwiftUI semantics), not to
 	// the one captured when it last rendered.
-	const playback = playWebTransition(transitionElement, state.transition, false, context.activeTransaction?.animation ?? state.animation, () => {
+	const playback = motion.playWebTransition(transitionElement, state.transition, false, context.activeTransaction?.animation ?? state.animation, () => {
     runtime.exitTransitions.delete(node)
 		try {
 			if (!isPresentation) releaseDomSubtree(node, context)
@@ -1570,6 +1568,7 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
           transition: transition as Transition,
           animation: context.activeTransaction?.animation,
         }
+        motionFeature.preload()
         for (const node of outputNodes(content)) {
           if (node.nodeType === 1) runtime.transitionStates.set(node, state)
         }
@@ -3490,13 +3489,14 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
     }
   }
 
+  const renderHTML = htmlRenderer()
   const update = () => {
     if (stopped) return
     scheduled = false
     const dependencies = new Set<StateRef<unknown>>()
     const renderTransaction = hostTransaction(pendingTransaction)
     pendingTransaction = undefined
-    const html = withRenderTransaction(renderTransaction, () => collectStateReads(() => renderToHTML(value), dependency => dependencies.add(dependency)))
+    const html = withRenderTransaction(renderTransaction, () => collectStateReads(() => renderHTML(value), dependency => dependencies.add(dependency)))
     container.innerHTML = html
     syncSubscriptions(dependencies, transaction => {
       pendingTransaction = hostTransaction(transaction)

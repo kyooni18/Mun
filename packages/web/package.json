@@ -43,7 +43,10 @@
     "@mun-ui/animation": "workspace:*",
     "@mun-ui/core": "workspace:*"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/all-features.js",
+    "./dist/features/*.js"
+  ],
   "publishConfig": {
     "access": "public"
   }

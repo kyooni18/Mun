@@ -17,7 +17,7 @@ import { layoutLength } from "./layout.js"
 import { requireOptionRecord, snapshotOptionRecord } from "./options.js"
 import { HStack, ScrollView, Text } from "./views.js"
 import { arrayCheck } from "./graph/arrays.js"
-import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "./corners.js"
+import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "./corner-smoothing.js"
 
 function flattenChildren(values: readonly ViewBuilderContent[]): ViewValue[] {
   return ViewBuilder.buildArray(values)

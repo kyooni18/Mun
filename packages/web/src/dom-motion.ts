@@ -2,7 +2,8 @@
 import { Animation, Transaction, type ContentTransition } from "@mun-ui/core/compat"
 import { compositorMotionPropertyMask, layoutMotionPropertyMask, motionPropertyBit, paintMotionPropertyMask } from "@mun-ui/core/internal/motion-abi"
 import { type DomAttributeMotionPolicy, type DomStyleMotionPolicy } from "./props.js"
-import { animateDomLayout, type DomLayoutBox } from "./motion.js"
+import { animateDomLayout, motionFeature } from "./features.js"
+import type { DomLayoutBox } from "./motion.js"
 import { cssPropertyName, type DomRenderContext } from "./shared.js"
 import { type DomAnimationDomain, type DomMotionRenderState, type DomContentTransitionState, type DomViewRuntime, emptyMotionProperties, runtimeFor, outputNodes } from "./dom.js"
 
@@ -91,6 +92,7 @@ export function recordAnimationDomain(content: Node, arguments_: readonly unknow
   const runtime = runtimeFor(context)
   if (!runtime) return
   const domain = animationDomainArguments(arguments_)
+  if (domain.animation !== null) motionFeature.preload()
   for (const node of outputNodes(content)) {
     if (node.nodeType !== 1 && node.nodeType !== 8) continue
     const state = motionStateFor(node, runtime)
@@ -101,6 +103,7 @@ export function recordAnimationDomain(content: Node, arguments_: readonly unknow
 export function recordCompiledAutoAnimationDomain(content: Node, arguments_: readonly unknown[], context: DomRenderContext): void {
   const runtime = runtimeFor(context)
   if (!runtime) return
+  motionFeature.preload()
   for (const node of outputNodes(content)) {
     if (node.nodeType !== 1 && node.nodeType !== 8) continue
     const state = motionStateFor(node, runtime)

@@ -49,3 +49,5 @@ export type {
   GPUIslandViewOptions,
 } from "./graph/types.js"
 export type { StateListener, StateMutation, StateMutationBatch } from "./state.js"
+export { seedQueryCache } from "./query-seed.js"
+export { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "./corner-smoothing.js"

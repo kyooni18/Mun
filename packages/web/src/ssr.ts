@@ -4,6 +4,7 @@ import type { CollectionRowOperand, CollectionRowShape, GPUIslandViewNode } from
 import { boxStyle, composeTransform, keyedCollectionEntries, stackStyle } from "@mun-ui/core/internal/runtime"
 import { withRouterLocation } from "@mun-ui/core/router"
 import { withQueryClient, type QueryClient } from "@mun-ui/core/query"
+import { installHTMLRenderer } from "./html-renderer.js"
 import { StateRecorder, type MunStatePayload } from "./state-payload.js"
 import { assertHtmlName, cssPropertyName, isEventPropName, classNameOf, escape, escapeAttribute, htmlAttributeName, isBooleanHtmlAttribute, isEnumeratedBooleanAttribute, modifierElementProps, normalizedRawTextValue, normalizedTextAreaValue, layerStyles, propsOf, wrapperHost, rawTextHtmlElements, styleAttribute, styleOf, styleText, validTableChildElements, voidHtmlElements, validateUnsafeHTML } from "./shared.js"
 
@@ -353,3 +354,5 @@ export function renderToHTMLWithState(value: ViewGraphValue, options: RenderToHT
     activeRecorder = previous
   }
 }
+
+installHTMLRenderer(renderToHTML)

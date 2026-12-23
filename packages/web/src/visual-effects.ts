@@ -15,14 +15,6 @@ interface Effects {
 }
 const effects = new WeakMap<Element, Effects>()
 
-export function colorMultiplyStyle(value: unknown): Record<string, string> {
-  const color = String(value)
-  // A deterministic, injective CSS identifier also lets repeated modifiers
-  // compose in order without every filter reading the last color's value.
-  const key = Array.from(color, character => character.codePointAt(0)!.toString(16)).join('-') || 'empty'
-  return { [`--mun-color-multiply-color-${key}`]: color, filter: `var(--mun-color-multiply-filter-${key}, brightness(1))` }
-}
-
 function colorChannels(document: Document, color: string): number[] | undefined {
   const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   if (!context) return

@@ -1,14 +1,20 @@
 import type { LazyMeasurementIndex } from "./lazy-index.js"
 import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, tabularDigitsMark, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
-import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "@mun-ui/core/corners"
-import { brightnessFactors, ignoresSafeAreaStyle, lineLimits, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
+import { APPLE_CONTINUOUS_CORNER_SMOOTHING, brightnessFactors, ignoresSafeAreaStyle, lineLimits, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
 import { controlStyleProps } from "./control-styles.js"
-import { textLayoutStyle } from "./text-layout.js"
+import { textLayoutStyle } from "./text-layout-style.js"
 import { symbolRenderingProps } from "./symbols.js"
-import { colorMultiplyStyle } from "./visual-effects.js"
-import { keyframeAnimationRef } from "./element-motion.js"
+import { keyframeAnimationRef, noteMatchedGeometry } from "./features.js"
 import { observeRotationExtent, rotationExtent } from "./rotation-perspective.js"
 import { resolveTextType, textInputProps } from "./text-input.js"
+
+function colorMultiplyStyle(value: unknown): Record<string, string> {
+  const color = String(value)
+  // A deterministic, injective CSS identifier also lets repeated modifiers
+  // compose in order without every filter reading the last color's value.
+  const key = Array.from(color, character => character.codePointAt(0)!.toString(16)).join('-') || 'empty'
+  return { [`--mun-color-multiply-color-${key}`]: color, filter: `var(--mun-color-multiply-filter-${key}, brightness(1))` }
+}
 
 // Material paints are consumed by backgrounds and shapes. Apply a backdrop
 // filter to the painted box only, leaving its text and other content sharp.
@@ -547,7 +553,7 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
       return props
     }
     case "id": return { "data-mun-id": String(value) }
-    case "matchedGeometryEffect": return { "data-mun-matched-geometry": String(value) }
+    case "matchedGeometryEffect": noteMatchedGeometry(); return { "data-mun-matched-geometry": String(value) }
     case "disabled": return value === true ? { disabled: true, inert: true, "aria-disabled": true } : { disabled: false, inert: false, "aria-disabled": false }
     case "onTapGesture": {
       const count = typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 1
