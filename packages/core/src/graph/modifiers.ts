@@ -57,7 +57,9 @@ function namedTransition(name: string): Transition | undefined {
  * (`Color.red.frame(...)`, `ZStack { Color.black; ... }`, layer content).
  */
 export function shapeStyleView(style: Color | LinearGradient): ModifiableViewNode {
-  return viewElement("div", { "data-mun": "Color", style: { background: shapeStyleCss(style), placeSelf: "stretch", minWidth: 0, minHeight: 0 } }, [])
+  const background = shapeStyleCss(style)
+  // `Color.clear` draws nothing, so it takes no clicks either.
+  return viewElement("div", { "data-mun": "Color", ...(background === Color.clear.value ? { "data-mun-box": "" } : {}), style: { background, placeSelf: "stretch", minWidth: 0, minHeight: 0 } }, [])
 }
 
 export function isShapeStyleValue(value: unknown): value is Color | LinearGradient {
@@ -194,6 +196,18 @@ function clipShapeStyle(value: unknown): Record<string, string> {
   return {}
 }
 
+/** `.contentShape(_:)` carries the CSS path of its shape: the renderer turns it into a hit area. */
+function contentShapeStyle(value: unknown): Record<string, string> {
+  const { clipPath } = clipShapeStyle(value)
+  // `circle()` is the largest circle that fits, as in SwiftUI; a percentage is of the box's diagonal.
+  return clipPath ? { "--mun-content-shape": clipPath === "circle(50%)" ? "circle()" : clipPath } : {}
+}
+
+/** The style a modifier takes from a Shape argument. */
+function shapeArgumentStyle(name: string, value: unknown): Record<string, string> {
+  return name === "mask" ? maskStyle(value) : name === "clipShape" ? clipShapeStyle(value) : name === "contentShape" ? contentShapeStyle(value) : {}
+}
+
 function snapshotModifierArgument(name: string, value: unknown): unknown {
   if (name === "style") return snapshotStyleRecord(value)
   if (name === "frame") return snapshotRecord(value)
@@ -218,7 +232,7 @@ function snapshotModifierNode(value: unknown): ViewModifierNode | undefined {
   if (typeof name !== "string" || arrayCheck(arguments_) !== true) return undefined
   const props = ownDataValue(value, "props")
   const normalizedArguments = Object.freeze(snapshotArrayValues(arguments_ as readonly unknown[]).map(item => snapshotModifierArgument(name, item)))
-  const mask = name === "mask" ? maskStyle(normalizedArguments[0]) : name === "clipShape" ? clipShapeStyle(normalizedArguments[0]) : {}
+  const mask = shapeArgumentStyle(name, normalizedArguments[0])
   const normalizedProps = props === undefined ? undefined : props === null ? null : snapshotRecord(props, true) as object
   return Object.freeze({
     name,
@@ -458,6 +472,7 @@ const modifierPrototype = Object.freeze(Object.assign(OwnedElement.prototype, {
     return applyModifier(this, "mask", layer ? [layerView(layer.content), layer.alignment] : [value, alignment])
   },
   clipShape(this: ViewNode, value: ViewNode | string, style?: unknown) { return applyModifier(this, "clipShape", [value, style]) },
+  contentShape(this: ViewNode, value: ViewNode | string, eoFill = false) { return applyModifier(this, "contentShape", [value, eoFill]) },
   clipped(this: ViewNode, antialiased = false) { return applyModifier(this, "clipped", [antialiased]) },
   cornerRadius(this: ViewNode, radius: Length, antialiased = true) { return applyModifier(this, "cornerRadius", [radius, antialiased]) },
   resizable(this: ViewNode) { return applyModifier(this, "resizable", []) },
@@ -686,7 +701,7 @@ export function modifiedContentCompiled(
   }
   const normalizedIncoming = modifiers.map(([name, arguments_]) => {
     const normalizedArguments = Object.freeze(arguments_.map(item => snapshotModifierArgument(name, item)))
-    const mask = name === "mask" ? maskStyle(normalizedArguments[0]) : name === "clipShape" ? clipShapeStyle(normalizedArguments[0]) : {}
+    const mask = shapeArgumentStyle(name, normalizedArguments[0])
     return Object.freeze({
       name,
       arguments: normalizedArguments,

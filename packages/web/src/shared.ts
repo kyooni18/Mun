@@ -167,7 +167,19 @@ export function escape(value: unknown): string {
  */
 export function wrapperHost(modifier: ViewModifierNode): { readonly tag: string; readonly props: Record<string, string> } {
   const tag = modifier.wrapperTag
-  return tag && tag !== "div" ? { tag, props: { "data-mun-tag": "div" } } : { tag: "div", props: {} }
+  return tag && tag !== "div" ? { tag, props: { "data-mun-tag": "div", ...layoutBox } } : { tag: "div", props: layoutBox }
+}
+
+/** Marks an element that only places its content, so its empty area takes no clicks (hit-testing.ts). */
+export const layoutBox: Record<string, string> = { "data-mun-box": "" }
+
+const transparent = /^(?:|transparent|#00000000)$/
+
+/** Whether authored CSS gives a stack something to click or scroll. */
+function drawsOrScrolls(style: Record<string, unknown>): boolean {
+  const paint = style.background ?? style.backgroundColor ?? style["background-color"] ?? style.backgroundImage ?? style["background-image"]
+    ?? style.overflow ?? style.overflowY ?? style["overflow-y"] ?? style.overflowX ?? style["overflow-x"]
+  return paint !== undefined && paint !== null && paint !== "visible" && !transparent.test(String(paint))
 }
 
 /** Layers share the base View's size; decorative content must not size its grid. */
@@ -318,6 +330,7 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
       style = { transform: `${perspective > 0 ? `perspective(${Math.max(1, 1000 / perspective)}px) ` : ""}rotate3d(${finite(axis.x, 0)}, ${finite(axis.y, 0)}, ${finite(axis.z, 1)}, ${finite(value, 0)}deg)`, "transform-origin": depth ? `${anchor === "center" ? "center center" : anchor} ${depth}px` : anchor }
       break
     }
+    case "contentShape": style = { ...(modifier.props as { style?: Record<string, string> } | null | undefined)?.style }; break
     case "mask": {
       const props = modifier.props && typeof modifier.props === "object" && "style" in modifier.props ? (modifier.props as { style?: unknown }).style : undefined
       style = props && typeof props === "object" ? Object.fromEntries(Object.entries(props as Record<string, unknown>).map(([key, item]) => [cssPropertyName(key), String(item)])) : {}
@@ -352,7 +365,8 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "backgroundStyle": style = { "--mun-background-style": String(value), background: String(value) }; break
     case "dynamicTypeSize": style = textLayoutStyle(modifier.name, value); break
     case "hidden": style = { visibility: "hidden" }; break
-    case "allowsHitTesting": style = value === false ? { "pointer-events": "none", "--mun-hit-testing": "none" } : { "pointer-events": "var(--mun-hit-testing, auto)" }; break
+    case "allowsHitTesting": // `true` changes nothing, as in SwiftUI: an empty area stays empty.
+      style = value === false ? { "pointer-events": "none", "--mun-hit-testing": "none" } : {}; break
     case "pointerStyle": { const cursor = pointerStyleCursor(value); style = cursor === undefined ? {} : { cursor }; break }
     case "preferredColorScheme": style = value === "light" || value === "dark" ? { "color-scheme": String(value) } : { "color-scheme": "inherit" }; break
     case "controlSize": style = { "--mun-control-size": String(value) }; break
@@ -396,7 +410,10 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     }
     case "style": style = typeof value === "object" && value !== null
       ? normalizedStyle(value as Record<string, unknown>)
-      : {}; break
+      : {}
+      // The children of a stack do not inherit pointer-events, so an authored value reaches them this way.
+      if (style["pointer-events"] === "none" || style["pointer-events"] === "auto") style["--mun-hit-testing"] ??= style["pointer-events"]
+      break
     case "animation": {
       const animationStyle = includeAnimationFallback ? animationCSSStyle(value as Animation | null) : undefined
       style = animationStyle ? Object.fromEntries(Object.entries(animationStyle).map(([key, item]) => [cssPropertyName(key), item])) : {}
@@ -424,6 +441,14 @@ export function propsOf(modifier: ViewModifierNode): Record<string, unknown> {
       return controlStyleProps(modifier.name, value)
     case "scaleEffect": case "rotationEffect": case "offset": case "transformEffect": case "projectionEffect": case "rotation3DEffect":
       return { "data-mun-transformable": true }
+    case "background": case "backgroundStyle":
+      return typeof value === "object" && modifier.name === "background" || value == null || transparent.test(String(value)) ? {} : { "data-mun-hit": "" }
+    case "fill": return transparent.test(String(value)) ? layoutBox : {}
+    case "style": return value && typeof value === "object" && drawsOrScrolls(value as Record<string, unknown>) ? { "data-mun-hit": "" } : {}
+    case "contentShape": {
+      const path = (modifier.props as { style?: Record<string, unknown> } | null | undefined)?.style?.["--mun-content-shape"]
+      return path === undefined ? {} : { "data-mun-hit": path === "inset(0)" ? "" : "shape" }
+    }
     case "scrollBounceBehavior": return { "data-mun-scroll-bounce": String(value), "data-mun-scroll-bounce-axes": String(modifier.arguments[1] ?? "all") }
     case "buttonBorderShape": return { "data-mun-button-border-shape": true }
     case "imageScale": return { "data-mun-image-scale": String(value) }

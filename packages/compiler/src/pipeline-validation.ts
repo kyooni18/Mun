@@ -210,7 +210,6 @@ const modifierReplacements: Readonly<Record<string, string>> = {
 
 /** SwiftUI modifiers Mün does not implement, with what to write meanwhile. */
 const missingModifiers: Readonly<Record<string, string>> = {
-  contentShape: "Give the View a .background(_:) that fills the area to hit.",
   safeAreaInset: "Put the bar beside the content in a VStack.",
   glassEffect: "Use a translucent .background(.white.opacity(0.2)).",
 }

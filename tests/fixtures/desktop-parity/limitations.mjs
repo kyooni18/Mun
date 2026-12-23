@@ -41,8 +41,6 @@ export const limitations = {
   'View:NavigationLink': 'Renders an anchor; no native navigation stack destination semantics.',
   'View:Menu':
     'Browser details disclosure with arrow/Home/End/Escape keyboard handling; not a native OS menu.',
-  'View:ZStack':
-    "An upper stack's empty area (for example VStack { Spacer(); Text }) is a hit target on web and blocks controls in a layer below it; allowsHitTesting(false) on the upper layer is the workaround.",
   ...Object.fromEntries(
     ['Rectangle', 'Circle', 'Capsule', 'RoundedRectangle'].map((name) => [
       `View:${name}`,

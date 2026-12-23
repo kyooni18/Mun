@@ -243,9 +243,9 @@ const htmlRenderer: MunRenderer<string> = {
       const layer = renderArgument(0)
       const styles = layerStyles(modifier)
       const layerStyle = styleText(styles.layer)
-      const contentLayer = `<div style="grid-area:1 / 1;display:flex;min-width:0;min-height:0${modifier.name === "overlay" ? "" : ";position:relative"}">${content}</div>`
+      const contentLayer = `<div data-mun-box="" style="grid-area:1 / 1;display:flex;min-width:0;min-height:0${modifier.name === "overlay" ? "" : ";position:relative"}">${content}</div>`
       const layerContent = styles.content ? `<div style="${escapeAttribute(styleText({ display: "contents", ...styles.content }))}">${layer}</div>` : layer
-      const modifierLayer = `<div style="${escapeAttribute(layerStyle)}">${layerContent}</div>`
+      const modifierLayer = `<div${styles.content ? "" : ' data-mun-box=""'} style="${escapeAttribute(layerStyle)}">${layerContent}</div>`
       const host = wrapperHost(modifier)
       return `<${host.tag}${wrapperAttributes(host.props)} style="${escapeAttribute(styleText(styles.wrapper))}">${modifier.name !== "overlay" ? `${modifierLayer}${contentLayer}` : `${contentLayer}${modifierLayer}`}</${host.tag}>`
     }

@@ -560,6 +560,72 @@ test("allowsHitTesting(false) covers the layers of a nested ZStack and overlay",
   } finally { await close() }
 })
 
+const drawnContentEntry = `
+import { Button, Circle, Color, HStack, Rectangle, Spacer, Text, VStack, ZStack } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
+import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
+window.taps = 0
+const tap = () => { window.taps += 1 }
+const size = { width: 200, height: 100 }
+const stack = () => VStack({ spacing: 20 }, Text("AAAA"), Text("BBBB")).frame(size)
+const under = upper => ZStack(Rectangle().fill("red").frame(size).onTapGesture(tap), upper)
+const cases = {
+  "tap on a stack": () => stack().onTapGesture(tap),
+  "allowsHitTesting(true)": () => stack().allowsHitTesting(true).onTapGesture(tap),
+  "background": () => stack().background("blue").onTapGesture(tap),
+  "background View": () => stack().background(Rectangle().fill("blue")).onTapGesture(tap),
+  "clear background": () => stack().background(Color.clear).onTapGesture(tap),
+  "contentShape": () => stack().contentShape(Rectangle()).onTapGesture(tap),
+  "contentShape(Circle)": () => stack().contentShape(Circle()).onTapGesture(tap),
+  "contentShape, padding": () => Text("AAAA").contentShape(Rectangle()).padding(30).frame(size).onTapGesture(tap),
+  "under a stack": () => under(stack()),
+  "under a stack with a background": () => under(stack().background("blue")),
+  "under Color.clear": () => under(Color.clear),
+  "under pointerEvents none": () => under(VStack(HStack(Text("AAAA"))).style({ pointerEvents: "none" })),
+}
+let stop
+window.show = name => {
+  stop?.()
+  const box = document.getElementById("root")
+  box.style.cssText = "width:200px;height:100px;font:13px/16px sans-serif"
+  stop = mount(cases[name](), box)
+}
+window.show("tap on a stack")
+`
+
+test("only what a stack draws, or its contentShape, takes clicks", async () => {
+  const { page, errors, close } = await openPage(drawnContentEntry, '[data-mun="VStack"]')
+  // Clicks: a corner, a row beside the text, the text, and the gap between the texts. The expected
+  // hits are what the same Views do in SwiftUI on macOS 27.
+  const points = { corner: [5, 5], beside: [45, 32], text: [100, 32], gap: [100, 50] }
+  const expected = {
+    "tap on a stack": ["text"],
+    "allowsHitTesting(true)": ["text"],
+    "background": ["corner", "beside", "text", "gap"],
+    "background View": ["corner", "beside", "text", "gap"],
+    "clear background": ["text"],
+    "contentShape": ["corner", "beside", "text", "gap"],
+    "contentShape(Circle)": ["text", "gap"],
+    "contentShape, padding": ["gap"],
+    "under a stack": ["corner", "beside", "gap"],
+    "under a stack with a background": [],
+    "under Color.clear": ["corner", "beside", "text", "gap"],
+    "under pointerEvents none": ["corner", "beside", "text", "gap"],
+  }
+  try {
+    for (const [name, hits] of Object.entries(expected)) {
+      await page.evaluate(name => window.show(name), name)
+      const found = []
+      for (const [point, [x, y]] of Object.entries(points)) {
+        const before = await page.evaluate(() => window.taps)
+        await page.mouse.click(x, y)
+        if (await page.evaluate(() => window.taps) > before) found.push(point)
+      }
+      assert.deepEqual(found, hits, name)
+    }
+    assert.deepEqual(errors, [])
+  } finally { await close() }
+})
+
 const layersEntry = `
 import { ForEach, Group, Rectangle, ZStack, viewFragment } from ${JSON.stringify(fileURLToPath(new URL("../packages/core/dist/compat.js", import.meta.url)))}
 import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}

@@ -49,11 +49,15 @@ const INLINE = 1 << 25
 const BOXED = 1 << 26
 /** The host of `.onAppear` and the like is `display: contents`, which draws nothing itself. */
 const CONTENTS = 1 << 27
+/** A `.contentShape`: what follows must not grow or move the hit area. */
+const HIT = 1 << 28
+/** A hit area other than the whole box, which a background after it adds to. */
+const HIT_SHAPE = 1 << 29
 
 const TRANSFORM = TURN | SCALE | MATRIX
 const FILLS = FILL_WIDTH | FILL_HEIGHT
 
-enum Kind { Plain, Padding, Background, Foreground, Text, Frame, Layer, Turn, Scale, Matrix3D, Style, Props }
+enum Kind { Plain, Padding, Background, Foreground, Text, Frame, Layer, Turn, Scale, Matrix3D, Style, Props, Hit }
 
 interface Rule {
   readonly kind: Kind
@@ -69,14 +73,15 @@ function rule(names: string, adds: number, after = 0, stacks = 0, kind = Kind.Pl
   const draws = kind !== Kind.Foreground && kind !== Kind.Text && (adds & ~AUTHORED) !== 0
   for (const name of names.split(" ")) rules.set(name, { kind, adds, after: draws ? after | CONTENTS : after, stacks })
 }
-rule("padding safeAreaPadding", PAD, PAINT | BORDER | SHADOW | CLIP | LAYER, PAD, Kind.Padding)
-rule("background", PAINT, PAINT | FADE | FILTER | CLIP | MOVE | TRANSFORM | GRADIENT_TEXT, 0, Kind.Background)
+rule("padding safeAreaPadding", PAD, PAINT | BORDER | SHADOW | CLIP | LAYER | HIT, PAD, Kind.Padding)
+rule("background", PAINT, PAINT | FADE | FILTER | CLIP | MOVE | TRANSFORM | GRADIENT_TEXT | HIT_SHAPE, 0, Kind.Background)
 rule("backgroundStyle fill stroke strokeBorder", PAINT)
 rule("border", BORDER, FADE | FILTER | MOVE | TRANSFORM)
 rule("shadow", SHADOW, 0, SHADOW)
 rule("cornerRadius", CLIP)
 rule("clipped", CLIP, MOVE | TRANSFORM | FILTER)
 rule("clipShape mask", CLIP | SHAPE, MOVE | TRANSFORM | FILTER | SHAPE)
+rule("contentShape", HIT, MOVE | TRANSFORM | HIT, 0, Kind.Hit)
 rule("opacity", FADE, 0, FADE)
 rule("blendMode", FADE)
 rule("blur brightness contrast saturation grayscale hueRotation colorInvert colorMultiply luminanceToAlpha", FILTER)
@@ -298,6 +303,11 @@ export function planModifiers(modifiers: readonly ViewModifierNode[], current: n
           if (key === "boxSizing") { if (style[key] === "content-box") adds |= CONTENT_BOX }
           else if (placingStyle.test(key) || (key === "position" && style[key] !== "relative")) adds |= AUTHORED
         }
+        break
+      }
+      case Kind.Hit: {
+        const path = (item.props as { readonly style?: Record<string, unknown> } | null | undefined)?.style?.["--mun-content-shape"]
+        if (path !== "inset(0)") adds |= HIT_SHAPE
         break
       }
       case Kind.Props: {

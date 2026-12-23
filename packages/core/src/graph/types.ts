@@ -515,6 +515,8 @@ export interface Modifiers {
   mask(content: () => ViewGraphValue): ModifiableViewNode
   mask(alignment: FrameAlignment, content: () => ViewGraphValue): ModifiableViewNode
   clipShape(value: MaskValue, style?: unknown): ModifiableViewNode
+  /** The area that takes clicks and hover, for gestures written after it. */
+  contentShape(value: MaskValue, eoFill?: boolean): ModifiableViewNode
   clipped(antialiased?: boolean): ModifiableViewNode
   /** Rounds the View's own box (background, border, image); descendants are not clipped. */
   cornerRadius(radius: Length, antialiased?: boolean): ModifiableViewNode

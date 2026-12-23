@@ -14,7 +14,7 @@ const colorLabelModifiers = new Set(["shadow", "underline", "strikethrough"])
 export function modifierArgumentType(modifier: string, label?: string): MemberType | undefined {
   if (label === undefined) {
     if (modifier === "font") return "Font"
-    if (modifier === "clipShape") return "Shape"
+    if (modifier === "clipShape" || modifier === "contentShape") return "Shape"
     if (modifier === "buttonBorderShape") return "ButtonBorderShape"
     if (shapeStyleModifiers.has(modifier)) return "ShapeStyle"
   }

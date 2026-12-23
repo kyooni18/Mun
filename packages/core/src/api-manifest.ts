@@ -741,6 +741,7 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("position", ["position(_:)", "position(x:y:)"], "approximation", { animatable: true, lowering: { kind: "slots", labels: ["x", "y"] } }),
   compatModifier("zIndex", ["zIndex(_:)"], "approximation"),
   compatModifier("clipShape", ["clipShape(_:style:)"], "approximation", { lowering: { kind: "slots", labels: [null, "style"] } }),
+  compatModifier("contentShape", ["contentShape(_:eoFill:)"], "approximation", { lowering: { kind: "slots", labels: [null, "eoFill"] }, note: "Rectangle, RoundedRectangle, Capsule or Circle, whose outlines eoFill: does not change; no kind argument. Children outside a rounded shape stay clickable." }),
   compatModifier("clipped", ["clipped(antialiased:)"], "approximation", { lowering: { kind: "slots", labels: ["antialiased"] } }),
   compatModifier("resizable", ["resizable(capInsets:resizingMode:)"], "approximation", { owner: "Image" }),
   compatModifier("border", ["border(_:width:)"], "approximation", { lowering: { kind: "slots", labels: [null, "width"] } }),

@@ -59,12 +59,13 @@ import { applyDomProps, clearDomEvents, combineDomRefs, commitStagedDomProps, pa
 import { disposeContinuousCorners } from "./continuous-corners.js"
 import { disposeTextLayout, noteAuthoredText } from "./text-layout.js"
 import { installColorScheme } from "./color-scheme.js"
+import { installHitTesting } from "./hit-testing.js"
 import { disposeVisualEffects } from "./visual-effects.js"
 import { disposeBuiltinControls } from "./controls.js"
 import { disposeAccessibilityElement } from "./accessibility.js"
 import { animateDomLayout, cancelDomAnimations, type DomLayoutBox } from "./motion.js"
 import { recordMunBoundaryDisposed, recordMunBoundaryRender, recordMunRuntimeEvent, munDevtoolsEnabled } from "./devtools.js"
-import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, modifierElementProps, normalizedRawTextValue, layerStyles, propsOf, wrapperHost, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
+import { classNameOf, isEventPropName, cssPropertyName, domContentContainer, layoutBox, modifierElementProps, normalizedRawTextValue, layerStyles, propsOf, wrapperHost, rawTextHtmlElements, styleOf, validTableChildElements, voidHtmlElements, validateUnsafeHTML, type DomRenderContext } from "./shared.js"
 import { disposeFocusScope } from "./focus.js"
 import { LazyMeasurementIndex, lazyViewportOffset } from "./lazy-index.js"
 import { playWebTransition, type WebTransitionPlayback } from "./transition.js"
@@ -721,6 +722,7 @@ export function beginExitTransition(parent: Node, node: Node, context: DomRender
 		if (rect.height > 0) transitionElement.style.height = `${rect.height}px`
 		transitionElement.style.margin = "0"
 		transitionElement.style.pointerEvents = "none"
+		transitionElement.style.setProperty("--mun-hit-testing", "none")
 		transitionElement.style.boxSizing = "border-box"
   }
 
@@ -1600,12 +1602,12 @@ function createDomRenderer(context: DomRenderContext, scene?: FocusedSceneContex
       const styles = layerStyles(modifier)
       const host = wrapperHost(modifier)
       const wrapper = renderElement(host.tag, { ...host.props, style: styles.wrapper }, []) as Element
-      const layerWrapper = renderElement("div", { style: styles.layer }, [styles.content ? renderElement("div", { style: { display: "contents", ...styles.content } }, [layer]) : layer])
+      const layerWrapper = renderElement("div", { ...(styles.content ? {} : layoutBox), style: styles.layer }, [styles.content ? renderElement("div", { style: { display: "contents", ...styles.content } }, [layer]) : layer])
       // A flex container blockifies its content. As a plain block, a nested
       // inline-grid layer wrapper sat on a text baseline and the line's
       // descender made the layered View taller than its content. Over a
       // background it is positioned: the layer is, and would paint on top.
-      const contentWrapper = renderElement("div", { style: { gridArea: "1 / 1", display: "flex", minWidth: 0, minHeight: 0, ...(modifier.name === "overlay" ? {} : { position: "relative" }) } }, [content])
+      const contentWrapper = renderElement("div", { ...layoutBox, style: { gridArea: "1 / 1", display: "flex", minWidth: 0, minHeight: 0, ...(modifier.name === "overlay" ? {} : { position: "relative" }) } }, [content])
       if (modifier.name !== "overlay") {
         appendDomChild(wrapper, layerWrapper, context)
         appendDomChild(wrapper, contentWrapper, context)
@@ -2236,6 +2238,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
 
   if (canMaterializeDOM) {
     installColorScheme(document)
+    installHitTesting(document)
     const context: DomRenderContext = {
       document,
       experimentalResidentCompute,

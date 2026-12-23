@@ -1,0 +1,34 @@
+/**
+ * SwiftUI only hits what a View draws; a CSS box takes clicks over its whole
+ * area. These elements only place their content, so they step aside and their
+ * children take the clicks. Events still bubble, so a gesture on a stack hears
+ * them. Every rule has zero specificity: app CSS always wins, and a stack with a
+ * `className` is left to it. `--mun-hit-testing` is `none` below
+ * `.allowsHitTesting(false)`.
+ */
+const boxes = `:is(${["VStack", "HStack", "ZStack", "Grid", "GeometryReader", "Spacer"].map(name => `[data-mun="${name}"]`).join(",")},[data-mun-box]):not([class])`
+const hit = "pointer-events:var(--mun-hit-testing,auto)"
+
+export const hitTestingCSS = [
+  `:where(${boxes}>*){${hit}}`,
+  `:where(${boxes}){pointer-events:none}`,
+  // Drawn by the element itself: a background colour, or `.contentShape(Rectangle())`.
+  `:where([data-mun-hit]){${hit}}`,
+  // Any other content shape is a clipped layer behind the content.
+  ':where([data-mun-hit="shape"]){pointer-events:none;position:relative;isolation:isolate}',
+  `:where([data-mun-hit="shape"])::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:var(--mun-content-shape);${hit}}`,
+  `:where([data-mun-hit="shape"]>*){${hit}}`,
+].join("\n")
+
+const installed = new WeakSet<Document>()
+
+export function installHitTesting(document: Document): void {
+  const head = document.head
+  if (!head || installed.has(document)) return
+  const style = document.createElement("style")
+  style.setAttribute("data-mun-hit-testing", "")
+  style.textContent = hitTestingCSS
+  // First, so an app's own zero-specificity rules win too.
+  head.prepend(style)
+  installed.add(document)
+}
