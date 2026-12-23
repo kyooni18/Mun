@@ -55,11 +55,13 @@ const HIT = 1 << 28
 const HIT_SHAPE = 1 << 29
 /** Redaction scopes must have separate roots when both are on one view. */
 const REDACTION = 1 << 30
+/** A shape at a fixed ratio, which needs to know the height of the frame around it. */
+const RATIO = 1 << 31
 
 const TRANSFORM = TURN | SCALE | MATRIX
 const FILLS = FILL_WIDTH | FILL_HEIGHT
 
-enum Kind { Plain, Padding, Background, Foreground, Text, Frame, Layer, Turn, Scale, Matrix3D, Style, Props, Hit }
+enum Kind { Plain, Padding, Background, Foreground, Text, Frame, Layer, Turn, Scale, Matrix3D, Style, Props, Hit, Shadow, Position, Ratio }
 
 interface Rule {
   readonly kind: Kind
@@ -77,9 +79,11 @@ function rule(names: string, adds: number, after = 0, stacks = 0, kind = Kind.Pl
 }
 rule("padding safeAreaPadding", PAD, PAINT | BORDER | SHADOW | CLIP | LAYER | HIT, PAD, Kind.Padding)
 rule("background", PAINT, PAINT | FADE | FILTER | CLIP | MOVE | TRANSFORM | GRADIENT_TEXT | HIT_SHAPE, 0, Kind.Background)
-rule("backgroundStyle fill stroke strokeBorder", PAINT)
-rule("border", BORDER, FADE | FILTER | MOVE | TRANSFORM)
-rule("shadow", SHADOW, 0, SHADOW)
+rule("backgroundStyle fill strokeBorder", PAINT)
+rule("stroke", PAINT | BORDER)
+rule("border", BORDER, BORDER | FADE | FILTER | MOVE | TRANSFORM)
+// A clip path would cut the shadow off.
+rule("shadow", SHADOW, SHAPE, SHADOW, Kind.Shadow)
 rule("cornerRadius", CLIP)
 rule("clipped", CLIP, MOVE | TRANSFORM | FILTER)
 rule("clipShape mask", CLIP | SHAPE, MOVE | TRANSFORM | FILTER | SHAPE)
@@ -93,18 +97,24 @@ rule("scaleEffect", SCALE, MOVE, SCALE, Kind.Scale)
 rule("transformEffect projectionEffect", MATRIX, MOVE | TURN | SCALE)
 rule("rotation3DEffect", MATRIX, MOVE | TURN | SCALE, 0, Kind.Matrix3D)
 // `position` centres itself with a transform, which an earlier turn or scale would move.
-rule("position", AUTHORED, TRANSFORM)
+rule("position", AUTHORED, TRANSFORM, 0, Kind.Position)
+rule("aspectRatio scaledToFit", 0, 0, 0, Kind.Ratio)
 rule("margin", AUTHORED)
 rule("className", AUTHORED)
 rule("resizable scaledToFill", FILLS, 0, 0, Kind.Text)
 rule("foreground foregroundStyle", FOREGROUND, 0, 0, Kind.Foreground)
 rule("redacted unredacted", REDACTION, REDACTION)
 // These describe the text, image or control itself, so they stay with it.
-rule("font fontSize bold fontWeight fontDesign fontWidth italic underline strikethrough monospaced monospacedDigit textSelection imageScale buttonBorderShape kerning tracking baselineOffset lineSpacing lineLimit minimumScaleFactor multilineTextAlignment truncationMode textCase allowsTightening contentTransition symbolRenderingMode symbolVariant scaledToFit buttonStyle toggleStyle pickerStyle textFieldStyle textEditorStyle listStyle progressViewStyle controlSize scrollDisabled scrollIndicators scrollBounceBehavior scrollClipDisabled scrollDismissesKeyboard keyboardShortcut", 0, 0, 0, Kind.Text)
+rule("font fontSize bold fontWeight fontDesign fontWidth italic underline strikethrough monospaced monospacedDigit textSelection imageScale buttonBorderShape kerning tracking baselineOffset lineSpacing lineLimit minimumScaleFactor multilineTextAlignment truncationMode textCase allowsTightening contentTransition symbolRenderingMode symbolVariant buttonStyle toggleStyle pickerStyle textFieldStyle textEditorStyle listStyle progressViewStyle controlSize scrollDisabled scrollIndicators scrollBounceBehavior scrollClipDisabled scrollDismissesKeyboard keyboardShortcut", 0, 0, 0, Kind.Text)
 rule("frame", 0, 0, 0, Kind.Frame)
 rule("overlay listRowBackground", 0, 0, 0, Kind.Layer)
 rule("style", 0, 0, 0, Kind.Style)
 rule("withProps", 0, 0, 0, Kind.Props)
+
+/** Environment values that only the text itself can use: a frame around it has to pass them on. */
+const textLayoutNames = new Set(["baselineOffset", "lineSpacing", "lineLimit", "minimumScaleFactor", "truncationMode", "allowsTightening"])
+const offeredSpace: ViewModifierNode = Object.freeze({ name: "frame", arguments: Object.freeze([Object.freeze({ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" }), undefined]) })
+const sizeContainer: ViewModifierNode = Object.freeze({ name: "style", arguments: Object.freeze([Object.freeze({ containerType: "size" })]) })
 
 const contentBox: ViewModifierNode = Object.freeze({ name: "style", arguments: Object.freeze([Object.freeze({ boxSizing: "content-box" })]) })
 const placingStyle = /^(?:width|height|min|max|flex|display|margin|padding|inset|top|left|right|bottom|overflow|align|justify|grid(?!-?[Aa]rea))/
@@ -163,13 +173,37 @@ export function templateStage(value: CompiledTemplateValue): number {
   return value !== null && typeof value === "object" && value.kind === "element" ? elementStage(value.type, value.props) : 0
 }
 
-function isInline(value: ViewGraphValue): boolean {
+/** The element that draws a View, below modifiers and hosts that draw nothing. */
+function hostElement(value: ViewGraphValue): { readonly kind?: unknown; readonly type?: unknown; readonly props?: Record<string, unknown> | null } | null | undefined {
   let node = value as { readonly kind?: unknown; readonly type?: unknown; readonly content?: unknown; readonly props?: { readonly style?: { readonly display?: unknown } } | null; readonly children?: readonly unknown[]; readonly template?: { readonly root: unknown } } | null | undefined
   while (node && (node.kind === "modified" || node.props?.style?.display === "contents")) {
     node = (node.kind === "modified" ? node.content : node.children?.at(-1)) as typeof node
   }
   if (node?.kind === "template") node = node.template!.root as typeof node
+  return node as ReturnType<typeof hostElement>
+}
+
+function isInline(value: ViewGraphValue): boolean {
+  const node = hostElement(value)
   return node?.kind === "element" && inlineElements.has(node.type)
+}
+
+function isText(value: ViewGraphValue): boolean {
+  const node = hostElement(value)
+  return node?.kind === "element" && node.type === "span" && node.props?.["data-mun"] === undefined
+}
+
+/** Controls paint their own box, in the browser's style or the page's. */
+const paintedControls = new Set<unknown>(["button", "input", "select", "textarea"])
+/** What casts the shadow of the outermost element: see `shadowStyle` in the renderers. */
+function shadowCaster(current: number, host: ViewGraphValue, cutsText: boolean): "text" | "drawing" | undefined {
+  if (current & (PAINT | CLIP | AUTHORED) && !(current & SHAPE)) return undefined
+  if (!cutsText && !(current & (SHADOW | SHAPE | LAYER | FILTER)) && isText(host)) return "text"
+  if (!(current & WRAPPED)) {
+    const node = hostElement(host)
+    if (node?.kind === "element" && paintedControls.has(node.type)) return undefined
+  }
+  return "drawing"
 }
 
 function frameStage(options: unknown, inherited: unknown): number {
@@ -219,6 +253,10 @@ function stageAfterBox(current: number, box: ViewModifierNode): number {
   return WRAPPED | BOXED | (current & FOREGROUND) | (width ? FILL_WIDTH : 0) | (height ? FILL_HEIGHT : 0) | (inline ? INLINE : 0)
 }
 
+function isLength(options: unknown, key: string): boolean {
+  return typeof (options as Record<string, unknown> | null | undefined)?.[key] === "number"
+}
+
 let plannedStage = 0
 /** The stage after the last `planModifiers` call. */
 export function stageAfterPlan(): number { return plannedStage }
@@ -231,6 +269,8 @@ export function stageAfterPlan(): number { return plannedStage }
 export function planModifiers(modifiers: readonly ViewModifierNode[], current: number, host: ViewGraphValue): readonly ViewModifierNode[] {
   let output: ViewModifierNode[] | undefined
   let firstBox = -1
+  let firstFrame = -1
+  let cutsText = false
   // One element has one transform origin, so turns and scales share it only around the same point.
   let origin: unknown = current & ANCHOR ? undefined : "center"
   for (let index = 0; index < modifiers.length; index += 1) {
@@ -250,20 +290,59 @@ export function planModifiers(modifiers: readonly ViewModifierNode[], current: n
       case Kind.Plain: break
       case Kind.Text:
       case Kind.Foreground:
+        // These hide what overflows the text, and with it a `text-shadow`.
+        if (item.name === "lineLimit" || item.name === "truncationMode") cutsText = true
         if (rule.kind === Kind.Foreground) {
           if (current & FOREGROUND) { output ??= modifiers.slice(0, index); continue }
           if (typeof value === "string" && value.includes("gradient(")) adds |= GRADIENT_TEXT
         }
         if (firstBox >= 0) {
           output!.splice(firstBox, 0, item)
+          if (firstFrame >= firstBox) firstFrame += 1
           firstBox += 1
           current |= adds & FOREGROUND
           continue
         }
+        if (firstFrame >= 0 && textLayoutNames.has(item.name) && isText(host)) {
+          output ??= modifiers.slice(0, index)
+          output.splice(firstFrame, 0, item)
+          firstFrame += 1
+          continue
+        }
+        break
+      case Kind.Shadow: {
+        const caster = conflict ? "drawing" : shadowCaster(current, host, cutsText)
+        if (caster) {
+          output ??= modifiers.slice(0, index)
+          item = Object.freeze({ ...item, arguments: Object.freeze([...item.arguments.slice(0, 4), caster]) })
+          stacks = false
+          if (caster === "drawing") adds = FILTER
+        }
+        break
+      }
+      case Kind.Position: break
+      case Kind.Ratio:
+        // Without a host (a direct patch) the shape is unknown, and a changed plan sends it to the full render.
+        if (current & PAINT && !(current & WRAPPED) && value !== "fill" && item.arguments[1] !== "fill" && (host === null || shapes.has(hostElement(host)?.props?.["data-mun"]))) {
+          output ??= modifiers.slice(0, index)
+          output.push(Object.freeze({ name: "aspectRatio", arguments: Object.freeze([item.name === "scaledToFit" ? 1 : value, "fit", "shape"]) }))
+          current |= RATIO
+          continue
+        }
+        if (item.name === "scaledToFit" && firstBox >= 0) {
+          output!.splice(firstBox, 0, item)
+          if (firstFrame >= firstBox) firstFrame += 1
+          firstBox += 1
+          continue
+        }
         break
       case Kind.Frame:
+        if (firstFrame < 0) firstFrame = output?.length ?? index
+        if (current & RATIO && isLength(value, "width") && isLength(value, "height")) {
+          output ??= modifiers.slice(0, index)
+          output.push(item, sizeContainer)
+        } else output?.push(item)
         current = frameStage(value, item.arguments[1]) | (current & (FOREGROUND | BOXED))
-        output?.push(item)
         continue
       case Kind.Background:
       case Kind.Layer:
@@ -339,6 +418,11 @@ export function planModifiers(modifiers: readonly ViewModifierNode[], current: n
     }
     output?.push(item)
     current |= adds
+    if (rule.kind === Kind.Position) {
+      output ??= modifiers.slice(0, index + 1)
+      output.push(offeredSpace)
+      current = frameStage(offeredSpace.arguments[0], undefined) | BOXED | (current & FOREGROUND)
+    }
   }
   plannedStage = current
   return output ?? modifiers
@@ -452,5 +536,11 @@ export function joinStyles(current: Record<string, unknown>, next: Record<string
   const added = { ...next }
   if (stacked) stackStyle(added, property => current[property], false)
   if (current.transform && added.transform) added.transform = composeTransform(String(current.transform), String(added.transform))
+  if (current.filter && added.filter) {
+    // The filter template reads its values from variables, but each drop shadow is a function of its own.
+    const before = String(current.filter), after = String(added.filter)
+    const cast = before.indexOf(" drop-shadow("), next = after.indexOf(" drop-shadow(")
+    if (cast >= 0) added.filter = next < 0 ? after + before.slice(cast) : after.slice(0, next) + before.slice(cast) + after.slice(next)
+  }
   return { ...current, ...added }
 }

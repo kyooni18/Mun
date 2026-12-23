@@ -44,6 +44,8 @@ interface Layout {
   letterSpacing: string
   appliedFontSize: string | null
   appliedSpacing: string | null
+  lineHeight: string
+  appliedLineHeight: string | null
   label: string | null
   title: string | null
   frame: number | null
@@ -84,7 +86,9 @@ function restoreFont(layout: Layout): void {
   else layout.fontSize = style.fontSize
   if (layout.appliedSpacing !== null && style.letterSpacing === layout.appliedSpacing) style.letterSpacing = layout.letterSpacing
   else layout.letterSpacing = style.letterSpacing
-  layout.appliedFontSize = layout.appliedSpacing = null
+  if (layout.appliedLineHeight !== null && style.lineHeight === layout.appliedLineHeight) style.lineHeight = layout.lineHeight
+  else layout.lineHeight = style.lineHeight
+  layout.appliedFontSize = layout.appliedSpacing = layout.appliedLineHeight = null
 }
 
 function accessibleSource(layout: Layout, shortened: boolean): void {
@@ -141,7 +145,7 @@ function update(layout: Layout): void {
       measure.style.setProperty(property, css.getPropertyValue(property))
     }
     // nowrap collapses whitespace; pre preserves it only when the source does.
-    measure.style.whiteSpace = css.whiteSpace === "pre" ? "pre" : "nowrap"
+    measure.style.whiteSpace = css.whiteSpace.startsWith("pre") ? "pre" : "nowrap"
     el.ownerDocument.body.append(measure)
     const measured = (text: string) => {
       measure!.textContent = text
@@ -149,6 +153,7 @@ function update(layout: Layout): void {
     }
     const fontSize = Number.parseFloat(css.fontSize)
     const spacing = Number.parseFloat(css.letterSpacing) || 0
+    const lineHeight = Number.parseFloat(css.lineHeight)
     const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : undefined
     const clusters = segmenter ? Array.from(segmenter.segment(layout.source), entry => entry.segment) : undefined
     let textWidth = measured(layout.source)
@@ -169,6 +174,10 @@ function update(layout: Layout): void {
       }
       el.style.fontSize = measure.style.fontSize = `${fontSize * low}px`
       layout.appliedFontSize = el.style.fontSize
+      if (lineHeight > 0) {
+        el.style.lineHeight = `${lineHeight * low}px`
+        layout.appliedLineHeight = el.style.lineHeight
+      }
       textWidth = measured(layout.source)
     }
     let visible = layout.source
@@ -222,8 +231,8 @@ export function syncTextLayout(element: Element, style: unknown, deferred = fals
     pending.delete(element)
     layout = {
       element, source: node.data, rendered: node.data, minimum: 1, tightening: false, truncation: "",
-      fontSize: element.style.fontSize, letterSpacing: element.style.letterSpacing,
-      appliedFontSize: null, appliedSpacing: null, label: null, title: null, frame: null,
+      fontSize: element.style.fontSize, letterSpacing: element.style.letterSpacing, lineHeight: element.style.lineHeight,
+      appliedFontSize: null, appliedSpacing: null, appliedLineHeight: null, label: null, title: null, frame: null,
       mutations: new view.MutationObserver(() => {
         const current = textNode(element)
         // Our own writes occur while disconnected. Every observed write is an

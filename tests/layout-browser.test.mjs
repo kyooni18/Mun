@@ -533,8 +533,8 @@ test("a ZStack paints a plain layer over an earlier translucent one, in custom V
     }, `data:image/png;base64,${shot.toString("base64")}`)
     pixels.forEach((pixel, row) => assert.ok(pixel[0] > 200 && pixel[2] < 60, `the front layer of stack ${row} should show: ${pixel}`))
     // A layer's own .position is never replaced, however deep in custom Views or groups it is written.
-    const placed = await page.locator('[data-mun="ZStack"]').last().locator('[style*="absolute"]').evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.x, box.y] }))
-    assert.deepEqual(placed, [[80, 0], [80, 0], [80, 0]])
+    const placed = await page.locator('[data-mun="ZStack"]').last().locator('[style*="translate(-50%"]').evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.x, box.y] }))
+    assert.deepEqual(placed, [[80, 240], [80, 240], [80, 240]], "a position counts from the stack, the seventh one here, not from the page")
     assert.deepEqual(errors, [])
   } finally { await close() }
 })

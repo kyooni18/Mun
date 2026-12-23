@@ -152,6 +152,9 @@ A row marked `deliberate` stays different:
 - `buttonStyle` and `controlSize` are [web themes](WEB_CONTROL_STYLES.md) and do
   not copy the size of macOS buttons. An unstyled Button, including one with
   `.keyboardShortcut(.defaultAction)`, looks as the browser draws it.
+- A stack without `spacing:` has no space between its Views. SwiftUI chooses it by the Views: 8 points
+  in most cases, about 0 between two Texts in a `VStack`. Write `spacing: 8` to get the same in both.
+- A `Text` cut by `.lineLimit` keeps the width of its text. In SwiftUI the ellipsis can widen it.
 
 Named web fonts use macOS SwiftUI metrics to match the rendering reference.
 Browser font families supply the glyphs, and native font metrics remain target-specific.
@@ -290,10 +293,29 @@ it, for example the second padding of `.padding().background(c).padding()`.
   and `.keyboardShortcut` still reach the View itself through a wrapper.
   `.disabled`, gestures and `.className` apply to the outermost box.
 - An element that a class or its own style places (`.className`, `.margin`,
-  `.position`, `width`, `flex` or `position` in a style) is never wrapped, because the
+  `width`, `flex` or `position` in a style) is never wrapped, because the
   wrapper would not be placed. Its chain is merged as before.
 - `.opacity` fades the View as one picture. SwiftUI fades each layer by itself
   unless `.compositingGroup()` is applied, so nested backgrounds show through each other there.
+
+## Effects and text on the web
+
+- `.border` and `.stroke` take no space. They are CSS outlines: `.border` inside the edge, `.stroke`
+  centred on it. A focused element shows its focus ring instead of its `.border`; the React and Vue
+  renderers keep the border there, so a focusable View with a `.border` needs its own focus style.
+- `.shadow` follows what is drawn. A `Text` gets a `text-shadow`, a View with a background or a corner
+  radius a `box-shadow`, and anything else (a stack, a framed shape, a clipped View, a second shadow on a
+  Text) `filter: drop-shadow()`, which costs more to paint. Give a large animated View a background.
+- `.brightness` adds to each channel, with a `contrast()` between two `brightness()` filters.
+- `.position` takes the offered space, and its coordinates count from the top-left corner of that space.
+- `.cornerRadius` clips the content, including a menu that opens inside it.
+- `Text` keeps its line breaks and spaces. The rule is inherited from the element given to `mount`, so
+  raw elements inside keep them too. `white-space` on any element below wins. Server-rendered HTML
+  has the rule from the moment it hydrates; the React and Vue renderers do not set it.
+- `.lineLimit(2...4)` reserves two lines and cuts after four.
+- `Font.system(size:)` has the line height of the macOS system font, to within 2 points.
+- `.aspectRatio` and `.scaledToFit` fit a `Color` or shape by height only inside a `.frame(width:height:)`
+  with both numbers. Elsewhere the offered width decides.
 
 ## Hit testing on the web
 

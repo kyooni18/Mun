@@ -19,6 +19,7 @@ export {
   boxStyle, composeTransform, joinStyles, planModifiers, renderedRoot, renderedStage, setRendered, settleRendered, stackStyle,
   stageAfterPlan, stageIsBoxed, templateStage,
 } from "./graph/modifier-boxes.js"
+export { brightnessFactors, lineLimits, shapeFitStyle, sharedModifierStyle } from "./graph/modifier-styles.js"
 export { keyedViewIdentity, viewTypeIdentity } from "./identity.js"
 export { ignoresSafeAreaStyle, paddingStyle, safeAreaPaddingStyle } from "./internal-layout.js"
 export { pointerStyleCursor, pointerStyleCursors } from "./pointer-style.js"

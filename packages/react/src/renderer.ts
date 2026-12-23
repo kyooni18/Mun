@@ -42,7 +42,7 @@ import {
   type ViewModifierNode,
   tabularDigitsMark,
 } from "@mun-ui/core/compat"
-import { boxStyle, ignoresSafeAreaStyle, joinStyles, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle } from "@mun-ui/core/internal/runtime"
+import { boxStyle, ignoresSafeAreaStyle, joinStyles, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle, shapeFitStyle, sharedModifierStyle } from "@mun-ui/core/internal/runtime"
 import {
   keyedCollectionEntryKey,
   keyedCollectionEntries,
@@ -171,7 +171,7 @@ function alignmentCSSPlace(value: unknown, fallback = "center"): string {
   }
 }
 
-const filterTemplate = "blur(var(--mun-blur,0px)) brightness(var(--mun-brightness,1)) contrast(var(--mun-contrast,1)) saturate(var(--mun-saturation,1)) grayscale(var(--mun-grayscale,0)) hue-rotate(var(--mun-hue-rotation,0deg)) invert(var(--mun-color-invert,0))"
+const filterTemplate = "blur(var(--mun-blur,0px)) brightness(var(--mun-darken,1)) contrast(var(--mun-level,1)) brightness(var(--mun-brightness,1)) contrast(var(--mun-contrast,1)) saturate(var(--mun-saturation,1)) grayscale(var(--mun-grayscale,0)) hue-rotate(var(--mun-hue-rotation,0deg)) invert(var(--mun-color-invert,0))"
 const finite = (value: unknown, fallback: number): number => typeof value === "number" && Number.isFinite(value) ? value : fallback
 const fontWeights: Readonly<Record<string, number>> = Object.freeze({ ultraLight: 100, thin: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800, black: 900 })
 
@@ -247,7 +247,9 @@ function submitKeyDown(submit: () => void) {
 function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
   const [value] = modifier.arguments
   let result: Record<string, unknown>
-  switch (modifier.name) {
+  const shared = sharedModifierStyle(modifier, filterTemplate)
+  if (shared) result = { style: shared }
+  else switch (modifier.name) {
     case "padding": result = { style: paddingStyle(value, modifier.arguments[1]) }; break
     case "margin": result = { style: { margin: layoutLength(value) } }; break
     case "gap": result = { style: { gap: layoutLength(value) } }; break
@@ -256,7 +258,6 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "bold": result = { style: { fontWeight: value === false ? "normal" : 700 } }; break
     case "fontWeight": result = { style: { fontWeight: typeof value === "number" ? value : typeof value === "string" ? fontWeights[value] ?? value : undefined } }; break
     case "fontDesign": result = { style: { fontFamily: value === "serif" ? "ui-serif, Georgia, serif" : value === "rounded" ? "ui-rounded, system-ui, sans-serif" : value === "monospaced" ? "ui-monospace, SFMono-Regular, Menlo, monospace" : value === "default" ? "system-ui, -apple-system, sans-serif" : undefined } }; break
-    case "fontWidth": result = { style: { fontStretch: value === "compressed" ? "50%" : value === "condensed" ? "75%" : value === "expanded" ? "125%" : "100%" } }; break
     case "italic": result = { style: { fontStyle: value === false ? "normal" : "italic" } }; break
     case "underline": result = { style: value === false ? { textDecorationLine: "none" } : { textDecorationLine: "underline", textDecorationStyle: modifier.arguments[1] ?? "solid", textDecorationColor: modifier.arguments[2] == null ? undefined : String(modifier.arguments[2]) } }; break
     case "strikethrough": result = { style: value === false ? { textDecorationLine: "none" } : { textDecorationLine: "line-through", textDecorationStyle: modifier.arguments[1] ?? "solid", textDecorationColor: modifier.arguments[2] == null ? undefined : String(modifier.arguments[2]) } }; break
@@ -265,13 +266,6 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "monospacedDigit": result = { style: { fontVariantNumeric: "tabular-nums" } }; break
     case "kerning":
     case "tracking": result = { style: { letterSpacing: `${finite(value, 0)}px` } }; break
-    case "baselineOffset": result = { style: { position: "relative", top: `${-finite(value, 0)}px` } }; break
-    case "lineSpacing": result = { style: { lineHeight: `calc(1em + ${finite(value, 0)}px)` } }; break
-    case "lineLimit": {
-      const lines = typeof value === "number" && value > 0 ? Math.floor(value) : undefined
-      result = { style: lines ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: lines, overflow: "hidden", minHeight: modifier.arguments[1] ? `${lines}lh` : "min-content" } : { WebkitLineClamp: "unset" } }
-      break
-    }
     case "minimumScaleFactor": result = { style: { "--mun-minimum-scale-factor": Math.max(0, Math.min(1, finite(value, 1))) } as CSSProperties }; break
     case "multilineTextAlignment": result = { style: { textAlign: value === "leading" ? "start" : value === "trailing" ? "end" : "center" } }; break
     case "truncationMode": result = { style: { textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", direction: value === "head" ? "rtl" : undefined } }; break
@@ -309,16 +303,17 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     }
     case "aspectRatio": {
       const ratio = typeof value === "number" && value > 0 ? value : value && typeof value === "object" ? finite((value as { width?: unknown }).width, 0) / Math.max(finite((value as { height?: unknown }).height, 0), Number.EPSILON) : undefined
+      if (modifier.arguments[2] === "shape") { result = { style: shapeFitStyle(ratio ?? 1) }; break }
       result = { style: { aspectRatio: ratio, objectFit: modifier.arguments[1] === "fill" ? "cover" : "contain" } }; break
     }
     case "scaledToFit": result = { style: { objectFit: "contain", maxWidth: "100%", maxHeight: "100%" } }; break
     case "scaledToFill": result = { style: { objectFit: "cover", width: "100%", height: "100%" } }; break
-    case "fixedSize": result = { style: { width: value !== false ? "max-content" : undefined, height: modifier.arguments[1] !== false ? "max-content" : undefined } }; break
+    case "fixedSize": result = { style: { width: value !== false ? "max-content" : undefined, maxWidth: value !== false ? "none" : undefined, height: modifier.arguments[1] !== false ? "max-content" : undefined } }; break
     case "layoutPriority": result = { style: { flexShrink: finite(value, 0) > 0 ? 0 : 1, "--mun-layout-priority": finite(value, 0) } as CSSProperties }; break
     case "position": {
       const x = typeof value === "number" ? value : finite((value as { x?: unknown } | undefined)?.x, 0)
       const y = typeof value === "number" ? finite(modifier.arguments[1], 0) : finite((value as { y?: unknown } | undefined)?.y, 0)
-      result = { style: { position: "absolute", left: `${x}px`, top: `${y}px`, transform: "translate(-50%, -50%)" } }; break
+      result = { style: { position: "relative", left: `${x}px`, top: `${y}px`, transform: "translate(-50%, -50%)" } }; break
     }
     case "zIndex": result = { style: { zIndex: finite(value, 0) } }; break
     case "ignoresSafeArea": result = { style: ignoresSafeAreaStyle(modifier.arguments[1]) }; break
@@ -340,14 +335,9 @@ function modifierProps(modifier: ViewModifierNode): Record<string, unknown> {
     case "clipShape": result = { style: modifier.props && typeof modifier.props === "object" && "style" in modifier.props ? (modifier.props as { style?: unknown }).style : {} }; break
     case "clipped": result = { style: { overflow: "hidden" } }; break
     case "fill": result = { style: { background: String(value) } }; break
-    // CSS has no centered stroke; an inset border follows the shape's corner radius.
-    case "stroke": case "strokeBorder": result = { style: { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, boxSizing: "border-box" } }; break
-    case "cornerRadius": result = { style: { borderRadius: layoutLength(value) } }; break
+    case "strokeBorder": result = { style: { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, boxSizing: "border-box" } }; break
     case "resizable": result = { style: { width: "100%", height: "100%" } }; break
-    case "border": result = { style: { border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}` } }; break
-    case "shadow": result = { style: { boxShadow: `${finite(modifier.arguments[2], 0)}px ${finite(modifier.arguments[3], 0)}px ${Math.max(0, finite(modifier.arguments[1], 0))}px ${String(value)}` } }; break
     case "blur": result = { style: { filter: filterTemplate, "--mun-blur": `${Math.max(0, finite(value, 0))}px` } as CSSProperties }; break
-    case "brightness": result = { style: { filter: filterTemplate, "--mun-brightness": Math.max(0, 1 + finite(value, 0)) } as CSSProperties }; break
     case "contrast": result = { style: { filter: filterTemplate, "--mun-contrast": Math.max(0, finite(value, 1)) } as CSSProperties }; break
     case "saturation": result = { style: { filter: filterTemplate, "--mun-saturation": Math.max(0, finite(value, 1)) } as CSSProperties }; break
     case "grayscale": result = { style: { filter: filterTemplate, "--mun-grayscale": Math.max(0, Math.min(1, finite(value, 0))) } as CSSProperties }; break

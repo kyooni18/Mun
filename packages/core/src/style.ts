@@ -262,7 +262,7 @@ export class Font {
    * `Font.system(size:weight:design:)`: a fixed-size system font, or
    * `Font.system(_:design:weight:)`: a text style by name. Weight is a
    * `Font.Weight` name or CSS number; design selects the family. A fixed size
-   * has a line height of 1.25× the size, matching the native renderer.
+   * has the line height SwiftUI gives the system font on macOS, in whole points.
    */
   static system(size: number | string, weight?: string | number, design?: string): Font {
     if (typeof size === "string") {
@@ -271,6 +271,6 @@ export class Font {
       return style.with({ ...(weight == null ? {} : { weight: fontWeight(weight) }), family: fontFamily(design) })
     }
     const px = Number.isFinite(size) && size > 0 ? size : 17
-    return new Font(`${weight == null ? 400 : fontWeight(weight)} ${px}px/${Math.round(px * 1.25 * 100) / 100}px ${fontFamily(design)}`)
+    return new Font(`${weight == null ? 400 : fontWeight(weight)} ${px}px/${px < 16 ? Math.ceil(px * 1.178) : Math.round(px * 1.178)}px ${fontFamily(design)}`)
   }
 }

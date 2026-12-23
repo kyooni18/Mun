@@ -2239,6 +2239,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
   if (canMaterializeDOM) {
     installColorScheme(document)
     installHitTesting(document)
+    container.setAttribute?.("data-mun-root", "")
     const context: DomRenderContext = {
       document,
       experimentalResidentCompute,
@@ -3045,7 +3046,7 @@ export function mount(value: ViewGraphValue, container: Element, options: WebMou
             // Boxes live between the template and the body's outermost element,
             // and a changed outline changes how the parent draws its own chain.
             if (stageIsBoxed(boundary.stage)
-              || planModifiers(bodyModifiers, templateStage(template.root), null) !== bodyModifiers
+              || planModifiers(bodyModifiers, templateStage(template.root), template.root as ViewGraphValue) !== bodyModifiers
               || stageAfterPlan() !== boundary.stage) return false
             bodyModifiers.forEach(mergeModifier)
             // Preserve normal modifier precedence: template props → body

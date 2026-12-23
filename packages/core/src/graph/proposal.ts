@@ -83,6 +83,7 @@ export function acceptsProposal(value: ViewValue, dimension: "width" | "height",
     // The outermost frame that sets this axis decides: a fixed length hides flexible content.
     for (let index = value.modifiers.length - 1; index >= 0; index -= 1) {
       const modifier = value.modifiers[index]!
+      if (modifier.name === "position") return true
       if (modifier.name !== "frame") continue
       if (typeof frameOption(modifier.arguments[0], dimension) === "number") return false
       if (frameOption(modifier.arguments[0], max) === "infinity") return true

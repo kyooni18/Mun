@@ -12,6 +12,11 @@ const shape = '[data-mun-hit="shape"]'
 const hit = "pointer-events:var(--mun-hit-testing,auto)"
 
 export const hitTestingCSS = [
+  // Text keeps its line breaks and spaces. Set once and inherited, so `nowrap` on any element below still wins.
+  ":where([data-mun-root]){white-space:pre-wrap}",
+  // `.border` draws with the inline outline, which would hide the focus ring: it reads this variable first.
+  ":where([data-mun-root] :focus-visible){--mun-focus-ring:auto 2px Highlight}",
+  '@property --mun-focus-ring{syntax:"*";inherits:false}',
   // Browsers test a rule ending in `>*` on every element. One plain compound per
   // `:where()`, starting with an attribute, lets them skip it from the ancestors:
   // merging these three rules made mounting 5,000 rows 3 ms slower.

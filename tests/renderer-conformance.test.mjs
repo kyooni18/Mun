@@ -105,9 +105,9 @@ test("expanded SwiftUI text, visual, layout, and accessibility modifiers stay re
     assert.equal(element.style.fontWeight, "600")
     assert.equal(element.style.fontStyle, "italic")
     assert.equal(element.style.letterSpacing, "1.5px")
-    assert.equal(element.style.borderTopWidth, "2px")
-    assert.equal(element.style.borderTopColor, "red")
-    assert.match(element.style.boxShadow, /1px 2px 4px/)
+    // The border takes no space, and the glyphs cast the shadow. jsdom drops the web renderer's `var()` outline.
+    assert.match(html, /outline:[^;]*2px solid red/)
+    assert.match(html, /text-shadow:1px 2px 8px black/)
     assert.equal(element.style.zIndex, "3")
     assert.equal(element.getAttribute("aria-label"), "Expanded label")
     assert.equal(element.getAttribute("aria-description"), "Expanded hint")

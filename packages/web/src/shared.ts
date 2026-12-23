@@ -1,7 +1,7 @@
 import type { LazyMeasurementIndex } from "./lazy-index.js"
 import { animationCSSStyle, classNameOf, currentRenderTransaction, frameStyle, layoutLength, swiftUIAnimatableModifierNames, tabularDigitsMark, type Animation, type GeometryProxy, type LazyViewNode, type LazyViewRange, type Transaction, type ViewModifierNode } from "@mun-ui/core/compat"
 import { APPLE_CONTINUOUS_CORNER_SMOOTHING } from "@mun-ui/core/corners"
-import { ignoresSafeAreaStyle, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
+import { brightnessFactors, ignoresSafeAreaStyle, lineLimits, paddingStyle, pointerStyleCursor, safeAreaPaddingStyle, type SplitCollectionRows } from "@mun-ui/core/internal/runtime"
 import { controlStyleProps } from "./control-styles.js"
 import { textLayoutStyle } from "./text-layout.js"
 import { symbolRenderingProps } from "./symbols.js"
@@ -95,11 +95,12 @@ function fontFamilyForDesign(value: unknown): string | undefined {
   return undefined
 }
 
+// The percentages at which the browser gives San Francisco the widths of `Font.Width`.
 function fontStretchForWidth(value: unknown): string | undefined {
-  if (value === "compressed") return "50%"
-  if (value === "condensed") return "75%"
+  if (value === "compressed") return "48%"
+  if (value === "condensed") return "60%"
   if (value === "standard") return "100%"
-  if (value === "expanded") return "125%"
+  if (value === "expanded") return "133%"
   return undefined
 }
 
@@ -220,6 +221,48 @@ function buttonBorderRadius(value: unknown): string {
   return value === "capsule" ? "999px" : value === "circle" ? "50%" : value === "roundedRectangle" ? "6px" : "initial"
 }
 
+/** Room for the moved glyphs below (or above) them. In a line of raw HTML, `vertical-align` moves them. */
+function baselineOffsetStyle(offset: number): Record<string, string> {
+  return {
+    "border-width": `${Math.max(0, -offset)}px 0px ${Math.max(0, offset)}px`,
+    "border-style": "solid",
+    "border-color": "transparent",
+    "vertical-align": `${offset}px`,
+  }
+}
+
+/** A line over the content that takes no space: inside the edge, or (`share` 2) centred on it. */
+function outlineStyle(paint: unknown, width: unknown, share: 1 | 2): Record<string, string> {
+  const line = layoutLength((width ?? 1) as Parameters<typeof layoutLength>[0]) ?? "1px"
+  // hit-testing.ts sets the variable on a focused element, whose focus ring is an outline too.
+  return { outline: `var(--mun-focus-ring, ${line} solid ${String(paint)})`, "outline-offset": `calc(${line} / -${share})` }
+}
+
+/**
+ * A shape at a fixed ratio inside the offered size. `cqh` is the height of the frame around it, which
+ * `planModifiers` makes a container; without one it is the viewport's, and the width alone decides.
+ */
+function shapeFitStyle(ratio: number): Record<string, string> {
+  return { "aspect-ratio": String(ratio), width: `min(100%, calc(100cqh * ${ratio}))`, height: "auto", "place-self": "center" }
+}
+
+/** `planModifiers` says what casts the shadow: the glyphs, whatever is drawn, or (by default) the box. */
+function shadowStyle(modifier: ViewModifierNode): Record<string, string> {
+  const [color, radius, x, y, caster] = modifier.arguments
+  // SwiftUI's radius is the deviation of the blur, and so is that of `drop-shadow()`. The other two take twice that.
+  const blur = Math.max(0, finite(radius, 0)) * (caster === "drawing" ? 1 : 2)
+  const shadow = `${finite(x, 0)}px ${finite(y, 0)}px ${blur}px ${String(color)}`
+  return caster === "text" ? { "text-shadow": shadow }
+    : caster === "drawing" ? { filter: `drop-shadow(${shadow})` }
+    : { "box-shadow": shadow }
+}
+
+function addedBrightness(amount: number): string {
+  const [first, second, third] = brightnessFactors(amount)
+  // All three are always written, so any two values can be animated.
+  return `brightness(${first}) contrast(${second}) brightness(${third})`
+}
+
 export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = true): Record<string, string> {
   const value = modifier.arguments[0]
   let style: Record<string, string>
@@ -245,13 +288,14 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
     case "monospacedDigit": style = { "font-variant-numeric": "tabular-nums" }; break
     case "kerning": style = { "font-kerning": "normal", "letter-spacing": `${finite(value, 0)}px` }; break
     case "tracking": style = { "letter-spacing": `${finite(value, 0)}px` }; break
-    case "baselineOffset": style = { position: "relative", top: `${-finite(value, 0)}px` }; break
-    case "lineSpacing": style = { "line-height": `calc(1em + ${finite(value, 0)}px)` }; break
+    case "baselineOffset": style = baselineOffsetStyle(finite(value, 0)); break
+    // The spacing goes between the lines only: the box ends at the text of the first and last line.
+    case "lineSpacing": style = { "line-height": `calc(1.2em + ${finite(value, 0)}px)`, "text-box": "trim-both text" }; break
     case "lineLimit": {
-      const lines = typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined
+      const { least, most: lines } = lineLimits(value, modifier.arguments[1])
       // `overflow: hidden` would let a flex parent squash the clamped lines to
       // nothing; a limited Text keeps its line box height like SwiftUI's.
-      style = lines ? { display: "-webkit-box", "-webkit-box-orient": "vertical", "-webkit-line-clamp": String(lines), overflow: "hidden", "min-height": modifier.arguments[1] ? `${lines}lh` : "min-content" } : { "-webkit-line-clamp": "unset" }
+      style = lines ? { display: "-webkit-box", "-webkit-box-orient": "vertical", "-webkit-line-clamp": String(lines), overflow: "hidden", "min-height": least && least > 1 ? `${least}lh` : "min-content" } : { "-webkit-line-clamp": "unset" }
       break
     }
     case "minimumScaleFactor": style = textLayoutStyle(modifier.name, value); break
@@ -322,16 +366,18 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
         const width = finite(size.width, 0); const height = finite(size.height, 0)
         if (width > 0 && height > 0) ratio = width / height
       }
+      if (modifier.arguments[2] === "shape") { style = shapeFitStyle(ratio ?? 1); break }
       style = { ...(ratio ? { "aspect-ratio": String(ratio) } : {}), "object-fit": modifier.arguments[1] === "fill" ? "cover" : "contain" }
       break
     }
     case "scaledToFit": style = { "object-fit": "contain", "max-width": "100%", "max-height": "100%" }; break
     case "scaledToFill": style = { "object-fit": "cover", width: "100%", height: "100%" }; break
-    case "fixedSize": style = { ...(value !== false ? { width: "max-content" } : {}), ...(modifier.arguments[1] !== false ? { height: "max-content" } : {}) }; break
+    case "fixedSize": style = { ...(value !== false ? { width: "max-content", "max-width": "none" } : {}), ...(modifier.arguments[1] !== false ? { height: "max-content" } : {}) }; break
     case "layoutPriority": style = { "flex-shrink": String(2 ** -Math.max(-20, Math.min(20, finite(value, 0)))), "--mun-layout-priority": String(finite(value, 0)) }; break
     case "position": {
       const resolved = point(value, modifier.arguments[1])
-      style = { position: "absolute", left: `${resolved.x}px`, top: `${resolved.y}px`, transform: "translate(-50%, -50%)" }
+      // `planModifiers` puts a frame that takes the offered space around it.
+      style = { position: "relative", left: `${resolved.x}px`, top: `${resolved.y}px`, transform: "translate(-50%, -50%)" }
       break
     }
     case "zIndex": style = { "z-index": String(finite(value, 0)) }; break
@@ -371,15 +417,17 @@ export function styleOf(modifier: ViewModifierNode, includeAnimationFallback = t
       break
     }
     case "fill": style = materialPaints.get(String(value)) ?? { background: String(value) }; break
-    // CSS has no centered stroke; an inset border follows the shape's corner radius.
-    case "stroke": case "strokeBorder": style = { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, "box-sizing": "border-box" }; break
+    // An outline takes no space and follows the corner radius, so it can lie half outside the shape.
+    case "stroke": style = { background: "transparent", ...outlineStyle(value, modifier.arguments[1], 2) }; break
+    case "strokeBorder": style = { background: "transparent", border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}`, "box-sizing": "border-box" }; break
     case "clipped": style = { overflow: "hidden" }; break
-    case "cornerRadius": style = { "border-radius": layoutLength(value) ?? "" }; break
+    case "cornerRadius": // `overflow` would stop a ScrollView from scrolling and let a flex parent squash the View.
+      style = { "border-radius": layoutLength(value) ?? "", contain: "paint" }; break
     case "resizable": style = { width: "100%", height: "100%" }; break
-    case "border": style = { border: `${layoutLength(modifier.arguments[1] ?? 1) ?? "1px"} solid ${String(value)}` }; break
-    case "shadow": style = { "box-shadow": `${finite(modifier.arguments[2], 0)}px ${finite(modifier.arguments[3], 0)}px ${Math.max(0, finite(modifier.arguments[1], 0))}px ${String(value)}` }; break
+    case "border": style = outlineStyle(value, modifier.arguments[1], 1); break
+    case "shadow": style = shadowStyle(modifier); break
     case "blur": style = { filter: `blur(${Math.max(0, finite(value, 0))}px)` }; break
-    case "brightness": style = { filter: `brightness(${Math.max(0, 1 + finite(value, 0))})` }; break
+    case "brightness": style = { filter: addedBrightness(finite(value, 0)) }; break
     case "contrast": style = { filter: `contrast(${Math.max(0, finite(value, 1))})` }; break
     case "saturation": style = { filter: `saturate(${Math.max(0, finite(value, 1))})` }; break
     case "grayscale": style = { filter: `grayscale(${Math.max(0, Math.min(1, finite(value, 0)))})` }; break

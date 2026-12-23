@@ -37,7 +37,7 @@ test("@mun-ui/vue renders the renderer-independent graph as Vue VNodes", async (
 
 test("@mun-ui/vue sizes a resizable Image to its frame and rounds it with cornerRadius", async () => {
   const html = await renderToString(createSSRApp({ render: () => render(Image("/icon.png", { alt: "" }).resizable().cornerRadius(8).frame({ width: 38, height: 38 })) }))
-  assert.match(html, /<div style="[^"]*width:38px;height:38px;[^"]*"><img src="\/icon.png" alt style="width:100%;height:100%;border-radius:8px;">/)
+  assert.match(html, /<div style="[^"]*width:38px;height:38px;[^"]*"><img src="\/icon.png" alt style="width:100%;height:100%;border-radius:8px;contain:paint;">/)
 })
 
 test("@mun-ui/vue MunView can suppress explicit animation styles at the host boundary", async () => {
