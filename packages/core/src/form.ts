@@ -103,17 +103,20 @@ type InitialValue =
   | { readonly kind: "value"; readonly value: string }
   | { readonly kind: "switch"; readonly value: boolean }
   | { readonly kind: "text"; readonly value: string }
+  | { readonly kind: "stepper"; readonly value: string }
 type ResettableControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 
-// Native inputs, Switch (`<button role="switch">`) and ContentEditable.
-// Stepper has no element holding its value, so it is not reset (FORMS.md).
-const resettableSelector = 'input, textarea, select, button[role="switch"][aria-checked], [contenteditable]:not([contenteditable="false"])'
+// Native inputs, Switch (`<button role="switch">`), ContentEditable and Stepper,
+// whose group carries its value and takes the old one back as a `reset` event.
+const resettableSelector = 'input, textarea, select, button[role="switch"][aria-checked], [contenteditable]:not([contenteditable="false"]), [data-mun="Stepper"]'
 
 function resettableControls(form: Element): ResettableControl[] {
   return Array.from(form.querySelectorAll(resettableSelector)) as ResettableControl[]
 }
 
 function initialValueOf(control: ResettableControl): InitialValue | undefined {
+  const stepped = control.getAttribute("data-mun-value")
+  if (stepped !== null && control.getAttribute("data-mun") === "Stepper") return { kind: "stepper", value: stepped }
   if (control.localName === "button") return { kind: "switch", value: control.getAttribute("aria-checked") === "true" }
   if (!["input", "textarea", "select"].includes(control.localName)) return { kind: "text", value: control.textContent ?? "" }
   if (control.localName === "select") {
@@ -143,6 +146,12 @@ function restore(form: Element, initial: WeakMap<Element, InitialValue>): void {
     if (value.kind === "switch") {
       // A Switch's only way to change is its own click handler.
       if ((control.getAttribute("aria-checked") === "true") !== value.value) control.click()
+      continue
+    }
+    if (value.kind === "stepper") {
+      const view = form.ownerDocument.defaultView
+      // Not bubbling, so the form's own reset handler does not run again.
+      if (view && control.getAttribute("data-mun-value") !== value.value) control.dispatchEvent(new view.CustomEvent("reset", { detail: Number(value.value) }))
       continue
     }
     if (value.kind === "text") {

@@ -381,7 +381,15 @@ export const Stepper = defineBuiltinView<StepperProps>(
       viewElement("output", { "aria-live": "polite", "aria-atomic": true }, [format(value.value)]),
       viewElement("button", { type: "button", "aria-label": `Increase ${label}`, disabled: next(normalizedStep) === value.value, onClick() { adjust(normalizedStep) } }, ["+"]),
       viewElement("button", { type: "button", "aria-label": `Decrease ${label}`, disabled: next(-normalizedStep) === value.value, onClick() { adjust(-normalizedStep) } }, ["−"]),
-    ).withProps({ "data-mun": "Stepper", role: "group", "aria-label": label })
+    ).withProps({
+      "data-mun": "Stepper", role: "group", "aria-label": label,
+      // Form reset (form.ts) remembers this and sends it back.
+      "data-mun-value": value.value,
+      onReset(event: Event) {
+        const initial = (event as CustomEvent<unknown>).detail
+        if (typeof initial === "number" && Number.isFinite(initial)) value.value = initial
+      },
+    })
   },
 ) as TypedViewConstructor<StepperProps, StepperCall>
 

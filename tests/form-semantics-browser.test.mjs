@@ -91,7 +91,7 @@ test("forms fixture in Chromium: button roles, Enter submits once, reset restore
     assert.equal(await destructive.evaluate(node => getComputedStyle(node).color), "rgb(1, 2, 3)", "author CSS overrides the destructive tint")
 }))
 
-test("reset in Chromium restores native inputs, Switch, radio pickers and ContentEditable through their bindings", { timeout: 90_000 }, () => withPage(async page => {
+test("reset in Chromium restores native inputs, Switch, Stepper, radio pickers and ContentEditable through their bindings", { timeout: 90_000 }, () => withPage(async page => {
   const state = page.getByText(/^state: /)
   const initial = "state: Ada false true 2 0.5 m a free hello"
   await expect(state).toHaveText(initial)
@@ -110,8 +110,7 @@ test("reset in Chromium restores native inputs, Switch, radio pickers and Conten
   await expect(state).toHaveText("state: Bob true false 3 0.8 l b pro hello!")
 
   await page.getByRole("button", { name: "Reset" }).click()
-  // Known limit (FORMS.md): a Stepper has no element holding its value and keeps 3.
-  await expect(state).toHaveText(initial.replace(" 2 ", " 3 "))
+  await expect(state).toHaveText(initial)
   await expect(page.getByRole("switch", { name: "Wi-Fi" })).toHaveAttribute("aria-checked", "true")
   await expect(page.getByRole("radio", { name: "Apple" })).toBeChecked()
   await expect(page.getByRole("radio", { name: "Free" })).toBeChecked()

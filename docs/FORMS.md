@@ -79,7 +79,7 @@ follows. A reset is ignored while the form is busy.
 | `Picker` with `.segmented`/`.radioGroup`/`.inline`, `RadioGroup` | restored; only the radio that becomes checked gets `change`, as in the browser |
 | `Switch` (`<button role="switch">`) | restored by clicking it, so its own handler updates the binding |
 | `ContentEditable` | text restored, then `input` |
-| `Stepper` | **not reset**: it has no element that holds its value (see Limits) |
+| `Stepper` | its binding is set back to the value it had |
 
 `.submit` or `.reset` outside a form does nothing beyond the action; in
 development the first such click logs a console warning naming the role.
@@ -209,10 +209,6 @@ and `--mun-form-control-fill`; spacing from `--mun-form-padding` and `--mun-form
 - Reset restores the values seen when the form was first focused or mounted, not
   values set later by code. A control added after that point resets to its own
   `defaultValue`.
-- Reset skips `Stepper`. Its value lives only in its binding (the `<output>` is
-  display text, the +/− are plain buttons), so the form has nothing to read or
-  replay. Reset it in the reset Button's action (`count = 0`) for now. Fixing it
-  needs a reset hook on the control side (porting gap 9).
 - Text input modifiers are tested on TextField, SecureField and TextEditor through
   SSR, hydration and Chromium. Mobile keyboards (what `inputmode`,
   `enterkeyhint` and `autocapitalize` actually show) and password-manager
