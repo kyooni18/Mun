@@ -3081,7 +3081,8 @@ impl Runtime {
             UiNode::Column { children, .. }
             | UiNode::Row { children, .. }
             | UiNode::Overlay { children, .. }
-            | UiNode::Scroll { children, .. } => children,
+            | UiNode::Scroll { children, .. }
+            | UiNode::Action { children, .. } => children,
             UiNode::Conditional {
                 condition,
                 then_nodes,
@@ -3615,9 +3616,9 @@ impl Runtime {
         }
     }
 
-    fn active_semantic_children<'a>(&self, node: &'a UiNode) -> Vec<&'a UiNode> {
+    fn flatten_active_children<'a>(&self, children: &'a [UiNode]) -> Vec<&'a UiNode> {
         let mut output = Vec::new();
-        for child in self.active_children(node) {
+        for child in children {
             self.flatten_active_nodes(child, &mut output);
         }
         output
@@ -3811,8 +3812,18 @@ impl Runtime {
                     Some(UiAlignment::Center) | None => AlignItems::CENTER,
                 });
             }
-            UiNode::Overlay { alignment, .. } => {
+            UiNode::Overlay { alignment, children, .. } => {
                 style.display = Display::Grid;
+                // A fixed frame aligns the button inside its own bounds,
+                // even when a fixed-size label overflows the proposal.
+                if matches!(children.as_slice(), [UiNode::Action { label: None, .. }]) {
+                    if width.is_some() {
+                        style.grid_template_columns = vec![percent(1.0)];
+                    }
+                    if height.is_some() {
+                        style.grid_template_rows = vec![percent(1.0)];
+                    }
+                }
                 let (vertical, horizontal) = match alignment.unwrap_or(UiOverlayAlignment::Center) {
                     UiOverlayAlignment::Center => (AlignItems::CENTER, AlignItems::CENTER),
                     UiOverlayAlignment::Leading => (AlignItems::CENTER, AlignItems::FLEX_START),
@@ -3841,6 +3852,24 @@ impl Runtime {
                 // to fit its unbounded single-line ideal width.
                 if width.is_none() && layout.and_then(|layout| layout.max_width).is_none() {
                     style.max_size.width = LengthPercentageAuto::percent(1.0);
+                }
+            }
+            UiNode::Action {
+                label: None,
+                button_style,
+                ..
+            } => {
+                style.display = Display::Flex;
+                style.flex_direction = FlexDirection::Column;
+                style.align_items = Some(AlignItems::CENTER);
+                style.justify_content = Some(taffy::style::JustifyContent::CENTER);
+                if *button_style == crate::ir::UiButtonStyle::Automatic {
+                    style.padding = Rect {
+                        left: LengthPercentage::length(12.0 + pad_leading),
+                        right: LengthPercentage::length(12.0 + pad_trailing),
+                        top: LengthPercentage::length(4.0 + pad_top),
+                        bottom: LengthPercentage::length(4.0 + pad_bottom),
+                    };
                 }
             }
             UiNode::Action { .. }
@@ -3885,9 +3914,9 @@ impl Runtime {
                     line_limit,
                 })
             }
-            UiNode::Action { label, .. } => {
-                Some(LeafMeasure::Intrinsic(measurer.measure_action(label)))
-            }
+            UiNode::Action {
+                label: Some(label), ..
+            } => Some(LeafMeasure::Intrinsic(measurer.measure_action(label))),
             UiNode::Panel { .. } => Some(LeafMeasure::Intrinsic(measurer.measure_panel())),
             UiNode::TextField {
                 state, placeholder, ..
@@ -4320,7 +4349,9 @@ impl Runtime {
             UiNode::Panel { .. } => {
                 visual.and_then(|visual| visual.background.as_ref().or(visual.foreground.as_ref()))
             }
-            UiNode::Action { .. } | UiNode::TextField { .. } | UiNode::RadioGroup { .. } => None,
+            UiNode::Action { button_style: crate::ir::UiButtonStyle::Automatic, .. }
+            | UiNode::TextField { .. }
+            | UiNode::RadioGroup { .. } => None,
             _ => visual.and_then(|visual| visual.background.as_ref()),
         };
         if let Some(paint) = generic_paint {
@@ -4375,48 +4406,57 @@ impl Runtime {
                     },
                 });
             }
-            UiNode::Action { base, label, .. } => {
-                let focused = self.focused_action.as_deref() == Some(base.id.as_str());
-                let paint = base
-                    .visual
-                    .as_ref()
-                    .and_then(|visual| visual.background.as_ref());
-                let fallback = if focused {
-                    Color::ACTION_FOCUSED
-                } else {
-                    Color::ACTION
-                };
-                let background_id = format!("{}:background", base.id);
-                push_painted_rect(
-                    scene,
-                    background_id,
-                    rect,
-                    paint,
-                    Some(fallback),
-                    base.visual
-                        .as_ref()
-                        .and_then(|visual| visual.corner_radius)
-                        .unwrap_or(9.0),
-                    opacity,
-                );
-                let rects_below = scene.rects.len();
-                scene.texts.push(SceneText {
-                    rects_below,
-                    id: format!("{}:label", base.id),
-                    text: label.clone(),
-                    x: x + 16.0,
-                    y: y + 8.0,
-                    font_size: 16.0,
-                    wrap_width: None,
-                    color: base
+            UiNode::Action {
+                base,
+                label,
+                button_style,
+                ..
+            } => {
+                if *button_style == crate::ir::UiButtonStyle::Automatic {
+                    let focused = self.focused_action.as_deref() == Some(base.id.as_str());
+                    let paint = base
                         .visual
                         .as_ref()
-                        .and_then(|visual| visual.foreground.as_ref())
-                        .and_then(paint_start_color)
-                        .unwrap_or(Color::TEXT)
-                        .with_opacity(opacity),
-                    style: crate::scene::SceneTextStyle::default(),
-                });
+                        .and_then(|visual| visual.background.as_ref());
+                    let fallback = if focused {
+                        Color::ACTION_FOCUSED
+                    } else {
+                        Color::ACTION
+                    };
+                    let background_id = format!("{}:background", base.id);
+                    push_painted_rect(
+                        scene,
+                        background_id,
+                        rect,
+                        paint,
+                        Some(fallback),
+                        base.visual
+                            .as_ref()
+                            .and_then(|visual| visual.corner_radius)
+                            .unwrap_or(9.0),
+                        opacity,
+                    );
+                }
+                if let Some(label) = label {
+                    let rects_below = scene.rects.len();
+                    scene.texts.push(SceneText {
+                        rects_below,
+                        id: format!("{}:label", base.id),
+                        text: label.clone(),
+                        x: x + 16.0,
+                        y: y + 8.0,
+                        font_size: 16.0,
+                        wrap_width: None,
+                        color: base
+                            .visual
+                            .as_ref()
+                            .and_then(|visual| visual.foreground.as_ref())
+                            .and_then(paint_start_color)
+                            .unwrap_or(Color::TEXT)
+                            .with_opacity(opacity),
+                        style: crate::scene::SceneTextStyle::default(),
+                    });
+                }
                 scene.actions.push(ActionHit {
                     id: base.id.clone(),
                     rect,
@@ -4920,6 +4960,24 @@ impl Runtime {
         }
     }
 
+    fn collect_button_label(&self, node: &UiNode, parts: &mut Vec<String>) {
+        for child in self.active_children(node) {
+            if let Some(label) = child
+                .base()
+                .accessibility
+                .as_ref()
+                .and_then(|semantics| semantics.label.as_ref())
+            {
+                parts.push(label.clone());
+            } else if let UiNode::Text { value, .. } = child {
+                parts.push(self.eval_text(value));
+            } else {
+                self.collect_button_label(child, parts);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn collect_accessibility(
         &self,
         taffy: &LayoutTree,
@@ -4974,15 +5032,25 @@ impl Runtime {
             .and_then(|semantics| semantics.label.clone())
             .or_else(|| match node {
                 UiNode::Text { value, .. } => Some(self.eval_text(value)),
-                UiNode::Action { label, .. } => Some(label.clone()),
+                UiNode::Action { label, .. } => label.clone().or_else(|| {
+                    let mut parts = Vec::new();
+                    self.collect_button_label(node, &mut parts);
+                    (!parts.is_empty()).then(|| parts.join(" "))
+                }),
                 UiNode::TextField { placeholder, .. } => placeholder.clone(),
                 UiNode::Toggle { label, .. } => Some(label.clone()),
                 UiNode::Progress { label, .. } => label.clone(),
                 _ => None,
             });
         let enabled = self.node_enabled(base);
+        // Label Views supply the button's accessible name. Expose a single
+        // actionable control in the accessibility tree.
+        let child_nodes = match node {
+            UiNode::Action { .. } => &[],
+            _ => self.active_children(node),
+        };
         let mut children: Vec<String> = self
-            .active_semantic_children(node)
+            .flatten_active_children(child_nodes)
             .into_iter()
             .map(|child| child.base().id.clone())
             .collect();
@@ -5098,7 +5166,7 @@ impl Runtime {
             .get(&base.id)
             .map(|view| view.offset)
             .unwrap_or([0.0; 2]);
-        for child in self.active_children(node) {
+        for child in child_nodes {
             self.collect_accessibility(
                 taffy,
                 child,

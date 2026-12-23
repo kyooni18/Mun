@@ -108,3 +108,72 @@ fn compiled_keyed_rows_keep_state_by_key() {
     assert_eq!(done_marks.len(), 1);
     assert!(done_marks[0].ends_with("[s:ship]"), "{done_marks:?}");
 }
+
+#[test]
+#[ignore = "run through scripts/verify-native-contracts.mjs with compiled ButtonLabel"]
+fn compiled_button_label_controls_paint_and_layout() {
+    use mun_runtime::ir::AccessibilityRole;
+
+    let path = env::var("MUN_BUTTON_LABEL_IR").expect("MUN_BUTTON_LABEL_IR");
+    let mut runtime = Runtime::from_json(&fs::read_to_string(path).unwrap()).unwrap();
+    let (width, height) = (200.0, 180.0);
+    let scene = runtime.build_scene(width, height).unwrap();
+    let tree = runtime.build_accessibility_tree(width, height).unwrap();
+    let buttons: Vec<_> = tree
+        .nodes
+        .iter()
+        .filter(|node| node.role == AccessibilityRole::Button)
+        .collect();
+    let [custom, title, automatic] = buttons.as_slice() else {
+        panic!("expected three buttons");
+    };
+    assert_eq!(custom.label.as_deref(), Some("Change title"));
+    assert_eq!(title.label.as_deref(), Some("Before"));
+    assert!(title.children.is_empty());
+    let frame = tree.node(&format!("{}~1", custom.id)).unwrap().bounds;
+    let title_frame = tree.node(&format!("{}~1", title.id)).unwrap().bounds;
+    assert_eq!((frame.width, frame.height), (20.0, 10.0));
+    assert_eq!((title_frame.width, title_frame.height), (100.0, 60.0));
+
+    let red = scene
+        .rects
+        .iter()
+        .find(|rect| rect.color.0 == [1.0, 0.0, 0.0, 1.0])
+        .expect("the plain button draws its red label");
+    assert_eq!((red.rect.width, red.rect.height), (60.0, 30.0));
+    // ImageRenderer on macOS centers the 60×30 label in the 20×10 frame
+    // and lets its fixed-size content overflow.
+    assert_eq!(red.rect.x, frame.x - 20.0);
+    assert_eq!(red.rect.y, frame.y - 10.0);
+    assert!(scene
+        .rects
+        .iter()
+        .all(|rect| rect.id != format!("{}:background", custom.id)));
+    assert!(scene
+        .rects
+        .iter()
+        .any(|rect| rect.id == format!("{}:background", automatic.id)));
+    assert_eq!(
+        (automatic.bounds.width, automatic.bounds.height),
+        (84.0, 38.0)
+    );
+
+    let text = scene
+        .texts
+        .iter()
+        .find(|text| text.text == "Before")
+        .unwrap();
+    assert_eq!(text.font_size, 24.0);
+    assert_eq!(
+        scene.action_at(red.rect.x + 30.0, red.rect.y + 15.0),
+        Some(custom.id.as_str())
+    );
+    runtime.activate_action(&custom.id);
+    let next_scene = runtime.build_scene(width, height).unwrap();
+    assert!(next_scene.texts.iter().any(|text| text.text == "After"));
+    let next_tree = runtime.build_accessibility_tree(width, height).unwrap();
+    assert_eq!(
+        next_tree.node(&title.id).unwrap().label.as_deref(),
+        Some("After")
+    );
+}

@@ -15,7 +15,7 @@ test("web backend lowers the same semantic UI IR instead of defining Mün semant
   const expanded = renderMunUiProgramToHTML(program, { state: { [expandedState]: true } })
 
   assert.match(collapsed, /<button type="button"/)
-  assert.match(collapsed, />Toggle<\/button>/)
+  assert.equal(new JSDOM(collapsed).window.document.querySelector("button")?.textContent, "Toggle")
   assert.match(collapsed, /width:160px/)
   assert.match(expanded, /width:320px/)
   assert.match(collapsed, /data-mun-motion-mask="512"/)

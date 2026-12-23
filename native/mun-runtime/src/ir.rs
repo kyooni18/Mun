@@ -761,7 +761,13 @@ pub enum UiNode {
     Action {
         #[serde(flatten)]
         base: NodeBase,
-        label: String,
+        // String-only labels are retained for existing version 1 programs.
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        children: Vec<UiNode>,
+        #[serde(default, rename = "buttonStyle")]
+        button_style: UiButtonStyle,
         action: UiAction,
     },
 }
@@ -793,10 +799,19 @@ impl UiNode {
             | Self::Row { children, .. }
             | Self::Overlay { children, .. }
             | Self::Scroll { children, .. }
-            | Self::ForEach { children, .. } => children,
+            | Self::ForEach { children, .. }
+            | Self::Action { children, .. } => children,
             _ => &[],
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum UiButtonStyle {
+    #[default]
+    Automatic,
+    Plain,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

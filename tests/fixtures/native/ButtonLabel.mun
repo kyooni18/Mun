@@ -1,0 +1,25 @@
+@main
+struct ButtonLabel: View {
+  @State var title = "Before"
+
+  var body: some View {
+    VStack(spacing: 10) {
+      Button(action: { title = "After" }) {
+        Rectangle().foregroundStyle(Color("#FF0000")).frame(width: 60, height: 30)
+      }
+      .accessibilityLabel("Change title")
+      .frame(width: 20, height: 10)
+      .background(Color("#0000FF"))
+
+      Button(title) { title = "Before" }
+        .font(.system(size: 24))
+        .frame(width: 100, height: 60)
+
+      Button(action: {}) {
+        Rectangle().foregroundStyle(Color("#00FF00")).frame(width: 60, height: 30)
+      }
+      .buttonStyle(.automatic)
+    }
+    .buttonStyle(.plain)
+  }
+}

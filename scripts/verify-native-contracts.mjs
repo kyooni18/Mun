@@ -11,6 +11,7 @@ function run(command, args, env = process.env) {
 }
 try {
   for (const [source, suite, variable] of [
+    ['ButtonLabel', 'compiler_contract', 'MUN_BUTTON_LABEL_IR'],
     ['NativeProductionSmoke', 'compiler_contract', 'MUN_COMPILER_CONTRACT_IR'],
     ['NativeDemo', 'compiler_contract', 'MUN_COMPILER_CONTRACT_IR'],
     ['NativeControlsStyle', 'native_controls_style', 'MUN_NATIVE_CONTROLS_IR'],
@@ -19,6 +20,11 @@ try {
   ]) {
     const path = resolve(directory, `${source}.json`)
     const test = (name, env, filter) => run('cargo', ['test', '--manifest-path', 'native/Cargo.toml', '--locked', '-p', 'mun-runtime', '--test', name, '--', '--ignored', ...filter], { ...process.env, ...env })
+    if (source === 'ButtonLabel') {
+      run(process.execPath, ['bin/mun.mjs', 'compile', 'tests/fixtures/native/ButtonLabel.mun', path])
+      test(suite, { [variable]: path }, ['compiled_button_label_controls_paint_and_layout'])
+      continue
+    }
     run(process.execPath, ['bin/mun.mjs', 'compile', `examples/${source}.mun`, path])
     test(suite, { [variable]: path }, suite === 'compiler_contract' ? ['compiler_output_deserializes_into_native_runtime'] : [])
     if (source === 'NativeProductionSmoke') {

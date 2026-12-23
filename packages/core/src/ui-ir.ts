@@ -479,7 +479,10 @@ export interface MunUiRadioGroupNode extends MunUiNodeBase {
 
 export interface MunUiActionNode extends MunUiNodeBase {
   readonly kind: "action"
-  readonly label: string
+  /** Legacy version 1 programs can still carry a string-only label. */
+  readonly label?: string
+  readonly children?: readonly MunUiNode[]
+  readonly buttonStyle?: "automatic" | "plain"
   readonly action: MunUiAction
 }
 

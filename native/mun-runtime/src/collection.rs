@@ -910,10 +910,14 @@ impl Expander<'_, '_> {
             UiNode::Action {
                 base,
                 label,
+                children,
+                button_style,
                 action,
             } => UiNode::Action {
                 base: self.base(base, scopes),
                 label: label.clone(),
+                children: self.nodes(children, scopes)?,
+                button_style: *button_style,
                 action: self.action(action, scopes),
             },
         })

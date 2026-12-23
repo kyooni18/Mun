@@ -150,6 +150,7 @@ fn canonical_controls_mutate_state_relayout_and_render_styles() {
     let radio_id = id(radio);
     let radio_layer_id = id(radio_layer);
     let button_id = id(button);
+    let button_label_id = id(child(button, 0));
     let button_layer_id = id(button_layer);
     let tail_id = id(tail);
     let tail_layer_id = id(tail_layer);
@@ -282,7 +283,7 @@ fn canonical_controls_mutate_state_relayout_and_render_styles() {
     let button_label = initial_scene
         .texts
         .iter()
-        .find(|text| text.id == format!("{button_id}:label"))
+        .find(|text| text.id == button_label_id)
         .expect("button label");
     color_approx(button_label.color.0, [1.0, 1.0, 1.0, 1.0]);
 

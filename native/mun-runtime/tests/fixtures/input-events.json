@@ -168,7 +168,23 @@
         {
           "kind": "action",
           "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#2/kind/action",
-          "label": "Press",
+          "children": [
+            {
+              "kind": "text",
+              "id": "@node/entry/App/body/child/#0/content/child/#0/content/child/#2/label/kind/text",
+              "value": {
+                "kind": "literal",
+                "value": "Press"
+              },
+              "accessibility": {
+                "role": "text",
+                "label": "Press"
+              },
+              "font": {
+                "size": 13
+              }
+            }
+          ],
           "action": {
             "kind": "conditional",
             "condition": {
@@ -201,8 +217,7 @@
             }
           },
           "accessibility": {
-            "role": "button",
-            "label": "Press"
+            "role": "button"
           }
         },
         {

@@ -358,8 +358,12 @@ export function pickerOptions(closure: MunClosureExpression | undefined): readon
 }
 
 export function stackChildren(context: NativeCallContext): MunUiNode[] {
-  const closure = argumentClosure(context, "content")
-  return closure ? context.lowerer.lowerProgram(closure.body, context.bindings, [...context.path, "content"], childIdentityPath(context.statePath, "content")) : []
+  return builderChildren(context, "content")
+}
+
+function builderChildren(context: NativeCallContext, name: "content" | "label"): MunUiNode[] {
+  const closure = argumentClosure(context, name)
+  return closure ? context.lowerer.lowerProgram(closure.body, context.bindings, [...context.path, name], childIdentityPath(context.statePath, name)) : []
 }
 
 /**
@@ -369,8 +373,10 @@ export function stackChildren(context: NativeCallContext): MunUiNode[] {
 export const nativeViews: Readonly<Record<string, (context: NativeCallContext) => MunUiNode[]>> = {
   "Text.init(_:)": context => [textNode(context, argumentSource(context, "content"))],
   "Text.init(verbatim:)": context => [textNode(context, argumentSource(context, "verbatim"))],
-  "Button.init(_:action:)": context => [actionNode(context, staticTitle(argumentSource(context, "title"), context.bindings, "Button title"), argumentClosure(context, "action"))],
-  "Button.init(action:label:)": context => [actionNode(context, closureLabel(argumentClosure(context, "label"), "Button label"), argumentClosure(context, "action"))],
+  "Button.init(_:action:)": context => [actionNode(context, [
+    textNode({ ...context, path: [...context.path, "label"] }, argumentSource(context, "title")),
+  ])],
+  "Button.init(action:label:)": context => [actionNode(context, builderChildren(context, "label"))],
   "TextField.init(_:text:)": context => [textFieldNode(context, staticTitle(argumentSource(context, "title"), context.bindings, "TextField title"))],
   "TextField.init(_:text:prompt:)": context => [textFieldNode(context, staticTitle(argumentSource(context, "title"), context.bindings, "TextField title"), staticTextView(argumentSource(context, "prompt") ?? "", "TextField prompt"))],
   "SecureField.init(_:text:)": context => [textFieldNode(context, staticTitle(argumentSource(context, "title"), context.bindings, "SecureField title"), undefined, true)],
@@ -454,14 +460,15 @@ export function textNode(context: NativeCallContext, source: string | undefined)
   }
 }
 
-export function actionNode(context: NativeCallContext, label: string, closure: MunClosureExpression | undefined): MunUiNode {
+function actionNode(context: NativeCallContext, children: MunUiNode[]): MunUiNode {
+  const closure = argumentClosure(context, "action")
   if (!closure) throw new SyntaxError("Button requires an action closure")
   return {
     kind: "action",
     id: context.lowerer.id("action", context.path),
-    label,
+    children,
     action: actionFromClosure(closure.bodySource, context.bindings),
-    accessibility: { role: "button", label },
+    accessibility: { role: "button" },
   }
 }
 
@@ -541,6 +548,7 @@ export function flexibleOn(node: MunUiNode, horizontal: boolean): boolean {
 export function childrenOf(node: MunUiNode): readonly MunUiNode[] {
   switch (node.kind) {
     case "column": case "row": case "overlay": case "scroll": case "forEach": return node.children
+    case "action": return node.children ?? []
     case "conditional": return [...node.then, ...node.otherwise]
     case "window": return [node.child]
     default: return []
@@ -551,6 +559,8 @@ export function withChildren(node: MunUiNode, map: (child: MunUiNode) => MunUiNo
   switch (node.kind) {
     case "column": case "row": case "overlay": case "scroll": case "forEach":
       return { ...node, children: node.children.map(map) } as MunUiNode
+    case "action":
+      return node.children ? { ...node, children: node.children.map(map) } : node
     case "conditional":
       return { ...node, then: node.then.map(map), otherwise: node.otherwise.map(map) }
     case "window":
@@ -560,7 +570,11 @@ export function withChildren(node: MunUiNode, map: (child: MunUiNode) => MunUiNo
   }
 }
 
-/** Lexical environment values written by modifiers and inherited by descendants. */
+/** The nearest buttonStyle modifier in the View tree wins. */
+function inheritButtonStyle(node: MunUiNode, buttonStyle: "automatic" | "plain"): MunUiNode {
+  const current = node.kind === "action" && node.buttonStyle === undefined ? { ...node, buttonStyle } : node
+  return withChildren(current, child => inheritButtonStyle(child, buttonStyle))
+}
 /** Typography set by an outer modifier reaches every Text below that has not set the same field itself. */
 export function inheritTypography(node: MunUiNode, font: MunUiTypography): MunUiNode {
   let current = node
@@ -794,6 +808,13 @@ export function applyFrame(context: NativeModifierContext, update: MunUiLayout, 
  * Their keys are the compiler's implementation metadata (nativeLoweringMetadata).
  */
 export const nativeModifiers: Readonly<Record<string, (context: NativeModifierContext) => void>> = {
+  "buttonStyle(_:)": context => {
+    const style = argumentSource(context, "style")
+    if (style !== ".plain" && style !== ".automatic") {
+      throw new SyntaxError(`.buttonStyle(_:) supports .plain and .automatic in native Mün: ${style}`)
+    }
+    context.composer.transform(node => inheritButtonStyle(node, style === ".plain" ? "plain" : "automatic"))
+  },
   "frame(width:height:alignment:)": context => {
     const width = argumentSource(context, "width")
     const height = argumentSource(context, "height")

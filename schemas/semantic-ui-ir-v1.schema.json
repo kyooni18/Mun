@@ -1386,6 +1386,18 @@
         "label": {
           "type": "string"
         },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "buttonStyle": {
+          "enum": [
+            "automatic",
+            "plain"
+          ]
+        },
         "action": {
           "$ref": "#/$defs/action"
         },
@@ -1405,8 +1417,11 @@
       "required": [
         "kind",
         "id",
-        "label",
         "action"
+      ],
+      "oneOf": [
+        { "required": ["label"] },
+        { "required": ["children"] }
       ],
       "additionalProperties": false
     },

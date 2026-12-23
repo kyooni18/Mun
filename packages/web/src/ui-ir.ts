@@ -185,30 +185,36 @@ function styleFor(
   const layout = node.layout
   const visual = node.visual
 
-  if (node.kind === "column" || node.kind === "row") {
-    declarations.push("display:flex")
-    declarations.push(`flex-direction:${node.kind === "column" ? "column" : "row"}`)
-  }
-
-  if (node.kind === "scroll") {
-    declarations.push(node.axis === "horizontal" ? "overflow-x:auto;overflow-y:hidden" : "overflow-y:auto;overflow-x:hidden")
-  }
-
-  if (node.kind === "overlay") {
-    const [alignItems, justifyItems] = {
-      center: ["center", "center"],
-      leading: ["center", "start"],
-      trailing: ["center", "end"],
-      top: ["start", "center"],
-      bottom: ["end", "center"],
-      topLeading: ["start", "start"],
-      topTrailing: ["start", "end"],
-      bottomLeading: ["end", "start"],
-      bottomTrailing: ["end", "end"],
-    }[node.alignment ?? "center"]
-    declarations.push("display:grid")
-    declarations.push(`align-items:${alignItems}`)
-    declarations.push(`justify-items:${justifyItems}`)
+  switch (node.kind) {
+    case "column":
+    case "row":
+      declarations.push("display:flex", `flex-direction:${node.kind === "column" ? "column" : "row"}`)
+      break
+    case "scroll":
+      declarations.push(node.axis === "horizontal" ? "overflow-x:auto;overflow-y:hidden" : "overflow-y:auto;overflow-x:hidden")
+      break
+    case "overlay": {
+      const [alignItems, justifyItems] = {
+        center: ["center", "center"],
+        leading: ["center", "start"],
+        trailing: ["center", "end"],
+        top: ["start", "center"],
+        bottom: ["end", "center"],
+        topLeading: ["start", "start"],
+        topTrailing: ["start", "end"],
+        bottomLeading: ["end", "start"],
+        bottomTrailing: ["end", "end"],
+      }[node.alignment ?? "center"]
+      declarations.push("display:grid")
+      declarations.push(`align-items:${alignItems}`)
+      declarations.push(`justify-items:${justifyItems}`)
+      break
+    }
+    case "action":
+      if (node.buttonStyle === "plain") {
+        declarations.push("appearance:none", "border:0", "background:none", "padding:0", "color:inherit", "font:inherit")
+      }
+      break
   }
 
   // Spacer and Divider follow the containing stack's axis (web approximation).
@@ -342,8 +348,12 @@ function renderNode(
         const disabled = option.disabled ? " disabled" : ""
         return `<label><input type="radio" name="${escapeText(node.id)}" value="${escapeText(String(option.value))}"${checked}${disabled}>${escapeText(option.label)}</label>`
       }).join("")}</div>`
-    case "action":
-      return `<button type="button" ${attributes}>${escapeText(node.label)}</button>`
+    case "action": {
+      const label = node.children?.map(child => renderNode(child, { ...state, axis: undefined })).join("") ?? escapeText(node.label ?? "")
+      const name = node.accessibility?.label
+      const ariaLabel = name === undefined ? "" : ` aria-label="${escapeText(name)}"`
+      return `<button type="button" ${attributes}${ariaLabel}>${label}</button>`
+    }
     case "toggle": {
       const checked = lookupState(state, node.state) === true ? " checked" : ""
       return `<label ${attributes}><input type="checkbox"${checked}>${escapeText(node.label)}</label>`

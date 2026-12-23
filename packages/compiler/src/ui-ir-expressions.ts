@@ -774,7 +774,7 @@ function conditionalAction(source: string, bindings: UiBindings): MunUiAction {
 export function actionFromClosure(source: string, bindings: UiBindings = emptyBindings): MunUiAction {
   const body = source.trim().replace(/;$/, "").trim()
   const statements = actionStatements(body)
-  if (statements.length > 1) {
+  if (statements.length !== 1) {
     return { kind: "sequence", actions: statements.map(statement => actionFromClosure(statement, bindings)) }
   }
   if (/^if\b/.test(statements[0] ?? "")) return conditionalAction(statements[0], bindings)

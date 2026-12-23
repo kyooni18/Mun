@@ -51,6 +51,15 @@ meaning. The DOM renderer installs the default scheme once per document. An SSR
 HTML shell can include `<meta name="color-scheme" content="light dark">` in its
 head so the first paint follows the scheme.
 
+## Native Button layout
+
+Native buttons follow macOS SwiftUI control metrics. The label defaults to
+13pt and accepts inherited and local font modifiers. The automatic style
+uses 12pt horizontal and 4pt vertical insets around the label with Mün's
+bezel paint. The plain style leaves the label's own paint and dimensions.
+A fixed frame outside the button sets its reported size. A larger, fixed-size
+label can overflow the frame and still follows its alignment, as in SwiftUI.
+
 ## Source of truth
 
 The contract has three parts, and checks keep them consistent:

@@ -60,7 +60,7 @@ import {
   type MunSemanticView,
 } from "./semantic.js"
 import { splitStatements, splitTopLevel } from "./scanner.js"
-import { findMatchingParenthesis, splitViewChain, collectStructDeclarations, type UiIdentityPath, type UiStateIdentityPath, identityPathKey, childIdentityPath, nodeIdentityPathForModifiers, stateIdentityPathForModifiers, type NativeCallContext, argumentSource, argumentClosure, staticTitle, flexibleBoth, stackChildren, nativeViews, windowSymbols, type ModifierStep, NodeComposer, nativeModifiers, unsupportedModifier, unsupportedView } from "./ui-ir-nodes.js"
+import { findMatchingParenthesis, splitViewChain, collectStructDeclarations, type UiIdentityPath, type UiStateIdentityPath, identityPathKey, childIdentityPath, nodeIdentityPathForModifiers, stateIdentityPathForModifiers, type NativeCallContext, argumentSource, argumentClosure, staticTitle, flexibleBoth, stackChildren, inheritTypography, nativeViews, windowSymbols, type ModifierStep, NodeComposer, nativeModifiers, unsupportedModifier, unsupportedView } from "./ui-ir-nodes.js"
 import { emptyBindings, parsedExpressionLimit, assertWellFormedValueSource, componentSemanticArgument, bindingTypeMatches, stateTypeMap, bindingStateExpression, initializerDefaultSources, explicitInitializerAssignments, stateDeclarations, entryName, animationPlan } from "./ui-ir-expressions.js"
 import { literal, lowerValueExpression } from "./ui-ir-expressions.js"
 export { literal, parsedExpressionCacheStats, keyPathFromSource, lowerValueExpression, numberValue, bindingState, actionFromClosure, lowerTransition } from "./ui-ir-expressions.js"
@@ -1077,12 +1077,20 @@ function stampAction(action: MunUiAction, lowerer: UiLowerer): MunUiAction {
   return action
 }
 
-/** Give every collection mutation the key path of the ForEach rendering it. */
-function withCollectionKeyPaths<T extends MunUiNode>(node: T, lowerer: UiLowerer): T {
+/** Resolve collection key paths and control typography after lowering the View tree. */
+function finalizeNode<T extends MunUiNode>(node: T, lowerer: UiLowerer): T {
   const visit = (current: MunUiNode): MunUiNode => {
     switch (current.kind) {
       case "action":
-        return { ...current, action: stampAction(current.action, lowerer) }
+        return {
+          ...current,
+          action: stampAction(current.action, lowerer),
+          ...(current.children && {
+            // macOS SwiftUI supplies a 13pt control font unless the label
+            // already has an explicit or inherited font.
+            children: current.children.map(child => visit(inheritTypography(child, { size: 13 }))),
+          }),
+        }
       case "window":
         return { ...current, child: visit(current.child) }
       case "conditional":
@@ -1253,7 +1261,7 @@ function lowerMunUiProgram(
   const cache = options.loweringCache
   cache?.begin()
   const lowerer = new UiLowerer(structs, states, cache)
-  const lowered = withCollectionKeyPaths(lowerer.lowerEntry(entry), lowerer)
+  const lowered = finalizeNode(lowerer.lowerEntry(entry), lowerer)
   const title = options.windowTitle ?? "Mün"
   const root: MunUiWindowNode = lowered.kind === "window"
     ? lowered

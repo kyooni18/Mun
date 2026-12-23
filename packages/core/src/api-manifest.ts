@@ -195,8 +195,8 @@ const views = Object.freeze({
     kind: "view",
     name: "Button",
     initializers: [
-      { signature: "init(_:action:)", parameters: [positional("title", "string"), perform()], contract: "subset", subset: `${localization} The title must be a string literal.`, native: "parity", web: "parity" },
-      { signature: "init(action:label:)", parameters: [perform("action", true, false), content("label")], contract: "subset", subset: "The label must be a single Text with a string literal.", native: "parity", web: "parity" },
+      { signature: "init(_:action:)", parameters: [positional("title", "string"), perform()], contract: "subset", subset: `${localization} The title is a String expression.`, native: "parity", web: "parity" },
+      { signature: "init(action:label:)", parameters: [perform("action", true, false), content("label")], contract: "subset", subset: "The label is a View builder using supported Views.", native: "parity", web: "parity" },
       { signature: "init(_:role:action:)", contract: "subset", subset: `${localization} Roles are .destructive and .cancel (SwiftUI) plus the web-only .submit and .reset (type=\"submit\"/\"reset\" inside a Form); without a role the Button is type=\"button\" and never submits. Compatibility Web graph only: native Semantic UI IR has no button roles.`, web: "approximation" },
       { signature: "init(role:action:label:)", contract: "subset", subset: "Roles are .destructive and .cancel (SwiftUI) plus the web-only .submit and .reset (type=\"submit\"/\"reset\" inside a Form); without a role the Button is type=\"button\" and never submits. Compatibility Web graph only: native Semantic UI IR has no button roles.", web: "approximation" },
     ],
@@ -876,7 +876,14 @@ const modifiers: readonly SwiftUIModifierSpec[] = Object.freeze([
   compatModifier("textSelection", ["textSelection(_:)"], "approximation"),
   compatModifier("imageScale", ["imageScale(_:)"], "approximation", { note: "Scales Mün vector symbols that have a width; the web has no SF Symbols." }),
   compatModifier("containerRelativeFrame", ["containerRelativeFrame(_:alignment:)", "containerRelativeFrame(_:count:span:spacing:alignment:)"], "approximation", { note: "The container is the nearest ScrollView, or the window.", lowering: { kind: "slots", labels: [null, "count", "span", "spacing", "alignment"] } }),
-  compatModifier("buttonStyle", ["buttonStyle(_:)"], "approximation"),
+  {
+    kind: "modifier",
+    name: "buttonStyle",
+    signatures: [
+      { signature: "buttonStyle(_:)", parameters: [positional("style", "string")], contract: "subset", subset: "Native supports .plain and .automatic.", divergence: "The native .automatic style uses the Mün bezel with standard macOS control insets.", native: "divergent", web: "approximation" },
+    ],
+    compat: { signatures: ["buttonStyle(_:)"] },
+  },
   compatModifier("toggleStyle", ["toggleStyle(_:)"], "approximation"),
   compatModifier("formStyle", ["formStyle(_:)"], "approximation", { note: "Web: .grouped draws a Form's Sections as macOS grouped cards; .automatic/.columns leave a plain column." }),
   compatModifier("textFieldStyle", ["textFieldStyle(_:)"], "approximation"),
