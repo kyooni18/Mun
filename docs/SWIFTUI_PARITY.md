@@ -325,6 +325,12 @@ it, for example the second padding of `.padding().background(c).padding()`.
 - `Text` keeps its line breaks and spaces. The rule is inherited from the element given to `mount`, so
   raw elements inside keep them too. `white-space` on any element below wins. Server-rendered HTML
   has the rule from the moment it hydrates; the React and Vue renderers do not set it.
+- `Text + Text` and a Text inside a Text's string, `Text("\(Text("Bold").bold()) plain")`, make one Text whose
+  runs keep their own font and colour. A run takes the modifiers SwiftUI declares on `Text` (font, weight,
+  colour, underline, kerning and the like); any other one is a compile error that says to put it on the whole.
+  `Image` inside a Text is not supported. The compiler finds a Text by its syntax and by the declarations in
+  the same file (`let x: Text`, `func f() -> Text`). `a + b` where both names come from another file is not
+  recognised, so declare one of them in the file (`let title: Text = a`). Native rejects joined Texts.
 - `.lineLimit(2...4)` reserves two lines and cuts after four.
 - `Font.system(size:)` has the line height of the macOS system font, to within 2 points.
 - `.aspectRatio` and `.scaledToFit` fit a `Color` or shape by height only inside a `.frame(width:height:)`

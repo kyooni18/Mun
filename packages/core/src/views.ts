@@ -71,6 +71,11 @@ export const Text = defineBuiltinView<TextProps>(
   ({ value }) => viewElement("span", { style: { maxWidth: "100%", overflowWrap: "anywhere" } }, [value]),
 ) as TypedViewConstructor<TextProps, TextCall>
 
+/** One Text made of styled runs: what the compiler makes of `Text + Text` and of a Text interpolated into another. */
+export function joinedText(...runs: ViewValue[]): ReturnType<typeof viewElement> {
+  return viewElement("span", { style: { maxWidth: "100%", overflowWrap: "anywhere" } }, runs)
+}
+
 /**
  * A stack without `spacing:` has SwiftUI's default. The custom property marks
  * it for the refinements the web adds by neighbour (web/hit-testing.ts).

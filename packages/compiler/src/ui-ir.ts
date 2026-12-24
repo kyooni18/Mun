@@ -59,7 +59,8 @@ import {
   semanticViewsForStructs,
   type MunSemanticView,
 } from "./semantic.js"
-import { splitStatements, splitTopLevel } from "./scanner.js"
+import { splitStatements, splitTopLevel, syntaxError } from "./scanner.js"
+import { lowerJoinedText } from "./text-runs.js"
 import { findMatchingParenthesis, splitViewChain, collectStructDeclarations, type UiIdentityPath, type UiStateIdentityPath, identityPathKey, childIdentityPath, nodeIdentityPathForModifiers, stateIdentityPathForModifiers, type NativeCallContext, argumentSource, argumentClosure, staticTitle, flexibleBoth, stackChildren, inheritTypography, nativeViews, windowSymbols, type ModifierStep, NodeComposer, nativeModifiers, unsupportedModifier, unsupportedView } from "./ui-ir-nodes.js"
 import { emptyBindings, parsedExpressionLimit, assertWellFormedValueSource, componentSemanticArgument, bindingTypeMatches, stateTypeMap, bindingStateExpression, initializerDefaultSources, explicitInitializerAssignments, stateDeclarations, entryName, animationPlan, localStatePrefix } from "./ui-ir-expressions.js"
 import { literal, lowerValueExpression } from "./ui-ir-expressions.js"
@@ -1241,6 +1242,15 @@ function assertNoCustomLayout(source: string, fileName: string): void {
   )
 }
 
+/** Native has no Text with several styles, so name the join instead of the `+` the lowerer stops at. */
+function assertNoJoinedText(source: string): void {
+  const joined = lowerJoinedText(source)
+  if (joined === source) return
+  let offset = 0
+  while (joined[offset] === source[offset]) offset += 1
+  throw syntaxError("Native Mün cannot join styled Texts yet. Use one Text, or an HStack of Texts.", offset)
+}
+
 /** The hidden states that the actions of a lowered tree write their `let` constants to. */
 function actionLocalStates(root: unknown): MunUiState[] {
   const names = new Set<string>()
@@ -1274,7 +1284,14 @@ function lowerMunUiProgram(
   const cache = options.loweringCache
   cache?.begin()
   const lowerer = new UiLowerer(structs, states, cache)
-  const lowered = finalizeNode(lowerer.lowerEntry(entry), lowerer)
+  let lowered
+  try {
+    lowered = finalizeNode(lowerer.lowerEntry(entry), lowerer)
+  } catch (error) {
+    // Looked for only once lowering failed: a program that lowers has no joined Text.
+    assertNoJoinedText(source)
+    throw error
+  }
   const title = options.windowTitle ?? "Mün"
   const root: MunUiWindowNode = lowered.kind === "window"
     ? lowered

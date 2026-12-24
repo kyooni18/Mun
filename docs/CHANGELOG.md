@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `Text("a").bold() + Text("b")` and `Text("\(Text("a").bold()) b")` make one Text with a font and colour per
+  run. They used to compile and show `[object Object]` ([text](SWIFTUI_PARITY.md#effects-and-text-on-the-web)).
 - `.dropDestination(for: String.self) { items, location in } isTargeted: { over in }` compiles in `.mun`;
   it used to stop with "Cannot find 'items' in scope". **Behaviour change** on the web: a `String`
   destination receives text such as `"123"` as a string, `location` is in the destination's own

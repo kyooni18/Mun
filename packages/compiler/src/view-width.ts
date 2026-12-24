@@ -10,7 +10,7 @@ import { unwrapTsExpression } from "./pipeline-analysis.js"
 type Axis = "horizontal" | "vertical" | "overlay"
 
 const stacks: Readonly<Record<string, Axis>> = { HStack: "horizontal", VStack: "vertical", ZStack: "overlay" }
-const huggingViews = new Set(["Text", "Label", "Toggle", "Image", "Icon", "EmptyView"])
+const huggingViews = new Set(["Text", "joinedText", "Label", "Toggle", "Image", "Icon", "EmptyView"])
 /** Modifiers that make a View flexible, or that can hold any CSS. */
 const sizingModifiers = new Set(["aspectRatio", "scaledToFit", "scaledToFill", "position", "resizable", "containerRelativeFrame", "margin", "style", "className", "withProps", "elementRef", "modifier", "formStyle", "listStyle", "textFieldStyle", "textEditorStyle"])
 

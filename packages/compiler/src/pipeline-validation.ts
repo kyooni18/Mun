@@ -295,7 +295,7 @@ function viewMemberReads(text: string, declarations: readonly MunStructDeclarati
  * a View are read: what a method on any other value means is for that value to say.
  */
 export function validateModifierNames(source: string, declarations: readonly MunStructDeclaration[]): void {
-  const views = new Set([...canonicalInitializerSymbols.keys(), "Color", "Element", ...declarations.map(declaration => declaration.name)])
+  const views = new Set([...canonicalInitializerSymbols.keys(), "Color", "Element", "joinedText", ...declarations.map(declaration => declaration.name)])
   const text = blankOpaqueSpans(source)
   let cursor = 0
   // The initializer's or the modifier's own `( … ) { … } label: { … }`.
@@ -340,7 +340,7 @@ export function validateModifierNames(source: string, declarations: readonly Mun
       skipCall()
     }
   }
-  for (const call of text.matchAll(/(?<![\w$.])(?:(Color)\s*\.\s*([A-Za-z_$][\w$]*)|([A-Z][\w$]*)(?=\s*[({]))/g)) {
+  for (const call of text.matchAll(/(?<![\w$.])(?:(Color)\s*\.\s*([A-Za-z_$][\w$]*)|([A-Z][\w$]*|joinedText)(?=\s*[({]))/g)) {
     const [, color, colorName, constructor] = call
     if (colorName ? !Object.hasOwn(Core.Color, colorName) : !views.has(constructor!)) continue
     if (constructor && /\b(?:struct|class|function|func|new|interface|extends|enum|extension)\s+$/.test(text.slice(Math.max(0, call.index - 24), call.index))) continue

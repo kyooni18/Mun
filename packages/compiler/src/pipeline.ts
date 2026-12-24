@@ -34,6 +34,7 @@ import { canonicalViewSymbols } from "./semantic.js"
 import { addNamedImports, munBuiltinSymbols, resolveMunBuiltins } from "./builtins.js"
 import { lowerLayoutStructs } from "./layout-struct.js"
 import { markHuggingViews } from "./view-width.js"
+import { lowerJoinedText } from "./text-runs.js"
 import { createMunSourceMap, mapGeneratedPosition } from "./source-map.js"
 import { bindingNames, unwrapTsExpression, directBlockBindings, importedMunValueBindings, hasCompleteStaticStateDependencies, lowerTopLevelState } from "./pipeline-analysis.js"
 import { type MunStruct, structInitializerPlans, compilerSemanticArgument, lowerStaticCanonicalCalls, semanticInitializerSymbol, lowerStructs, lowerStaticStructCalls } from "./pipeline-structs.js"
@@ -887,7 +888,7 @@ function lowerModifierAliases(source: string): string {
 }
 
 export function transformMunSource(authoredSource: string, fileName = "mun-source.ts", options: MunTransformOptions = {}): string {
-  const source = /\.mun$/i.test(fileName) ? lowerBareConditions(lowerBareClosureCalls(lowerLayoutStructs(lowerModifierAliases(authoredSource)))) : authoredSource
+  const source = /\.mun$/i.test(fileName) ? lowerBareConditions(lowerBareClosureCalls(lowerLayoutStructs(lowerJoinedText(lowerModifierAliases(authoredSource))))) : authoredSource
   if (/\.mun$/i.test(fileName)) {
     const originalDeclarations = parseMunStructs(source)
     validateWebBindings(originalDeclarations, initializerRegistryFor(originalDeclarations))

@@ -163,3 +163,15 @@ test("a computed value argument is named, not reported as an unsupported signatu
     /needs literal arguments: 'size:' is computed, and native reads Font values at compile time/,
   )
 })
+
+test("Text joins become one call in every builder position, and what cannot join is named", () => {
+  const web = (body, members) => compileMunFile(`${view(body, members).replace("@main\n", "")}export default Probe()\n`, "Probe.mun").code
+  // A continuation line and a branch: both used to lose a run without an error.
+  assert.match(web('VStack { Text("a")\n + Text("b")\n if on { Text("c") + Text("d") } }'), /joinedText\(Text\("a"\), Text\("b"\)\)[^]*push\(joinedText\(Text\("c"\), Text\("d"\)\)\)/)
+  assert.match(web("title + part()", '  var title: Text { Text("t").bold() }\n  func part() -> Text { Text("p") }'), /joinedText\(title,\s*part\(\)\)/)
+  assert.doesNotMatch(web('Text(text + "b" + text)', '  func use(title: Text) -> Text { title }'), /joinedText/)
+  assert.throws(() => web('Text("a").padding() + Text("b")'), /\.padding on a Text returns a View/)
+  assert.throws(() => web('"a" + Text("b")'), /takes a Text on both sides/)
+  assert.throws(() => web('Button("\\(Text("a"))") { }'), /interpolated only in the string of a Text/)
+  assert.throws(() => compileMunUiProgram(view('Text("a") + Text("b")')), /Native Mün cannot join styled Texts/)
+})

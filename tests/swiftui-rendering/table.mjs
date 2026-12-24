@@ -168,6 +168,11 @@ export const rows = [
   [`${T}.underline()`],
   [`${T}.underline(true, color: .red)`],
   [`${T}.strikethrough()`],
+  // Joined Texts: every run has its own font and colour, and the whole takes the modifiers after it.
+  [`Text("Bold ").bold() + Text("plain")`, { appleFont: true }],
+  [`(Text("AAAA").foregroundStyle(.red) + Text("AAAA").font(.system(size: 30))).foregroundStyle(.blue)`, { appleFont: true }],
+  [`Text("\\(Text("AAAA").bold().foregroundStyle(.red)) \\(true ? Text("on").italic() : Text("off")) y").padding(4).background(.green)`, { appleFont: true }],
+  [`VStack { if true { Text("AAAA").foregroundStyle(.red) + Text(" wraps to the next line") } }.frame(width: 80)`, { appleFont: true }],
   [`Text("AAAA").kerning(8)`],
   [`Text("AAAA").tracking(8)`],
   [`${T}.baselineOffset(8)`],
