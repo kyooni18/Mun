@@ -161,8 +161,12 @@ A row marked `deliberate` stays different:
 - `buttonStyle` and `controlSize` are [web themes](WEB_CONTROL_STYLES.md) and do
   not copy the size of macOS buttons. An unstyled Button, including one with
   `.keyboardShortcut(.defaultAction)`, looks as the browser draws it.
-- A stack without `spacing:` has no space between its Views. SwiftUI chooses it by the Views: 8 points
-  in most cases, about 0 between two Texts in a `VStack`. Write `spacing: 8` to get the same in both.
+- A stack without `spacing:` follows SwiftUI on macOS: 8 points between Views, none between two
+  Texts in a `VStack`, about 5 from a box down to a Text, and a `Spacer`'s minimum length is that
+  spacing. On the web the pair rules look at sibling elements, so Texts inside a nested stack or a
+  `Label` count as boxes, lazy stacks use 8 throughout, and server HTML (and the React and Vue
+  renderers) has the flat 8 until the web runtime mounts. `--mun-spacing` in CSS changes the web default. Native applies
+  the same neighbour rules at layout.
 - A `Text` cut by `.lineLimit` keeps the width of its text. In SwiftUI the ellipsis can widen it.
 
 Named web fonts use macOS SwiftUI metrics to match the rendering reference.

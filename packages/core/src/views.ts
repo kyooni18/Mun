@@ -71,6 +71,12 @@ export const Text = defineBuiltinView<TextProps>(
   ({ value }) => viewElement("span", { style: { maxWidth: "100%", overflowWrap: "anywhere" } }, [value]),
 ) as TypedViewConstructor<TextProps, TextCall>
 
+/**
+ * A stack without `spacing:` has SwiftUI's default. The custom property marks
+ * it for the refinements the web adds by neighbour (web/hit-testing.ts).
+ */
+const defaultStackGap = "var(--mun-spacing,8px)"
+
 function stackChildren(value: unknown): ViewValue[] {
   return ViewBuilder.buildBlock(value as ViewValue)
 }
@@ -155,7 +161,7 @@ export const VStack = defineBuiltinView<VStackProps>(
       maxWidth: "100%",
       boxSizing: "border-box",
       alignItems: options.alignment === "leading" ? "flex-start" : options.alignment === "trailing" ? "flex-end" : options.alignment === "stretch" ? "stretch" : "center",
-      gap: layoutLength(options.spacing),
+      gap: layoutLength(options.spacing) ?? defaultStackGap,
     },
   }, content),
   "Content: View",
@@ -176,7 +182,7 @@ export const HStack = defineBuiltinView<HStackProps>(
       boxSizing: "border-box",
       justifyContent: "flex-start",
       alignItems: options.alignment === "top" ? "flex-start" : options.alignment === "bottom" ? "flex-end" : options.alignment === "stretch" ? "stretch" : "center",
-      gap: layoutLength(options.spacing),
+      gap: layoutLength(options.spacing) ?? defaultStackGap,
     },
   }, content),
   "Content: View",
@@ -456,7 +462,7 @@ export interface SpacerCall { (minLength?: number | string): ReturnType<typeof v
 export const Spacer = defineBuiltinView<SpacerProps>(
   "Spacer",
   [initializer("Spacer(minLength?)", args => args.length <= 1 && typeof args[0] !== "function", args => ({ minLength: args[0] as number | string | undefined }), [valueParameter(false, "minLength")])],
-  ({ minLength }) => viewElement("div", { "data-mun": "Spacer", style: { flexGrow: 1, flexShrink: 0, flexBasis: layoutLength(minLength) } }),
+  ({ minLength }) => viewElement("div", { "data-mun": "Spacer", ...(minLength === undefined ? {} : { "data-mun-min": "" }), style: { flexGrow: 1, flexShrink: 0, flexBasis: layoutLength(minLength) } }),
 ) as TypedViewConstructor<SpacerProps, SpacerCall>
 
 /**
@@ -1001,7 +1007,7 @@ export const LazyVStack = defineBuiltinView<LazyVStackProps>(
       width: "100%",
       boxSizing: "border-box",
       alignItems: options.alignment === "leading" ? "flex-start" : options.alignment === "trailing" ? "flex-end" : options.alignment === "stretch" ? "stretch" : "center",
-      gap: layoutLength(options.spacing),
+      gap: layoutLength(options.spacing) ?? defaultStackGap,
       ...lazyStyle(options),
     },
   }, content),
@@ -1020,7 +1026,7 @@ export const LazyHStack = defineBuiltinView<LazyHStackProps>(
       width: "100%",
       boxSizing: "border-box",
       alignItems: options.alignment === "top" ? "flex-start" : options.alignment === "bottom" ? "flex-end" : options.alignment === "stretch" ? "stretch" : "center",
-      gap: layoutLength(options.spacing),
+      gap: layoutLength(options.spacing) ?? defaultStackGap,
       ...lazyStyle(options),
     },
   }, content),

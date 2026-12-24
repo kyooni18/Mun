@@ -11,7 +11,7 @@ import { LazyVStack, ScrollView, Text, State } from ${JSON.stringify(fileURLToPa
 import { mount } from ${JSON.stringify(fileURLToPath(new URL("../packages/web/dist/index.js", import.meta.url)))}
 const tick = State(0)
 const rows = Array.from({ length: 5000 }, (_, index) => ({ index, height: 30 + (index % 7) * 6 }))
-mount(ScrollView(LazyVStack({ estimatedItemSize: 40, overscan: 3 },
+mount(ScrollView(LazyVStack({ estimatedItemSize: 40, overscan: 3, spacing: 0 },
   ...rows.map(row => Text(\`row \${row.index} \${tick.value}\`).frame({ height: row.height })),
 )).style({ height: "400px" }), document.getElementById("root"))
 window.__tick = tick
@@ -24,7 +24,7 @@ window.__bodies = { sidebar: 0 }
 const Sidebar = defineView("Sidebar", { initializers: [initializer("Sidebar()", args => args.length === 0)], body: () => { window.__bodies.sidebar += 1; return VStack(Text("nav")) } })
 const rows = Array.from({ length: 5000 }, (_, index) => index)
 const List = defineView("List", { initializers: [initializer("List()", args => args.length === 0)], body: () =>
-  ScrollView(LazyVStack({ estimatedItemSize: 40, overscan: 3 }, ...rows.map(index => Text(\`row \${index}\`).frame({ height: 40 })))).style({ height: "400px" }) })
+  ScrollView(LazyVStack({ estimatedItemSize: 40, overscan: 3, spacing: 0 }, ...rows.map(index => Text(\`row \${index}\`).frame({ height: 40 })))).style({ height: "400px" }) })
 mount(VStack(Sidebar(), List()), document.getElementById("root"))
 `
 

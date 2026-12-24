@@ -57,7 +57,7 @@ fn minimum_window_size_sums_mins_fixed_frames_spacing_and_padding() {
 fn fully_flexible_content_only_keeps_padding_and_fixed_parts() {
     let r = runtime(json!({
         "kind": "column", "id": "col",
-        "layout": {"padding": 12, "maxWidth": "infinity", "maxHeight": "infinity"},
+        "layout": {"spacing": 0, "padding": 12, "maxWidth": "infinity", "maxHeight": "infinity"},
         "children": [
             {"kind": "text", "id": "label", "value": {"kind": "literal", "value": "a long wrapping sentence"}},
             {"kind": "panel", "id": "fill", "layout": {"maxWidth": "infinity", "maxHeight": "infinity"}},

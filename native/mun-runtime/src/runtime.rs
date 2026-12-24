@@ -137,6 +137,26 @@ struct FrameLayoutSpec<'a> {
     axis_leaf: Option<AxisLeaf>,
 }
 
+/// SwiftUI's default spacing on macOS, by neighbour: none beside a Spacer (its
+/// minimum length is the spacing) or between two Texts in a column, 5 from a
+/// box down to a Text, 8 otherwise. A padded Text counts as a box. The web has
+/// the same rules (web/hit-testing.ts).
+fn default_spacing(before: &FrameLayoutSpec<'_>, after: &FrameLayoutSpec<'_>, column: bool) -> f32 {
+    let spacer = |node: &FrameLayoutSpec<'_>| matches!(node.axis_leaf, Some(AxisLeaf::Spacer { .. }));
+    if spacer(before) || spacer(after) {
+        return 0.0;
+    }
+    let bare_text = |node: &FrameLayoutSpec<'_>| {
+        node.spec.context.as_ref().is_some_and(LeafMeasure::is_text)
+            && node.spec.style.padding == Rect::zero()
+    };
+    match (column, bare_text(before), bare_text(after)) {
+        (true, true, true) => 0.0,
+        (true, false, true) => 5.0,
+        _ => 8.0,
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct StateMutation {
     pub state: String,
@@ -3704,7 +3724,10 @@ impl Runtime {
             .and_then(|layout| layout.padding)
             .map(crate::ir::UiPadding::edges)
             .unwrap_or([0.0; 4]);
-        let spacing = layout.and_then(|layout| layout.spacing).unwrap_or(0.0);
+        let authored_spacing = layout.and_then(|layout| layout.spacing);
+        // Without `spacing:` the space depends on the two neighbours and is set
+        // as margins once the children are known.
+        let spacing = authored_spacing.unwrap_or(0.0);
         let ideal = [
             layout
                 .and_then(|layout| layout.ideal_width)
@@ -4086,6 +4109,23 @@ impl Runtime {
                 }
             }
             children.extend(child_nodes);
+        }
+        if matches!(node, UiNode::Row { .. } | UiNode::Column { .. }) && authored_spacing.is_none()
+        {
+            let column = matches!(node, UiNode::Column { .. });
+            for pair in children.windows(2) {
+                let length = LengthPercentageAuto::length(default_spacing(
+                    &specs[pair[0]],
+                    &specs[pair[1]],
+                    column,
+                ));
+                let margin = &mut specs[pair[1]].spec.style.margin;
+                if column {
+                    margin.top = length;
+                } else {
+                    margin.left = length;
+                }
+            }
         }
         // Relative layoutPriority influences resistance to compression, not
         // intrinsic size. With equal priorities, preserve ordinary flex sizing.

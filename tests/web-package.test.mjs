@@ -1576,7 +1576,7 @@ test("@mun-ui/web windows lazy children and responds to scroll without rebuildin
   container.style.overflowY = "auto"
   Object.defineProperty(container, "clientHeight", { configurable: true, value: 100 })
   const children = Array.from({ length: 100 }, (_, index) => Element("span", { "data-item": String(index) }, String(index)))
-  const value = LazyVStack({ estimatedItemSize: 20, overscan: 0 }, ...children)
+  const value = LazyVStack({ estimatedItemSize: 20, overscan: 0, spacing: 0 }, ...children)
   const unmount = mount(value, container)
   await Promise.resolve()
   await Promise.resolve()
@@ -1613,7 +1613,7 @@ test("@mun-ui/web keeps LazyVStack usable when CSSOM and layout measurement are 
   })
   try {
     const children = Array.from({ length: 100 }, (_, index) => Element("span", { "data-item": String(index) }, String(index)))
-    const unmount = mount(LazyVStack({ estimatedItemSize: 20, overscan: 0 }, ...children), container)
+    const unmount = mount(LazyVStack({ estimatedItemSize: 20, overscan: 0, spacing: 0 }, ...children), container)
     await Promise.resolve()
     await Promise.resolve()
     const boundary = container.querySelector("[data-mun-lazy]")
@@ -1647,7 +1647,7 @@ test("@mun-ui/web refines lazy ranges from measured child sizes", async () => {
     },
   })
   const children = Array.from({ length: 100 }, (_, index) => Element("span", { "data-item": String(index) }, String(index)))
-  const unmount = mount(LazyVStack({ estimatedItemSize: 20, overscan: 0 }, ...children), container)
+  const unmount = mount(LazyVStack({ estimatedItemSize: 20, overscan: 0, spacing: 0 }, ...children), container)
   await Promise.resolve()
   await Promise.resolve()
   await Promise.resolve()

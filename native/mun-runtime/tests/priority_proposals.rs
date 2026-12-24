@@ -36,7 +36,7 @@ fn higher_priority_children_resist_compression_first() {
         })
     };
     let runtime = program(json!({
-        "kind": "row", "id": "row", "layout": { "width": { "kind": "literal", "value": 140 } },
+        "kind": "row", "id": "row", "layout": { "spacing": 0, "width": { "kind": "literal", "value": 140 } },
         "children": [text("first", 1.0), text("second", 0.0)]
     }));
     let layout = runtime

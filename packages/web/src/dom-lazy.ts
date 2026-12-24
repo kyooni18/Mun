@@ -56,7 +56,7 @@ export function lazyGap(node: LazyViewNode): number {
   const style = node.props.style
   if (!style || typeof style !== "object") return 0
   const raw = (style as Record<string, unknown>).gap
-  const parsed = typeof raw === "number" ? raw : typeof raw === "string" ? Number.parseFloat(raw) : Number.NaN
+  const parsed = typeof raw === "number" ? raw : typeof raw === "string" ? Number.parseFloat(raw.replace(/^var\([^,]*,/, "")) : Number.NaN
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
 }
 

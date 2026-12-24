@@ -10,6 +10,7 @@ import {
   type ViewBuilderContent,
   type ViewValue,
   viewElement,
+  namedArguments,
 } from "./graph.js"
 import { valueParameter, bindingParameter, viewBuilderParameter } from "./graph/initializers.js"
 import { isBinding, isStateRef, resolveValue, type BindingRef, type Value } from "./state.js"
@@ -378,6 +379,7 @@ export const Stepper = defineBuiltinView<StepperProps>(
     const next = (delta: number) => Math.min(max, Math.max(min, Number((value.value + delta).toPrecision(15))))
     const adjust = (delta: number) => { const updated = next(delta); if (Number.isFinite(updated) && updated !== value.value) value.value = updated }
     return HStack(
+      namedArguments({ spacing: 0 }),
       viewElement("output", { "aria-live": "polite", "aria-atomic": true }, [format(value.value)]),
       viewElement("button", { type: "button", "aria-label": `Increase ${label}`, disabled: next(normalizedStep) === value.value, onClick() { adjust(normalizedStep) } }, ["+"]),
       viewElement("button", { type: "button", "aria-label": `Decrease ${label}`, disabled: next(-normalizedStep) === value.value, onClick() { adjust(-normalizedStep) } }, ["−"]),

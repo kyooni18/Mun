@@ -18,8 +18,8 @@ fn flexible_frames_follow_the_window_within_their_bounds() {
     let program = json!({
         "version": 1, "sourceLanguage": "mun", "entry": "Flex", "states": [{"name": "s", "initial": ""}],
         "root": {"kind": "window", "id": "w", "title": "Flex", "child": {
-            "kind": "column", "id": "col", "layout": {"alignment": "leading"}, "children": [
-                {"kind": "row", "id": "row", "children": [
+            "kind": "column", "id": "col", "layout": {"alignment": "leading", "spacing": 0}, "children": [
+                {"kind": "row", "id": "row", "layout": {"spacing": 0}, "children": [
                     {"kind": "textField", "id": "field", "state": "s",
                      "layout": {"height": lit(30.0), "minWidth": 100, "maxWidth": "infinity"}},
                     {"kind": "action", "id": "fixed", "label": "Go", "action": {"kind": "toggle-state", "state": "s"},
@@ -44,4 +44,27 @@ fn flexible_frames_follow_the_window_within_their_bounds() {
     }
     // Below minWidth the field keeps its minimum.
     assert_eq!(rect(&r, "field", 120.0, 300.0).width, 100.0);
+}
+
+/// A stack without spacing takes SwiftUI's default by neighbour.
+#[test]
+fn default_spacing_depends_on_the_neighbours() {
+    let text = |id: &str| json!({"kind": "text", "id": id, "value": {"kind": "literal", "value": "A"}});
+    let box_ = |id: &str| json!({"kind": "panel", "id": id, "layout": {"width": {"kind": "literal", "value": 20.0}, "height": {"kind": "literal", "value": 20.0}}});
+    let program = json!({
+        "version": 1, "sourceLanguage": "mun", "entry": "Gaps", "states": [],
+        "root": {"kind": "window", "id": "w", "title": "Gaps", "child": {
+            "kind": "column", "id": "col", "layout": {"alignment": "leading"},
+            "children": [box_("a"), box_("b"), {"kind": "spacer", "id": "s", "minLength": 0.0}, text("c"), text("d"), box_("e"), text("f")]
+        }}
+    });
+    let r = Runtime::from_json(&program.to_string()).unwrap();
+    let gap = |above: &str, below: &str| {
+        let above = rect(&r, above, 200.0, 0.0);
+        rect(&r, below, 200.0, 0.0).y - (above.y + above.height)
+    };
+    assert_eq!(gap("a", "b"), 8.0);
+    assert_eq!(gap("b", "c"), 0.0);
+    assert_eq!(gap("c", "d"), 0.0);
+    assert_eq!(gap("e", "f"), 5.0);
 }

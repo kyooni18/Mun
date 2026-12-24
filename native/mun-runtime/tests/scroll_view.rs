@@ -133,7 +133,7 @@ fn keyboard_focus_reveals_offscreen_control_and_pointer_activates_scrolled_contr
 
 #[test]
 fn scroll_inside_stack_keeps_following_sibling_at_viewport_edge() {
-    let child = json!({"kind":"column","id":"stack","layout":{"maxWidth":"infinity"},"children":[scroll("scroll",60,vec![action("a"),action("b"),action("c")]),action("after")]});
+    let child = json!({"kind":"column","id":"stack","layout":{"spacing":0,"maxWidth":"infinity"},"children":[scroll("scroll",60,vec![action("a"),action("b"),action("c")]),action("after")]});
     let mut r = runtime(child);
     // The flexible root column fills the 300pt window width and centers its 100pt children.
     wheel(&mut r, 120.0, 20.0, -40.0);

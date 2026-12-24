@@ -91,6 +91,28 @@ export const rows = [
   [`VStack(spacing: 0) { Bar().frame(width: 80); Tag() }.background(.green)`],
   [`VStack(spacing: 0) { ForEach([1, 2], id: \\.self) { _ in Bar() } }.background(.green)`, "gap 29: size area colour"],
 
+  // Default spacing, by neighbour
+  [`HStack { ${T}; Text("B") }.background(.green)`],
+  [`HStack { ${S}; ${S} }`],
+  [`HStack { ${S}; ${T} }`],
+  [`VStack { ${S}; ${S} }`],
+  [`VStack { ${T}; ${S} }`],
+  [`VStack { ${S}; ${T} }`],
+  [`VStack { ${T}; Text("B") }.background(.green)`],
+  [`VStack { ${T}.background(.red); Text("B") }`],
+  [`VStack { ${T}.padding(4).background(.red); ${T}.padding(4).background(.blue) }`],
+  [`VStack { ${T}; ${T}.padding(4).background(.blue); ${T} }`],
+  [`VStack { Tag(); Tag() }.background(.green)`],
+  [`VStack { ForEach([1, 2, 3], id: \\.self) { _ in Text("A") } }.background(.green)`],
+  [`HStack { ${S}; Spacer(); ${S} }.fixedSize()`],
+  [`HStack { ${S}; Spacer(minLength: 0); ${S} }.fixedSize()`],
+  [`HStack { ${S}; Spacer(minLength: 20); ${S} }.fixedSize()`],
+  [`VStack { ${S}; Spacer(); ${S} }.fixedSize()`],
+  [`VStack { ${S}; Divider(); ${S} }.frame(width: 60)`],
+  [`HStack { ${S}; Divider(); ${S} }.frame(height: 40)`],
+  [`HStack { ${B}; ${B} }`, { only: "" }],
+  [`VStack(spacing: 2) { ${T}; ${S} }`],
+
   // Foreground, background and tint
   [`${T}.color(.red)`, { diagnostic: "Use .foregroundStyle(.red)" }],
   [`${T}.foregroundColor(.red)`],
@@ -192,7 +214,7 @@ export const rows = [
   [`${S}.ignoresSafeArea()`],
   [`ZStack { Color.blue.frame(width: 20, height: 20).zIndex(1); ${S} }`],
   [`HStack(spacing: 0) { ${S}.hidden(); Color.blue.frame(width: 20, height: 20) }`],
-  [`HStack { ${S}; Color.blue.frame(width: 20, height: 20) }`, "deliberate: size area"],
+  [`HStack { ${S}; Color.blue.frame(width: 20, height: 20) }`],
   [`VStack(alignment: .leading, spacing: 4) { ${S}; Color.blue.frame(width: 20, height: 20) }`],
 
   // Borders, clipping and effects
